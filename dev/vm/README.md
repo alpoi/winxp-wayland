@@ -43,6 +43,25 @@ cd /mnt/winxp/install && makepkg -si     # build and install the package from yo
 
 Then log out of tty1, or reboot, and the session starts automatically.
 
+## Windows XP reference VM
+
+To compare against the real thing, run XP itself from your own ISO in `extracted/`:
+
+```sh
+dev/vm/xp.sh                       # first run creates the disk and starts XP setup
+dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
+```
+
+The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
+
+The VM uses hardware that XP has drivers for out of the box (Cirrus graphics, Sound Blaster 16), and it has no network access. Screenshots show Microsoft's artwork, so they stay in the git-ignored `extracted/`.
+
+To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors, shut the VM down and run:
+
+```sh
+7z x dev/vm/images/xp.qcow2 WINDOWS -o/tmp/xp && tools/extract-assets --from-dir /tmp/xp
+```
+
 ## Troubleshooting
 
 - **Black screen or a labwc renderer error.** In the guest, `export WLR_RENDERER=pixman` before launching.
