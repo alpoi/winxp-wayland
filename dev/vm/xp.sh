@@ -75,7 +75,11 @@ boot() {
   [[ -r /dev/kvm && -w /dev/kvm ]] || {
     echo "No access to /dev/kvm. Run: sudo usermod -aG kvm \$USER, then restart WSL (wsl --shutdown)"; exit 1; }
 
+  # Boot from the CD only to install onto a new disk. The CD stays attached either way, for
+  # setup's second stage and for adding Windows components later.
+  local boot=order=c
   if [[ ! -f "$DISK" ]]; then
+    boot=order=c,once=d
     mkdir -p "$(dirname "$DISK")"
     qemu-img create -q -f qcow2 "$DISK" "${XP_DISK_SIZE:-10G}"
     echo "Created $DISK. XP setup will start from the ISO; you'll need your product key."
@@ -87,8 +91,7 @@ boot() {
     -enable-kvm -machine pc -cpu host -m "${XP_MEM:-1G}"
     -drive "file=$DISK,if=ide,format=qcow2"
     -drive "file=$iso,if=ide,media=cdrom,readonly=on"
-    # CD on the first boot only, then the disk. Setup's second stage still reads the CD.
-    -boot order=c,once=d
+    -boot "$boot"
     # Hardware with drivers built into XP: Cirrus graphics, Sound Blaster 16, RTL8139.
     -vga cirrus
     -usb -device usb-tablet
