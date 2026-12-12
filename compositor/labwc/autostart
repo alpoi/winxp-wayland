@@ -1,10 +1,10 @@
 # Run by labwc at startup (sh syntax). Keep long-running components in the background.
 
-# Wallpaper: the user's extracted Bliss if present (.bmp from an installed XP, .jpg from the CD),
-# otherwise the XP default blue.
+# Wallpaper: Bliss if it was extracted and installed (.bmp from an installed XP, .jpg from the
+# CD), otherwise the XP default blue.
 WALLPAPER=
-for f in "${WINXP_USER_ASSETS:-$HOME/.local/share/winxp}"/wallpaper/Bliss.bmp \
-         "${WINXP_USER_ASSETS:-$HOME/.local/share/winxp}"/wallpaper/Bliss.jpg; do
+for f in "${WINXP_SHARE:-/usr/share/winxp}"/wallpaper/Bliss.bmp \
+         "${WINXP_SHARE:-/usr/share/winxp}"/wallpaper/Bliss.jpg; do
     [ -f "$f" ] && WALLPAPER="$f" && break
 done
 if [ -n "$WALLPAPER" ]; then

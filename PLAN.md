@@ -34,7 +34,7 @@ dev/                   nested-run script + QEMU test VM scripts
 The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft copyright.
 
 - The repo ships **original recreations** (for example, the title-bar button SVGs from `tools/gen-titlebar-buttons.py`).
-- `tools/extract-assets` copies the real files from the user's own XP install or ISO into `~/.local/share/winxp/`. Themes and the shell prefer those files when present.
+- `tools/extract-assets` copies the real files from the user's own XP install or ISO into the git-ignored `extracted/share/`. `make install-data` (and so the package) installs them over the look-alikes when present.
 
 ## Phases
 

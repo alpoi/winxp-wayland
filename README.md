@@ -34,7 +34,7 @@ tools/extract-assets --from-iso /path/to/winxp.iso
 tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder
 ```
 
-They are installed under `~/.local/share/`: wallpapers in `winxp/wallpaper/`, fonts in `fonts/winxp/`, and the sound theme in `sounds/winxp/`.
+They go into `extracted/share/` in this repo, which git ignores. `make install-data` and the Arch package include them when they're present, so pacman tracks and removes them like any other file. A package built this way is for your own machine only.
 
 ## License
 

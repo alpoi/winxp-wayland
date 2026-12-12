@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Copy original Windows XP assets from YOUR OWN copy of Windows XP into your home directory.
-# Nothing extracted here may be committed to this repo.
+# Copy original Windows XP assets from YOUR OWN copy of Windows XP into extracted/share/ in
+# this repo (git-ignored; nothing extracted may be committed). `make install-data` and the
+# Arch package then install them, so pacman tracks and removes them like any other file.
 #
 #   tools/extract-assets --from-iso winxp.iso           # installation CD (tested with XP Pro SP3)
 #   tools/extract-assets --from-dir /mnt/xp/WINDOWS     # or an installed XP's WINDOWS folder
 #
-# Installs:
-#   ~/.local/share/winxp/wallpaper/   Bliss and other wallpapers
-#   ~/.local/share/fonts/winxp/       Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
-#   ~/.local/share/sounds/winxp/      a sound theme mapping XP sounds to freedesktop event names
+# Writes (replacing any previous extraction):
+#   extracted/share/winxp/wallpaper/  Bliss and other wallpapers
+#   extracted/share/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
+#   extracted/share/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 set -euo pipefail
 
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DATA="$REPO/extracted/share"
 WALLPAPER_DIR="$DATA/winxp/wallpaper"
 FONT_DIR="$DATA/fonts/winxp"
 SOUND_DIR="$DATA/sounds/winxp"
@@ -44,7 +46,7 @@ WALLPAPERS=(
   "Tulips=tulips" "Vortec space=vortec" "Wind=wind"
 )
 
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -136,12 +138,13 @@ esac
 
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
+rm -rf "$DATA"
+
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
 
 echo "Fonts -> $FONT_DIR"
 for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
-command -v fc-cache >/dev/null && fc-cache -f "$FONT_DIR" >/dev/null || true
 
 echo "Sounds -> $SOUND_DIR"
 mkdir -p "$SOUND_DIR/stereo"
@@ -159,4 +162,4 @@ for entry in "${SOUNDS[@]}"; do
   copy_one "${entry#*=}" "$SOUND_DIR/stereo/${entry%%=*}.wav"
 done
 
-echo "Done. Assets are in $DATA; they are for your own use and must not be committed."
+echo "Done. Assets are in $DATA (git-ignored). Run make install-data or makepkg to install them."

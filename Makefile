@@ -29,6 +29,8 @@ install-data:
 		compositor/labwc/autostart compositor/labwc/environment $(SHARE)/winxp/labwc/
 	cp -r themes/labwc/. $(SHARE)/themes/
 	cp -r sounds/winxp $(SHARE)/sounds/
+	# Original XP assets from tools/extract-assets, if extracted. They replace the look-alikes.
+	if [ -d extracted/share ]; then cp -r extracted/share/. $(SHARE)/; fi
 
 # Install a debug build into build/stage for nested testing (dev/nested.sh)
 stage:
@@ -37,7 +39,7 @@ stage:
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/winxp-shell $(DESTDIR)$(PREFIX)/bin/winxp-session
 	rm -f $(SHARE)/wayland-sessions/winxp.desktop
-	rm -rf $(SHARE)/winxp $(SHARE)/themes/Luna-Blue $(SHARE)/sounds/winxp
+	rm -rf $(SHARE)/winxp $(SHARE)/themes/Luna-Blue $(SHARE)/sounds/winxp $(SHARE)/fonts/winxp
 
 clean:
 	$(CARGO) clean

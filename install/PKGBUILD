@@ -1,5 +1,7 @@
 # Maintainer: alpoi
 # Builds from the local checkout: run `makepkg -si` inside install/.
+# If tools/extract-assets has been run, the original XP assets in extracted/share are
+# included. Such a package is for your own machine only: never publish or share it.
 pkgname=winxp-wayland-git
 pkgver=0.1.0
 pkgrel=1
