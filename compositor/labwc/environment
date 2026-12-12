@@ -1,0 +1,2 @@
+# Environment for clients started by labwc. See labwc-config(5).
+XKB_DEFAULT_LAYOUT=us

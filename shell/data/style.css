@@ -1,0 +1,105 @@
+/* winxp-shell styles: Luna Blue approximations. Tune against reference screenshots. */
+
+* {
+  font-family: Tahoma, sans-serif;
+  font-size: 8pt;
+}
+
+/* Taskbar */
+.taskbar {
+  background: linear-gradient(to bottom, #3168D5 0%, #4993E6 8%, #2157D7 40%, #2663E0 88%, #1941A5 100%);
+  min-height: 30px;
+}
+
+.start-button {
+  font-family: "Trebuchet MS", sans-serif;
+  font-size: 13pt;
+  font-weight: bold;
+  font-style: italic;
+  color: #fff;
+  text-shadow: 1px 1px 1px #1E4C1E;
+  min-width: 97px;
+  padding: 0 0 0 8px;
+  border: none;
+  border-radius: 0 10px 10px 0;
+  background: linear-gradient(to bottom, #3C8D2E 0%, #6FBF5F 12%, #45A33A 40%, #3B9132 85%, #2D7525 100%);
+  box-shadow: none;
+}
+.start-button:hover {
+  background: linear-gradient(to bottom, #48A33A 0%, #80CF70 12%, #52B347 40%, #45A13A 85%, #37862C 100%);
+}
+
+.tray {
+  padding: 0 10px;
+  border-left: 1px solid #1042AF;
+  background: linear-gradient(to bottom, #0C59B9 0%, #139EE9 8%, #18B5F2 40%, #1394E5 88%, #0D61C1 100%);
+}
+
+.clock {
+  color: #fff;
+}
+
+/* Start menu */
+.start-menu {
+  background: #fff;
+  border: 1px solid #0831D9;
+  border-radius: 8px 8px 0 0;
+}
+.start-menu .header {
+  min-height: 54px;
+  padding: 6px 10px;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(to bottom, #1868CE 0%, #0E60CB 12%, #0E60CB 20%, #1164CF 32%, #1667CF 33%, #1B6CD3 47%, #1E70D9 54%, #2476DC 60%, #297AE0 65%, #3482E3 77%, #3786E5 79%, #428EE9 90%, #4791EB 100%);
+  color: #fff;
+}
+.start-menu .header label {
+  font-family: "Trebuchet MS", sans-serif;
+  font-size: 11pt;
+  font-weight: bold;
+  text-shadow: 1px 1px 1px #0A1883;
+}
+.start-menu .programs {
+  min-width: 190px;
+  padding: 6px 0;
+  background: #fff;
+}
+.start-menu .places {
+  min-width: 190px;
+  padding: 6px 0;
+  background: #D3E5FA;
+  border-left: 1px solid #95BDEE;
+}
+.start-menu .item {
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 4px 8px;
+}
+.start-menu .item label {
+  color: #000;
+}
+.start-menu .places .item label {
+  color: #0A246A;
+}
+.start-menu .item:hover {
+  background: #316AC5;
+}
+.start-menu .item:hover label {
+  color: #fff;
+}
+.start-menu .footer {
+  padding: 4px 8px;
+  background: linear-gradient(to bottom, #4282D6 0%, #3B85E0 3%, #418AE3 6%, #418AE3 10%, #4790E6 14%, #4D96E9 20%, #4F99EB 23%, #3C86E3 75%, #3383E0 86%, #1C57B7 100%);
+}
+.start-menu .footer .item label {
+  color: #fff;
+}
+
+/* Dialogs */
+.xp-dialog {
+  background: #ECE9D8;
+}
+.xp-dialog > box {
+  padding: 12px;
+}

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Windows XP
+Comment=winxp-wayland look-alike sounds. Originals extracted by tools/extract-assets override these.
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

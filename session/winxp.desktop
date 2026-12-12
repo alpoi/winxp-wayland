@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Windows XP (winxp-wayland)
+Comment=XP-style desktop on labwc
+Exec=winxp-session
+Type=Application
+DesktopNames=winxp;wlroots

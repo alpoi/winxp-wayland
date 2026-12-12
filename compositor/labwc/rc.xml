@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!-- labwc config for winxp-wayland. See labwc-config(5). -->
+<labwc_config>
+
+  <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+
+  <theme>
+    <name>Luna-Blue</name>
+    <!-- Luna rounds only the top corners of the caption bar -->
+    <cornerRadius>8</cornerRadius>
+    <titlebar>
+      <!-- XP order: icon on the left, then the title; Minimize, Maximize, Close on the right -->
+      <layout>icon:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
+    <dropShadows>no</dropShadows>
+    <font place="ActiveWindow"><name>Trebuchet MS</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Trebuchet MS</name><size>10</size><weight>bold</weight></font>
+    <font place="MenuItem"><name>Tahoma</name><size>8</size></font>
+    <font place="OnScreenDisplay"><name>Tahoma</name><size>8</size></font>
+  </theme>
+
+  <focus>
+    <followMouse>no</followMouse>
+    <raiseOnFocus>yes</raiseOnFocus>
+  </focus>
+
+  <!-- XP had no edge snapping/tiling -->
+  <snapping>
+    <range>0</range>
+    <topMaximize>no</topMaximize>
+  </snapping>
+
+  <windowSwitcher preview="no" outlines="no">
+    <osd show="yes" style="classic" />
+    <fields>
+      <field content="icon" width="10%" />
+      <field content="title" width="90%" />
+    </fields>
+  </windowSwitcher>
+
+  <desktops number="1" />
+
+  <keyboard>
+    <default />
+    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
+    <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
+    <keybind key="A-F4"><action name="Close" /></keybind>
+    <keybind key="A-space"><action name="ShowMenu" menu="client-menu" atCursor="no" /></keybind>
+    <keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
+    <keybind key="W-m"><action name="ToggleShowDesktop" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="winxp-shell --explore" /></keybind>
+    <keybind key="W-r"><action name="Execute" command="winxp-shell --run" /></keybind>
+    <keybind key="W-l"><action name="Execute" command="winxp-shell --lock" /></keybind>
+    <keybind key="C-A-Delete"><action name="Execute" command="winxp-shell --task-manager" /></keybind>
+    <keybind key="C-Escape"><action name="Execute" command="winxp-shell --start-menu" /></keybind>
+    <!-- Super alone opens the Start menu: labwc fires on release when no other key was pressed -->
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="winxp-shell --start-menu" /></keybind>
+  </keyboard>
+
+  <mouse>
+    <default />
+    <!-- Right-clicking the desktop is handled by the desktop-icons layer, not labwc's root menu -->
+    <context name="Root">
+      <mousebind button="Right" action="Press"><action name="None" /></mousebind>
+      <mousebind button="Left" action="Press"><action name="None" /></mousebind>
+      <mousebind button="Middle" action="Press"><action name="None" /></mousebind>
+    </context>
+  </mouse>
+
+</labwc_config>

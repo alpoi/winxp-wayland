@@ -1,0 +1,15 @@
+[package]
+name = "winxp-shell"
+version = "0.1.0"
+description = "Taskbar, Start menu and dialogs for winxp-wayland"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "winxp-shell"
+path = "src/main.rs"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+gtk4-layer-shell = "0.9"

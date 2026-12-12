@@ -1,0 +1,55 @@
+# Luna Blue for labwc. See labwc-theme(5).
+#
+# labwc can draw the caption bar only as a solid color or a gradient, so this is an
+# approximation. Pixel-perfect Luna needs bitmap titlebars (see PLAN.md, "Known gaps").
+# Button images (*.svg next to this file) come from tools/gen-titlebar-buttons.py.
+
+# Frame
+border.width: 4
+window.active.border.color: #0831D9
+window.inactive.border.color: #7B97E0
+
+# Caption bar. Luna's caption is a vertical gradient with a bright band near the top.
+window.titlebar.padding.width: 4
+window.titlebar.padding.height: 6
+window.active.title.bg: Gradient SplitVertical
+window.active.title.bg.color.splitTo: #3D95FF
+window.active.title.bg.color: #0A63F0
+window.active.title.bg.colorTo: #0054E3
+window.active.title.bg.colorTo.splitTo: #0041C8
+window.inactive.title.bg: Gradient SplitVertical
+window.inactive.title.bg.color.splitTo: #9DB9EB
+window.inactive.title.bg.color: #7A9AE6
+window.inactive.title.bg.colorTo: #7596E2
+window.inactive.title.bg.colorTo.splitTo: #6B88D8
+
+window.label.text.justify: left
+window.active.label.text.color: #FFFFFF
+window.inactive.label.text.color: #D8E4F8
+
+# Buttons: 21x21 with 2px gaps
+window.button.width: 21
+window.button.height: 21
+window.button.spacing: 2
+window.button.hover.bg.color: #00000000
+
+# Menus (Alt+Space window menu)
+menu.border.width: 1
+menu.border.color: #ACA899
+menu.items.bg.color: #FFFFFF
+menu.items.text.color: #000000
+menu.items.active.bg.color: #316AC5
+menu.items.active.text.color: #FFFFFF
+menu.items.padding.x: 17
+menu.items.padding.y: 3
+menu.separator.color: #ACA899
+menu.separator.width: 1
+menu.separator.padding.width: 2
+menu.separator.padding.height: 3
+
+# Alt+Tab switcher
+osd.bg.color: #2B5BD4
+osd.border.color: #0831D9
+osd.border.width: 2
+osd.label.text.color: #FFFFFF
+osd.window-switcher.style-classic.item.active.border.color: #FFFFFF

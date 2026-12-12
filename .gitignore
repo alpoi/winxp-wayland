@@ -1,0 +1,8 @@
+/target/
+/build/
+/dev/vm/images/
+*.iso
+*.qcow2
+
+# Never commit extracted Microsoft assets
+/extracted/

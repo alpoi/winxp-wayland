@@ -1,0 +1,15 @@
+# Run by labwc at startup (sh syntax). Keep long-running components in the background.
+
+# Wallpaper: the user's extracted Bliss if present, otherwise the XP default blue.
+WALLPAPER="${WINXP_USER_ASSETS:-$HOME/.local/share/winxp}/wallpaper/Bliss.bmp"
+if [ -f "$WALLPAPER" ]; then
+    swaybg -m fill -i "$WALLPAPER" &
+else
+    swaybg -c '#3A6EA5' &
+fi
+
+# Taskbar + Start menu
+winxp-shell &
+
+# Logon sound
+canberra-gtk-play -i desktop-login -d "winxp" >/dev/null 2>&1 &

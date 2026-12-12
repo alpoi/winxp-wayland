@@ -1,0 +1,27 @@
+#!/bin/sh
+# Launches the winxp-wayland session. Installed to $PREFIX/bin and referenced by winxp.desktop.
+set -eu
+
+PREFIX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+WINXP_SHARE="${WINXP_SHARE:-$PREFIX_DIR/share/winxp}"
+
+export XDG_CURRENT_DESKTOP=winxp:wlroots
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=winxp
+
+# Toolkit theming
+export GTK_THEME="${GTK_THEME:-Luna-Blue}"
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"
+export XCURSOR_THEME="${XCURSOR_THEME:-winxp}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-32}"
+
+# User-extracted originals (tools/extract-assets) take precedence over shipped look-alikes.
+export WINXP_USER_ASSETS="${XDG_DATA_HOME:-$HOME/.local/share}/winxp"
+
+# Use the user's labwc config if present, otherwise the one shipped by winxp-wayland.
+if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml" ]; then
+    exec labwc
+else
+    exec labwc --config-dir "$WINXP_SHARE/labwc"
+fi

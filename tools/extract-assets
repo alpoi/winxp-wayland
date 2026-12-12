@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Copy original Windows XP assets from YOUR OWN copy of Windows XP into your home directory.
+# Nothing extracted here may be committed to this repo.
+#
+#   tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder (reliable)
+#   tools/extract-assets --from-iso winxp.iso           # installation media (best effort)
+#
+# Tip: install XP in QEMU, then `7z x xp.qcow2 WINDOWS -o/tmp/xp` and use --from-dir.
+#
+# Installs:
+#   ~/.local/share/winxp/wallpaper/   Bliss and other wallpapers
+#   ~/.local/share/fonts/winxp/       Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
+#   ~/.local/share/sounds/winxp/      a sound theme mapping XP sounds to freedesktop event names
+set -euo pipefail
+
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+WALLPAPER_DIR="$DATA/winxp/wallpaper"
+FONT_DIR="$DATA/fonts/winxp"
+SOUND_DIR="$DATA/sounds/winxp"
+
+# freedesktop event id -> XP file name
+SOUNDS=(
+  "system-bootup=Windows XP Startup.wav"
+  "system-shutdown=Windows XP Shutdown.wav"
+  "desktop-login=Windows XP Logon Sound.wav"
+  "desktop-logout=Windows XP Logoff Sound.wav"
+  "dialog-error=Windows XP Critical Stop.wav"
+  "dialog-warning=Windows XP Exclamation.wav"
+  "dialog-information=Windows XP Ding.wav"
+  "bell=Windows XP Default.wav"
+  "message-new-instant=Windows XP Balloon.wav"
+  "device-added=Windows XP Hardware Insert.wav"
+  "device-removed=Windows XP Hardware Remove.wav"
+  "device-failed=Windows XP Hardware Fail.wav"
+  "battery-low=Windows XP Battery Low.wav"
+  "battery-caution=Windows XP Battery Critical.wav"
+  "menu-click=start.wav"
+)
+FONTS=(tahoma.ttf tahomabd.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
+WALLPAPERS=(Bliss.bmp Autumn.bmp Azul.jpg "Red moon desert.bmp" Ascent.jpg)
+
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+# Case-insensitive lookup of a file name anywhere under $SRC
+find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
+
+copy_one() { # name dest_path
+  local found
+  found="$(find_file "$1")"
+  if [[ -n "$found" ]]; then
+    install -Dm644 "$found" "$2"
+    echo "  ok      $1"
+  else
+    echo "  missing $1"
+  fi
+}
+
+[[ $# -eq 2 ]] || usage 1
+case "$1" in
+  --from-dir)
+    SRC="$2"
+    ;;
+  --from-iso)
+    for tool in 7z cabextract; do
+      command -v "$tool" >/dev/null || { echo "needs $tool (pacman -S p7zip cabextract)"; exit 1; }
+    done
+    SRC="$(mktemp -d)"
+    trap 'rm -rf "$SRC"' EXIT
+    echo "Unpacking I386 from $2..."
+    7z x -y -bd -o"$SRC/iso" "$2" 'I386/*' >/dev/null
+    # Compressed setup files (FOO.WA_, FOO.TT_, ...) are single-file CABs that keep the original name.
+    mkdir -p "$SRC/expanded"
+    find "$SRC/iso" -type f -name '*_' -exec cabextract -q -d "$SRC/expanded" {} + 2>/dev/null || true
+    ;;
+  -h|--help) usage ;;
+  *) usage 1 ;;
+esac
+
+[[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
+
+echo "Wallpapers -> $WALLPAPER_DIR"
+for f in "${WALLPAPERS[@]}"; do copy_one "$f" "$WALLPAPER_DIR/$f"; done
+
+echo "Fonts -> $FONT_DIR"
+for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
+command -v fc-cache >/dev/null && fc-cache -f "$FONT_DIR" >/dev/null || true
+
+echo "Sounds -> $SOUND_DIR"
+mkdir -p "$SOUND_DIR/stereo"
+cat > "$SOUND_DIR/index.theme" <<'EOF'
+[Sound Theme]
+Name=Windows XP
+Comment=Original sounds extracted by winxp-wayland tools/extract-assets
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo
+EOF
+for entry in "${SOUNDS[@]}"; do
+  copy_one "${entry#*=}" "$SOUND_DIR/stereo/${entry%%=*}.wav"
+done
+
+echo "Done. Assets are in $DATA; they are for your own use and must not be committed."

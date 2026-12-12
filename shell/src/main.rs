@@ -1,0 +1,97 @@
+//! winxp-shell: the taskbar, Start menu and system dialogs for winxp-wayland.
+//!
+//! Runs as a single instance. Later invocations such as `winxp-shell --start-menu`
+//! (bound to keys in labwc's rc.xml) forward their arguments to the running instance.
+
+mod clock;
+mod dialogs;
+mod start_menu;
+mod taskbar;
+
+use std::cell::OnceCell;
+use std::rc::Rc;
+
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+
+const APP_ID: &str = "org.winxp_wayland.Shell";
+
+struct Shell {
+    start_menu: Rc<start_menu::StartMenu>,
+}
+
+fn main() -> glib::ExitCode {
+    let app = gtk::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+
+    let shell: Rc<OnceCell<Shell>> = Rc::new(OnceCell::new());
+
+    // Startup runs only in the primary instance.
+    app.connect_startup({
+        let shell = shell.clone();
+        move |app| {
+            load_css();
+            let start_menu = Rc::new(start_menu::StartMenu::new(app));
+            taskbar::build(app, start_menu.clone());
+            let _ = shell.set(Shell { start_menu });
+        }
+    });
+
+    // Runs in the primary instance for its own arguments and for every forwarded invocation.
+    app.connect_command_line(move |app, cmdline| {
+        let args: Vec<String> = cmdline
+            .arguments()
+            .iter()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let Some(shell) = shell.get() else {
+            return glib::ExitCode::FAILURE;
+        };
+        match args.first().map(String::as_str) {
+            None => {}
+            Some("--start-menu") => shell.start_menu.toggle(),
+            Some("--run") => dialogs::run_dialog(app),
+            Some("--turn-off") => dialogs::turn_off_dialog(app),
+            Some("--explore") => launch_uri(&home_uri()),
+            Some("--lock" | "--task-manager") => {
+                eprintln!("winxp-shell: {} is not implemented yet", args[0]);
+            }
+            Some(other) => {
+                eprintln!("winxp-shell: unknown option {other}");
+                return glib::ExitCode::FAILURE;
+            }
+        }
+        glib::ExitCode::SUCCESS
+    });
+
+    app.run()
+}
+
+fn load_css() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("../data/style.css"));
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("no display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
+pub fn launch_uri(uri: &str) {
+    if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>) {
+        eprintln!("winxp-shell: cannot open {uri}: {e}");
+    }
+}
+
+pub fn spawn(command: &str) {
+    if let Err(e) = glib::spawn_command_line_async(command) {
+        eprintln!("winxp-shell: cannot run {command}: {e}");
+    }
+}
+
+pub fn home_uri() -> String {
+    gio::File::for_path(glib::home_dir()).uri().to_string()
+}
