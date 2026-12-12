@@ -29,7 +29,6 @@ install-data:
 		compositor/labwc/autostart compositor/labwc/environment $(SHARE)/winxp/labwc/
 	cp -r themes/labwc/. $(SHARE)/themes/
 	cp -r sounds/winxp $(SHARE)/sounds/
-	find $(SHARE)/themes $(SHARE)/sounds -name .gitkeep -delete
 
 # Install a debug build into build/stage for nested testing (dev/nested.sh)
 stage:
