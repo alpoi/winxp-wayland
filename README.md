@@ -31,10 +31,10 @@ This repo contains no Microsoft artwork, sounds or fonts. To use the originals, 
 
 ```sh
 tools/extract-assets --from-iso /path/to/winxp.iso
-tools/extract-assets --from-dir /mnt/xp/WINDOWS
+tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder
 ```
 
-They are installed to `~/.local/share/winxp/`.
+They are installed under `~/.local/share/`: wallpapers in `winxp/wallpaper/`, fonts in `fonts/winxp/`, and the sound theme in `sounds/winxp/`.
 
 ## License
 

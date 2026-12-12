@@ -2,10 +2,8 @@
 # Copy original Windows XP assets from YOUR OWN copy of Windows XP into your home directory.
 # Nothing extracted here may be committed to this repo.
 #
-#   tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder (reliable)
-#   tools/extract-assets --from-iso winxp.iso           # installation media (best effort)
-#
-# Tip: install XP in QEMU, then `7z x xp.qcow2 WINDOWS -o/tmp/xp` and use --from-dir.
+#   tools/extract-assets --from-iso winxp.iso           # installation CD (tested with XP Pro SP3)
+#   tools/extract-assets --from-dir /mnt/xp/WINDOWS     # or an installed XP's WINDOWS folder
 #
 # Installs:
 #   ~/.local/share/winxp/wallpaper/   Bliss and other wallpapers
@@ -37,9 +35,16 @@ SOUNDS=(
   "menu-click=start.wav"
 )
 FONTS=(tahoma.ttf tahomabd.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
-WALLPAPERS=(Bliss.bmp Autumn.bmp Azul.jpg "Red moon desert.bmp" Ascent.jpg)
+# "Installed name=name on the CD". The CD has JPEGs under short names; an installed XP has
+# long names, and Bliss converted to .bmp. Either extension is accepted.
+WALLPAPERS=(
+  "Bliss=bliss" "Ascent=ascent" "Autumn=autumn" "Azul=azul" "Crystal=crystal" "Follow=follow"
+  "Friend=friend" "Home=home" "Moon flower=moon" "Peace=peace" "Power=power"
+  "Purple flower=purplef" "Radiance=radiance" "Red moon desert=redmoon"
+  "Tulips=tulips" "Vortec space=vortec" "Wind=wind"
+)
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -55,6 +60,49 @@ copy_one() { # name dest_path
   fi
 }
 
+# Print "short<TAB>installed name" for each file a LAYOUT.INF renames on install. In
+# [SourceDisksFiles*], field 11 is the new name, either literal or a %key% from [Strings].
+layout_renames() {
+  awk '
+    { sub(/\r$/, "") }
+    /^\[/ { section = tolower($0); next }
+    section == "[strings]" && /=/ {
+      key = $0; sub(/[ \t]*=.*/, "", key)
+      val = $0; sub(/^[^=]*=[ \t]*/, "", val); gsub(/^"|"[ \t]*$/, "", val)
+      strings[tolower(key)] = val; next
+    }
+    section ~ /^\[sourcedisksfiles/ && /=/ {
+      short = $0; sub(/[ \t]*=.*/, "", short)
+      rest = $0; sub(/^[^=]*=[ \t]*/, "", rest)
+      if (split(rest, f, ",") >= 11) { gsub(/[ \t]/, "", f[11]); if (f[11] != "") renames[short] = f[11] }
+    }
+    END {
+      for (s in renames) {
+        l = renames[s]
+        if (l ~ /^%.*%$/) {
+          k = tolower(substr(l, 2, length(l) - 2))
+          if (!(k in strings)) continue
+          l = strings[k]
+        }
+        print s "\t" l
+      }
+    }' "$1"
+}
+
+# Find a wallpaper by its installed name or CD name, as .bmp or .jpg
+copy_wallpaper() { # "Installed name=cd name"
+  local name="${1%%=*}" cd="${1#*=}" found
+  found="$(find "$SRC" -type f \( -iname "$name.bmp" -o -iname "$name.jpg" \
+    -o -iname "$cd.bmp" -o -iname "$cd.jpg" \) -print -quit)"
+  if [[ -n "$found" ]]; then
+    install -Dm644 "$found" "$WALLPAPER_DIR/$name.${found##*.}"
+    echo "  ok      $name"
+  else
+    echo "  missing $name"
+  fi
+}
+
+[[ "${1:-}" == -h || "${1:-}" == --help ]] && usage
 [[ $# -eq 2 ]] || usage 1
 case "$1" in
   --from-dir)
@@ -71,6 +119,16 @@ case "$1" in
     # Compressed setup files (FOO.WA_, FOO.TT_, ...) are single-file CABs that keep the original name.
     mkdir -p "$SRC/expanded"
     find "$SRC/iso" -type f -name '*_' -exec cabextract -q -d "$SRC/expanded" {} + 2>/dev/null || true
+    # Setup renames many files on install (XPLogon.wav -> "Windows XP Logon Sound.wav").
+    # LAYOUT.INF records those renames; give each file its installed name too.
+    layout="$(find "$SRC" -type f -iname layout.inf -print -quit)"
+    if [[ -n "$layout" ]]; then
+      mkdir -p "$SRC/renamed"
+      while IFS=$'\t' read -r short long; do
+        found="$(find "$SRC/expanded" "$SRC/iso" -type f -iname "$short" -print -quit)"
+        if [[ -n "$found" ]]; then cp "$found" "$SRC/renamed/$long"; fi
+      done < <(layout_renames "$layout")
+    fi
     ;;
   -h|--help) usage ;;
   *) usage 1 ;;
@@ -79,7 +137,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 echo "Wallpapers -> $WALLPAPER_DIR"
-for f in "${WALLPAPERS[@]}"; do copy_one "$f" "$WALLPAPER_DIR/$f"; done
+for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
 
 echo "Fonts -> $FONT_DIR"
 for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
