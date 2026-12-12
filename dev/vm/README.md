@@ -6,47 +6,48 @@ The scripts here run QEMU inside WSL2: KVM is available there through nested vir
 ## One-time host setup (Ubuntu on WSL2)
 
 ```sh
-sudo apt install qemu-system-x86 qemu-utils
+sudo apt install qemu-system-x86 qemu-utils cloud-image-utils
 sudo usermod -aG kvm "$USER"     # then, from Windows: wsl --shutdown
 ```
 
-## Create and install
+## Create the VM
 
 ```sh
-dev/vm/create.sh                 # downloads and verifies the Arch ISO, creates a 40G disk
-dev/vm/run.sh --install          # boot the ISO, then run `archinstall` in the guest
+dev/vm/create.sh                 # downloads Arch's cloud image (~570 MB, checksum-verified)
+dev/vm/run.sh                    # boots it; the first boot sets itself up
+dev/vm/ssh.sh cloud-init status --wait   # optional: wait until setup is done
 ```
 
-In `archinstall`, choose:
-- **Profile:** minimal (do not pick a desktop; this project is the desktop)
-- **Audio:** pipewire
-- **Additional packages:** `labwc swaybg gtk4 gtk4-layer-shell libcanberra rust base-devel git openssh foot thunar`
+Arch publishes a cloud image that is already installed, so there's no installer. On first boot, cloud-init reads [user-data.yaml](user-data.yaml) and:
+- creates a user with your host username, password `winxp`, passwordless sudo, and an SSH key made just for this VM (`images/id_ed25519`)
+- updates the system and installs labwc, GTK4, gtk4-layer-shell, PipeWire, Rust and build tools
+- mounts this repo at `/mnt/winxp`
+- logs you in on the VM's screen and, once winxp-wayland is installed, starts the session there
+
+Package installation takes a few minutes. Follow it with `tail -f dev/vm/images/serial.log`.
+
+To start over with a clean machine, run `dev/vm/create.sh --fresh`. It keeps the download. Add `--update` to fetch the latest image as well.
 
 ## Day-to-day
 
 ```sh
-dev/vm/run.sh
+dev/vm/run.sh                    # boot
+dev/vm/ssh.sh                    # shell in the VM, from WSL
 ```
 
-The repo is shared into the guest over 9p. In the guest:
+In the VM:
 
 ```sh
-sudo mkdir -p /mnt/winxp
-sudo mount -t 9p -o trans=virtio,version=9p2000.L winxp /mnt/winxp
-# Optional: add it to /etc/fstab
-# winxp /mnt/winxp 9p trans=virtio,version=9p2000.L,nofail 0 0
-
 cd /mnt/winxp/install && makepkg -si     # build and install the package from your working tree
 ```
 
-Then start the session with `winxp-session` from a TTY, or pick "Windows XP (winxp-wayland)" in a display manager.
-
-You can SSH from WSL with `ssh -p 2222 user@127.0.0.1`.
+Then log out of tty1, or reboot, and the session starts automatically.
 
 ## Troubleshooting
 
 - **Black screen or a labwc renderer error.** In the guest, `export WLR_RENDERER=pixman` before launching.
 - **Slow graphics.** Try `VM_GL=1 dev/vm/run.sh` for virtio-gpu 3D. This depends on WSLg's GL support and may fail; if it does, go back to the default.
+- **Setup didn't finish.** Check `dev/vm/images/serial.log`, or run `sudo cloud-init status --long` in the VM.
 - **No sound.** Check that the host has `/mnt/wslg/PulseServer`, and that `pactl info` in the guest shows a sink.
 
 ## Alternative: QEMU on Windows

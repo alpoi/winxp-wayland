@@ -1,0 +1,71 @@
+#cloud-config
+# First-boot setup for the winxp-wayland test VM (Arch cloud image).
+# dev/vm/create.sh fills in @USER@ and @SSH_KEY@ and packs this into images/seed.img.
+
+hostname: winxp-test
+
+users:
+  - name: @USER@
+    groups: [wheel, video, audio, input]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    ssh_authorized_keys:
+      - @SSH_KEY@
+
+# Password for the VM's own window; SSH uses the key above. Throwaway, local-only VM.
+chpasswd:
+  expire: false
+  users:
+    - name: @USER@
+      password: winxp
+      type: text
+
+package_update: true
+package_upgrade: true
+packages:
+  # Session
+  - labwc
+  - swaybg
+  - gtk4
+  - gtk4-layer-shell
+  - libcanberra
+  # Audio
+  - pipewire
+  - pipewire-pulse
+  - wireplumber
+  # Building the shell and the package
+  - base-devel
+  - rust
+  - git
+  # Apps to test with
+  - foot
+  - thunar
+  - ttf-dejavu
+
+# The repo, shared from the host by dev/vm/run.sh
+mounts:
+  - [winxp, /mnt/winxp, 9p, "trans=virtio,version=9p2000.L,msize=262144,nofail", "0", "0"]
+
+write_files:
+  # Log in automatically on the VM's screen (tty1)
+  - path: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin @USER@ --noclear %I $TERM
+  # Start the session on tty1 once winxp-wayland is installed (makepkg -si)
+  - path: /home/@USER@/.bash_profile
+    owner: "@USER@:@USER@"
+    defer: true
+    content: |
+      [[ -f ~/.bashrc ]] && . ~/.bashrc
+      if [[ "$(tty)" == /dev/tty1 && -z "$WAYLAND_DISPLAY" ]] && command -v winxp-session >/dev/null; then
+        exec winxp-session
+      fi
+
+runcmd:
+  - [systemctl, daemon-reload]
+  - [systemctl, restart, getty@tty1.service]
+
+final_message: "winxp-test is ready after $UPTIME seconds"
