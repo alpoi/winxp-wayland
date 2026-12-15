@@ -37,6 +37,8 @@ in
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cfg.package ];
     services.displayManager.sessionPackages = [ cfg.package ];
+    # winxp-session.target, which the session starts to bring up graphical-session.target.
+    systemd.packages = [ cfg.package ];
     environment.sessionVariables.WINXP_ASSETS = cfg.assetsDir;
     systemd.tmpfiles.rules = [ "d ${cfg.assetsDir} 0755 root root -" ];
 

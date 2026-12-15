@@ -1,0 +1,9 @@
+[Unit]
+Description=winxp-wayland session
+Documentation=https://github.com/alpoi/winxp-wayland
+# Started by labwc's autostart, after labwc has imported WAYLAND_DISPLAY and friends into
+# systemd. graphical-session.target can't be started directly; binding to it starts it, and
+# with it the user services that wait for a graphical session, such as xdg-desktop-portal.
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

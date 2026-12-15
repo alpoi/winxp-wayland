@@ -24,9 +24,11 @@ install-bin:
 install-data:
 	install -Dm755 session/winxp-session $(DESTDIR)$(PREFIX)/bin/winxp-session
 	install -Dm644 session/winxp.desktop $(SHARE)/wayland-sessions/winxp.desktop
+	install -Dm644 session/winxp-session.target $(DESTDIR)$(PREFIX)/lib/systemd/user/winxp-session.target
 	install -d $(SHARE)/winxp/labwc $(SHARE)/themes $(SHARE)/sounds
 	install -m644 compositor/labwc/rc.xml compositor/labwc/menu.xml \
-		compositor/labwc/autostart compositor/labwc/environment $(SHARE)/winxp/labwc/
+		compositor/labwc/autostart compositor/labwc/shutdown compositor/labwc/environment \
+		$(SHARE)/winxp/labwc/
 	cp -r themes/labwc/. $(SHARE)/themes/
 	cp -r sounds/winxp $(SHARE)/sounds/
 
@@ -38,6 +40,7 @@ stage:
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/winxp-shell $(DESTDIR)$(PREFIX)/bin/winxp-session
 	rm -f $(SHARE)/wayland-sessions/winxp.desktop
+	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/user/winxp-session.target
 	rm -rf $(SHARE)/winxp $(SHARE)/themes/Luna-Blue $(SHARE)/sounds/winxp
 
 clean:

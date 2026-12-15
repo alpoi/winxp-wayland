@@ -1,5 +1,12 @@
 # Run by labwc at startup (sh syntax). Keep long-running components in the background.
 
+# Start graphical-session.target, which xdg-desktop-portal and other user services wait for.
+# labwc has already imported WAYLAND_DISPLAY and friends into systemd by now. Stop it first: if
+# the last session was killed, its shutdown script never ran, and services bound to it would
+# still be talking to a dead compositor. Stop graphical-session.target itself: stopping only our
+# target and starting it straight away leaves the old graphical session (and portals) running.
+{ systemctl --user stop graphical-session.target; systemctl --user start winxp-session.target; } &
+
 # Wallpaper: Bliss if it was extracted (.bmp from an installed XP, .jpg from the CD), otherwise
 # the XP default blue. winxp-session puts the extracted assets folder on XDG_DATA_DIRS.
 WALLPAPER=

@@ -1,0 +1,4 @@
+# Run by labwc when it exits (sh syntax). The display may already be gone.
+
+# Stop graphical-session.target, and with it the services bound to this session.
+systemctl --user stop winxp-session.target
