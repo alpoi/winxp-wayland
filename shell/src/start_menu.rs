@@ -1,5 +1,10 @@
 //! The two-column Start menu: pinned and recent programs on the left, places on the right.
 //! Layout follows luna.msstyles' [StartPanel*] sections; see style.css and luna.rs.
+//!
+//! The pointer and the keyboard move one hot item, as in XP. Up and Down step through every
+//! item in order (programs, All Programs, places, Log Off, Turn Off), wrapping; Left and Right
+//! cross to the other column's nearest item; a letter picks the next item it starts, or the
+//! item it underlines.
 
 use std::rc::Rc;
 
@@ -7,11 +12,123 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::all_programs::{self, Cascade, Place};
+use crate::all_programs::{self, Cascade, Opener, Place, Selection};
 use crate::{dialogs, home_uri, launch_uri, spawn, taskbar};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pane {
+    Programs,
+    Places,
+    LogOff,
+}
+
+/// A Start menu entry before it joins the menu: its widget, its label (with `_` before a
+/// mnemonic) and its pane.
+type Entry = (gtk::Button, String, Pane);
 
 pub struct StartMenu {
     window: gtk::ApplicationWindow,
+    items: Rc<Selection>,
+}
+
+/// The Start menu's own keyboard handling, below any open All Programs menu.
+struct Keys {
+    window: glib::WeakRef<gtk::ApplicationWindow>,
+    items: Rc<Selection>,
+    panes: Vec<Pane>,
+    more: gtk::Button,
+    cascade: Rc<Cascade>,
+    opener: Opener,
+}
+
+impl Keys {
+    fn activate(&self, i: usize) {
+        if self.items.widgets()[i] == self.more {
+            self.cascade.enter(self.more.upcast_ref(), &self.opener);
+        } else {
+            self.items.activate(i);
+        }
+    }
+
+    /// Select the item of the other column nearest the current one; in the log-off bar, the
+    /// other button.
+    fn cross(&self, right: bool) {
+        let widgets = self.items.widgets();
+        let Some(i) = self.items.selected() else {
+            let pane = if right { Pane::Places } else { Pane::Programs };
+            self.items
+                .select(self.panes.iter().position(|p| *p == pane));
+            return;
+        };
+        let target = match self.panes[i] {
+            Pane::Programs => Pane::Places,
+            Pane::Places => Pane::Programs,
+            Pane::LogOff => Pane::LogOff,
+        };
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let middle = |w: &gtk::Widget| {
+            w.compute_bounds(&window)
+                .map_or(0.0, |b| b.y() + b.height() / 2.0)
+        };
+        let y = middle(&widgets[i]);
+        let nearest = (0..widgets.len())
+            .filter(|&j| self.panes[j] == target && j != i)
+            .min_by(|&a, &b| {
+                (middle(&widgets[a]) - y)
+                    .abs()
+                    .total_cmp(&(middle(&widgets[b]) - y).abs())
+            });
+        if nearest.is_some() {
+            self.items.select(nearest);
+        }
+    }
+
+    fn key(&self, key: gdk::Key) -> bool {
+        use gdk::Key;
+        if self.cascade.key(key) {
+            return true;
+        }
+        let selected = self.items.selected();
+        match key {
+            Key::Escape => {
+                if self.cascade.child().is_some() {
+                    self.cascade.close();
+                } else if let Some(w) = self.window.upgrade() {
+                    w.set_visible(false);
+                }
+            }
+            Key::Up | Key::KP_Up | Key::Down | Key::KP_Down => {
+                self.cascade.close();
+                self.items.step(matches!(key, Key::Down | Key::KP_Down));
+            }
+            Key::Right | Key::KP_Right
+                if selected.is_some_and(|i| self.items.widgets()[i] == self.more) =>
+            {
+                self.cascade.enter(self.more.upcast_ref(), &self.opener);
+            }
+            Key::Left | Key::KP_Left | Key::Right | Key::KP_Right => {
+                self.cascade.close();
+                self.cross(matches!(key, Key::Right | Key::KP_Right));
+            }
+            Key::Return | Key::KP_Enter | Key::space => {
+                if let Some(i) = selected {
+                    self.activate(i);
+                }
+            }
+            _ => {
+                let Some(c) = key.to_unicode().filter(|c| c.is_alphanumeric()) else {
+                    return false;
+                };
+                self.cascade.close();
+                if let Some(i) = self.items.mnemonic(c) {
+                    self.activate(i);
+                }
+            }
+        }
+        true
+    }
 }
 
 impl StartMenu {
@@ -26,43 +143,64 @@ impl StartMenu {
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         window.set_hide_on_close(true);
 
+        let mut entries = Vec::new();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&user_pane());
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let (programs, more) = programs_column();
+        let (programs, more) = programs_column(&mut entries);
         columns.append(&programs);
-        columns.append(&places_column(app));
+        columns.append(&places_column(app, &mut entries));
         root.append(&columns);
-        root.append(&log_off_pane(app));
+        root.append(&log_off_pane(app, &mut entries));
         window.set_child(Some(&root));
-        all_programs_menu(app, &window, &root, &more);
 
-        // Close on Escape or when focus moves elsewhere, as XP's menu does.
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed({
-            let window = window.downgrade();
-            move |_, key, _, _| {
-                if key == gtk::gdk::Key::Escape {
-                    if let Some(w) = window.upgrade() {
-                        w.set_visible(false);
-                    }
-                    return glib::Propagation::Stop;
-                }
+        let items = Rc::new(Selection::default());
+        let mut panes = Vec::new();
+        for (button, label, pane) in &entries {
+            items.add(button, label);
+            panes.push(*pane);
+        }
+        let (cascade, opener) = all_programs_menu(app, &window, &root, &more);
+
+        let keys = Keys {
+            window: window.downgrade(),
+            items: items.clone(),
+            panes,
+            more,
+            cascade,
+            opener,
+        };
+        let controller = gtk::EventControllerKey::new();
+        controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+        controller.connect_key_pressed(move |_, key, _, _| {
+            if keys.key(key) {
+                glib::Propagation::Stop
+            } else {
                 glib::Propagation::Proceed
             }
         });
-        window.add_controller(keys);
+        window.add_controller(controller);
+
+        // Close when focus moves elsewhere, as XP's menu does.
         window.connect_is_active_notify(|w| {
             if !w.is_active() {
                 w.set_visible(false);
             }
         });
 
-        Self { window }
+        Self { window, items }
     }
 
-    pub fn toggle(&self) {
-        self.window.set_visible(!self.window.is_visible());
+    /// Open or close the menu. Opened from the keyboard, it underlines its mnemonics, as XP
+    /// does; either way it opens with no item selected.
+    pub fn toggle(&self, keyboard: bool) {
+        if self.window.is_visible() {
+            self.window.set_visible(false);
+            return;
+        }
+        self.items.select(None);
+        self.window.set_mnemonics_visible(keyboard);
+        self.window.set_visible(true);
     }
 
     /// Call `f` with the new state whenever the menu opens or closes.
@@ -97,7 +235,23 @@ fn user_pane() -> gtk::Widget {
     pane.upcast()
 }
 
-/// An entry that hides the menu, then runs `action`. `detail` is the gray second line that
+/// A button that hides the menu, then runs `action`.
+fn button(child: &impl IsA<gtk::Widget>, action: impl Fn() + 'static) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(child)
+        .focusable(false)
+        .css_classes(["item"])
+        .build();
+    button.connect_clicked(move |b| {
+        if let Some(window) = b.root().and_downcast::<gtk::Window>() {
+            window.set_visible(false);
+        }
+        action();
+    });
+    button
+}
+
+/// An entry. `label` may underline a mnemonic with `_`; `detail` is the gray second line that
 /// pinned programs have; `bold` is for the first places, as XP has them.
 fn item(
     icon: &gio::Icon,
@@ -116,7 +270,11 @@ fn item(
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)
         .build();
-    let name = gtk::Label::builder().label(label).xalign(0.0).build();
+    let name = gtk::Label::builder()
+        .label(label)
+        .use_underline(true)
+        .xalign(0.0)
+        .build();
     if bold {
         name.add_css_class("bold");
     }
@@ -130,18 +288,7 @@ fn item(
         text.append(&detail);
     }
     row.append(&text);
-
-    let button = gtk::Button::builder()
-        .child(&row)
-        .css_classes(["item"])
-        .build();
-    button.connect_clicked(move |b| {
-        if let Some(window) = b.root().and_downcast::<gtk::Window>() {
-            window.set_visible(false);
-        }
-        action();
-    });
-    button
+    button(&row, action)
 }
 
 /// A pinned program: the user's default handler for `scheme`, as XP pins the default browser
@@ -174,13 +321,14 @@ fn separator() -> gtk::Widget {
 }
 
 /// Open the All Programs menu from `more`, on hover after XP's delay or on click, and close it
-/// with the Start menu or when the pointer rests on another item.
+/// with the Start menu or when the pointer rests on another item. Returns its cascade and
+/// what opens it, for the keyboard.
 fn all_programs_menu(
     app: &gtk::Application,
     window: &gtk::ApplicationWindow,
     root: &gtk::Box,
     more: &gtk::Button,
-) {
+) -> (Rc<Cascade>, Opener) {
     let cascade = Rc::new(Cascade::default());
     let done: Rc<dyn Fn()> = {
         let window = window.downgrade();
@@ -190,7 +338,7 @@ fn all_programs_menu(
             }
         })
     };
-    let opener: Rc<dyn Fn() -> Option<Rc<all_programs::Menu>>> = {
+    let opener: Opener = {
         let (app, window, more) = (app.clone(), window.downgrade(), more.downgrade());
         Rc::new(move || {
             let (window, more) = (window.upgrade()?, more.upgrade()?);
@@ -222,7 +370,8 @@ fn all_programs_menu(
     // Resting on All Programs opens it; resting anywhere else in the Start menu closes it.
     let motion = gtk::EventControllerMotion::new();
     motion.connect_motion({
-        let (cascade, more, root) = (cascade.clone(), more.downgrade(), root.downgrade());
+        let (cascade, opener) = (cascade.clone(), opener.clone());
+        let (more, root) = (more.downgrade(), root.downgrade());
         move |_, x, y| {
             let (Some(more), Some(root)) = (more.upgrade(), root.upgrade()) else {
                 return;
@@ -238,15 +387,19 @@ fn all_programs_menu(
         }
     });
     root.add_controller(motion);
-    window.connect_visible_notify(move |w| {
-        if !w.is_visible() {
-            cascade.close();
+    window.connect_visible_notify({
+        let cascade = cascade.clone();
+        move |w| {
+            if !w.is_visible() {
+                cascade.close();
+            }
         }
     });
+    (cascade, opener)
 }
 
 /// [StartPanel.ProgList] and [StartPanel.MorePrograms].
-fn programs_column() -> (gtk::Widget, gtk::Button) {
+fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["programs"])
@@ -256,25 +409,36 @@ fn programs_column() -> (gtk::Widget, gtk::Button) {
         .vexpand(true)
         .css_classes(["list"])
         .build();
-    list.append(&pinned("https", "Internet", "web-browser"));
-    list.append(&pinned("mailto", "E-mail", "internet-mail"));
+    for (scheme, label, icon) in [
+        ("https", "Internet", "web-browser"),
+        ("mailto", "E-mail", "internet-mail"),
+    ] {
+        let button = pinned(scheme, label, icon);
+        list.append(&button);
+        entries.push((button, label.into(), Pane::Programs));
+    }
     list.append(&separator());
     // TODO: most-frequently-used programs.
     list.append(&gtk::Box::builder().vexpand(true).build());
     list.append(&separator());
     column.append(&list);
 
-    let more = gtk::Button::builder().css_classes(["more"]).build();
+    let label = "All _Programs";
+    let more = gtk::Button::builder()
+        .focusable(false)
+        .css_classes(["more"])
+        .build();
     let row = gtk::Box::builder().halign(gtk::Align::Center).build();
     row.append(
         &gtk::Label::builder()
-            .label("All Programs")
+            .label(label)
             .use_underline(true)
             .build(),
     );
     row.append(&gtk::Box::builder().css_classes(["arrow"]).build());
     more.set_child(Some(&row));
     column.append(&more);
+    entries.push((more.clone(), label.into(), Pane::Programs));
     (column.upcast(), more)
 }
 
@@ -285,7 +449,7 @@ fn special_dir_uri(dir: glib::UserDirectory) -> String {
 }
 
 /// [StartPanel.PlacesList].
-fn places_column(app: &gtk::Application) -> gtk::Widget {
+fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widget {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["places"])
@@ -297,6 +461,10 @@ fn places_column(app: &gtk::Application) -> gtk::Widget {
         .css_classes(["list"])
         .build();
     column.append(&list);
+    let mut add = |button: gtk::Button, label: &str| {
+        list.append(&button);
+        entries.push((button, label.into(), Pane::Places));
+    };
     let places = [
         (
             "My Documents",
@@ -312,37 +480,40 @@ fn places_column(app: &gtk::Application) -> gtk::Widget {
     ];
     for (label, icon, dir) in places {
         let uri = special_dir_uri(dir);
-        list.append(&item(&themed(icon), 24, label, None, true, move || {
+        let button = item(&themed(icon), 24, label, None, true, move || {
             launch_uri(&uri)
-        }));
+        });
+        add(button, label);
     }
-    list.append(&item(
-        &themed("computer"),
-        24,
-        "My Computer",
-        None,
-        true,
-        || launch_uri("file:///"),
-    ));
+    let label = "My Computer";
+    add(
+        item(&themed("computer"), 24, label, None, true, || {
+            launch_uri("file:///")
+        }),
+        label,
+    );
     list.append(&separator());
-    list.append(&item(
-        &themed("preferences-system"),
-        24,
-        "Control Panel",
-        None,
-        false,
-        || eprintln!("winxp-shell: Control Panel TODO"),
-    ));
+    let label = "_Control Panel";
+    add(
+        item(
+            &themed("preferences-system"),
+            24,
+            label,
+            None,
+            false,
+            || eprintln!("winxp-shell: Control Panel TODO"),
+        ),
+        label,
+    );
     list.append(&separator());
     let a = app.clone();
-    list.append(&item(
-        &themed("system-run"),
-        24,
-        "Run...",
-        None,
-        false,
-        move || dialogs::run_dialog(&a),
-    ));
+    let label = "_Run...";
+    add(
+        item(&themed("system-run"), 24, label, None, false, move || {
+            dialogs::run_dialog(&a)
+        }),
+        label,
+    );
     column.upcast()
 }
 
@@ -350,36 +521,30 @@ fn places_column(app: &gtk::Application) -> gtk::Widget {
 fn log_off_button(kind: &str, label: &str, action: impl Fn() + 'static) -> gtk::Button {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.append(&gtk::Box::builder().css_classes(["icon", kind]).build());
-    row.append(&gtk::Label::new(Some(label)));
-    let button = gtk::Button::builder()
-        .child(&row)
-        .css_classes(["item"])
-        .build();
-    button.connect_clicked(move |b| {
-        if let Some(window) = b.root().and_downcast::<gtk::Window>() {
-            window.set_visible(false);
-        }
-        action();
-    });
-    button
+    row.append(
+        &gtk::Label::builder()
+            .label(label)
+            .use_underline(true)
+            .build(),
+    );
+    button(&row, action)
 }
 
-fn log_off_pane(app: &gtk::Application) -> gtk::Widget {
+fn log_off_pane(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widget {
     let pane = gtk::Box::builder().css_classes(["logoff"]).build();
     let buttons = gtk::Box::builder()
         .halign(gtk::Align::End)
-        .valign(gtk::Align::Center)
         .hexpand(true)
         .build();
-    buttons.append(&log_off_button("log-off", "Log Off", || {
-        spawn("labwc --exit")
-    }));
+    let label = "_Log Off";
+    let log_off = log_off_button("log-off", label, || spawn("labwc --exit"));
+    buttons.append(&log_off);
+    entries.push((log_off, label.into(), Pane::LogOff));
     let a = app.clone();
-    buttons.append(&log_off_button(
-        "turn-off",
-        "Turn Off Computer",
-        move || dialogs::turn_off_dialog(&a),
-    ));
+    let label = "T_urn Off Computer";
+    let turn_off = log_off_button("turn-off", label, move || dialogs::turn_off_dialog(&a));
+    buttons.append(&turn_off);
+    entries.push((turn_off, label.into(), Pane::LogOff));
     pane.append(&buttons);
     pane.upcast()
 }

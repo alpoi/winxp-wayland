@@ -125,9 +125,11 @@
 .start-menu .programs .list {
   padding: 9px 4px 5px 6px;
 }
+/* XP's items are shorter than their rows: 36 of 40 here, 26 of 30 in the places. */
 .start-menu .programs .item {
-  min-height: 40px;
-  padding: 0 0 0 2px;
+  min-height: 36px;
+  margin: 0 2px 4px 2px;
+  padding: 0;
 }
 .start-menu .programs .item .icon {
   margin-right: 5px;
@@ -138,10 +140,12 @@
 .start-menu .programs .item label.detail {
   color: rgb(128, 128, 128);
 }
-.start-menu .programs .item:hover {
-  background: rgb(48, 112, 208);
+/* The hot item, by pointer or keyboard: [SysMetrics] MenuHilight in both columns. */
+.start-menu .item.selected {
+  background: rgb(49, 106, 197);
 }
-.start-menu .programs .item:hover label {
+.start-menu .item.selected label, .start-menu .programs .item.selected label.detail,
+.start-menu .places .item.selected label {
   color: #fff;
 }
 .start-menu .programs .separator:last-child {
@@ -168,10 +172,10 @@
   color: rgb(55, 55, 56);
 }
 /* Hot and open: [SysMetrics] MenuHilight, inside the ContentMargins. */
-.start-menu .more:hover, .start-menu .more.open {
+.start-menu .more.selected, .start-menu .more.open {
   background: linear-gradient(rgb(49, 106, 197), rgb(49, 106, 197)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px);
 }
-.start-menu .more:hover label, .start-menu .more.open label {
+.start-menu .more.selected label, .start-menu .more.open label {
   color: #fff;
 }
 .start-menu .more .arrow {
@@ -180,17 +184,18 @@
   margin-left: 12px;
 }
 
-/* [StartPanel.PlacesList]: ContentMargins 4, 6, 9, 5; text 10,36,106; hot 80,150,248. */
+/* [StartPanel.PlacesList]: ContentMargins 4, 6, 9, 5; text 10,36,106. */
 .start-menu .places {
   background: #D3E5FA;
   box-shadow: inset 1px 3px #E79A4F, inset 1px 0 #95BDEE;
 }
 .start-menu .places .list {
-  padding: 7px 6px 5px 4px;
+  padding: 9px 8px 5px 6px;
 }
 .start-menu .places .item {
-  min-height: 30px;
-  padding: 0 0 0 4px;
+  min-height: 26px;
+  margin-bottom: 4px;
+  padding: 0 0 0 2px;
 }
 .start-menu .places .item .icon {
   margin-right: 3px;
@@ -198,43 +203,33 @@
 .start-menu .places .item label {
   color: rgb(10, 36, 106);
 }
-.start-menu .places .item:hover {
-  background: rgb(80, 150, 248);
-}
-.start-menu .places .item:hover label {
-  color: #fff;
-}
 .start-menu .places .separator {
   min-height: 2px;
-  margin: 5px 0 1px 25px;
+  margin: 3px 0 3px 23px;
   background: linear-gradient(to right, #81B6FF, #EDEDED);
 }
 .start-menu .bold {
   font-weight: bold;
 }
 
-/* [StartPanel.Logoff]: 40px high, white text. */
+/* [StartPanel.Logoff]: 40px high, white text. The buttons are 30px high and touch. */
 .start-menu .logoff {
-  min-height: 40px;
-  padding-right: 11px;
+  min-height: 30px;
+  padding: 4px 2px 6px 0;
   background: linear-gradient(to bottom, #4282D6, #3B85E0 3%, #418AE3 10%, #4F99EB 23%, #3C86E3 75%, #3383E0 86%, #1C57B7);
 }
 .start-menu .logoff .item {
-  padding: 0;
-}
-.start-menu .logoff .item:first-child {
-  margin-right: 15px;
+  min-height: 30px;
+  padding: 0 9px 0 3px;
 }
 .start-menu .logoff .item label {
   color: #fff;
   margin-left: 4px;
 }
-.start-menu .logoff .item:hover {
-  background: none;
-}
 .start-menu .logoff .icon {
   min-width: 24px;
   min-height: 24px;
+  margin: 3px 0;
 }
 
 /* All Programs and its folders: [StartMenu::Toolbar], Tahoma 8. The frame is a 6px blue strip
@@ -275,11 +270,11 @@
   margin: 0 4px 0 13px;
   color: #000;
 }
-.all-programs .item:hover, .all-programs .item.open {
+.all-programs .item.selected, .all-programs .item.open {
   background: rgb(22, 101, 203);
 }
-.all-programs .item:hover label, .all-programs .item.open label,
-.all-programs .item:hover .arrow, .all-programs .item.open .arrow {
+.all-programs .item.selected label, .all-programs .item.open label,
+.all-programs .item.selected .arrow, .all-programs .item.open .arrow {
   color: #fff;
 }
 

@@ -80,6 +80,6 @@ fn start_button(start_menu: Rc<StartMenu>) -> gtk::Button {
             }
         }
     });
-    button.connect_clicked(move |_| start_menu.toggle());
+    button.connect_clicked(move |_| start_menu.toggle(false));
     button
 }

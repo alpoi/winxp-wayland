@@ -96,6 +96,8 @@ pub enum Place {
 pub struct Menu {
     window: gtk::Window,
     cascade: Rc<Cascade>,
+    items: Rc<Selection>,
+    openers: Vec<Option<Opener>>,
 }
 
 impl Menu {
@@ -103,9 +105,170 @@ impl Menu {
         self.cascade.close();
         self.window.destroy();
     }
+
+    /// Open the selected folder now and select its first item, as Right and Enter do.
+    fn enter_folder(&self) -> bool {
+        let Some(i) = self.items.selected() else {
+            return false;
+        };
+        let Some(opener) = &self.openers[i] else {
+            return false;
+        };
+        self.cascade
+            .activate(&self.items.widgets()[i], Some(opener));
+        if let Some(child) = self.cascade.child() {
+            child.items.select(Some(0));
+        }
+        true
+    }
+
+    /// Handle a key for this menu, the active one; `parent` is the cascade it opened from.
+    fn key(&self, parent: &Cascade, key: gdk::Key) -> bool {
+        use gdk::Key;
+        match key {
+            Key::Up | Key::KP_Up | Key::Down | Key::KP_Down => {
+                self.cascade.close();
+                self.items.step(matches!(key, Key::Down | Key::KP_Down));
+            }
+            Key::Right | Key::KP_Right => {
+                self.enter_folder();
+            }
+            Key::Left | Key::KP_Left | Key::Escape => parent.close_child(),
+            Key::Return | Key::KP_Enter | Key::space => {
+                if !self.enter_folder()
+                    && let Some(i) = self.items.selected()
+                {
+                    self.items.activate(i);
+                }
+            }
+            _ => {
+                let Some(c) = key.to_unicode().filter(|c| c.is_alphanumeric()) else {
+                    return false;
+                };
+                if let Some(i) = self.items.mnemonic(c)
+                    && !self.enter_folder()
+                {
+                    self.items.activate(i);
+                }
+            }
+        }
+        true
+    }
 }
 
-type Opener = Rc<dyn Fn() -> Option<Rc<Menu>>>;
+pub type Opener = Rc<dyn Fn() -> Option<Rc<Menu>>>;
+
+/// The hot item of a menu, which the pointer and the keyboard both move, as in XP. Items show
+/// it with the `selected` CSS class.
+#[derive(Default)]
+pub struct Selection {
+    items: RefCell<Vec<(gtk::Widget, Option<char>)>>,
+    current: RefCell<Option<usize>>,
+}
+
+impl Selection {
+    /// Add an item. `key` is its mnemonic: the letter after `_` in `label`, or its first.
+    pub fn add(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, label: &str) -> usize {
+        let key = label
+            .split_once('_')
+            .map_or(label, |(_, rest)| rest)
+            .chars()
+            .next()
+            .map(|c| c.to_lowercase().next().unwrap_or(c));
+        let index = self.items.borrow().len();
+        self.items.borrow_mut().push((widget.clone().upcast(), key));
+
+        // Entering an item makes it hot; leaving for no item clears it, unless its
+        // submenu is open.
+        let motion = gtk::EventControllerMotion::new();
+        let me = Rc::downgrade(self);
+        motion.connect_enter(move |_, _, _| {
+            if let Some(me) = me.upgrade() {
+                me.select(Some(index));
+            }
+        });
+        let me = Rc::downgrade(self);
+        motion.connect_leave(move |c| {
+            if let Some(me) = me.upgrade()
+                && *me.current.borrow() == Some(index)
+                && !c.widget().is_some_and(|w| w.has_css_class("open"))
+            {
+                me.select(None);
+            }
+        });
+        widget.add_controller(motion);
+        index
+    }
+
+    pub fn widgets(&self) -> Vec<gtk::Widget> {
+        self.items.borrow().iter().map(|(w, _)| w.clone()).collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.borrow().len()
+    }
+
+    pub fn selected(&self) -> Option<usize> {
+        *self.current.borrow()
+    }
+
+    pub fn select(&self, index: Option<usize>) {
+        let items = self.items.borrow();
+        if let Some(old) = self.current.replace(index)
+            && let Some((w, _)) = items.get(old)
+        {
+            w.remove_css_class("selected");
+        }
+        if let Some((w, _)) = index.and_then(|i| items.get(i)) {
+            w.add_css_class("selected");
+        }
+    }
+
+    /// Move down (or up) one item, wrapping; from no item, to the first (or the last).
+    pub fn step(&self, down: bool) {
+        let n = self.len();
+        if n == 0 {
+            return;
+        }
+        let next = match (self.selected(), down) {
+            (None, true) => 0,
+            (None, false) => n - 1,
+            (Some(i), true) => (i + 1) % n,
+            (Some(i), false) => (i + n - 1) % n,
+        };
+        self.select(Some(next));
+    }
+
+    /// Select the next item after the current one whose mnemonic is `c`. Returns it when it
+    /// is the only such item, to be activated, as XP does.
+    pub fn mnemonic(&self, c: char) -> Option<usize> {
+        let c = c.to_lowercase().next().unwrap_or(c);
+        let matches: Vec<usize> = self
+            .items
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, key))| *key == Some(c))
+            .map(|(i, _)| i)
+            .collect();
+        let start = self.selected().map_or(0, |i| i + 1);
+        let next = matches
+            .iter()
+            .find(|&&i| i >= start)
+            .or(matches.first())
+            .copied()?;
+        self.select(Some(next));
+        (matches.len() == 1).then_some(next)
+    }
+
+    /// Click item `i`.
+    pub fn activate(&self, i: usize) {
+        let widget = self.items.borrow().get(i).map(|(w, _)| w.clone());
+        if let Some(button) = widget.and_downcast::<gtk::Button>() {
+            button.emit_clicked();
+        }
+    }
+}
 
 /// The submenu open from one menu (or from the Start menu), with XP's hover timing.
 #[derive(Default)]
@@ -151,9 +314,33 @@ impl Cascade {
         }
     }
 
+    pub fn child(&self) -> Option<Rc<Menu>> {
+        self.child.borrow().clone()
+    }
+
+    /// Open `item`'s submenu now and select its first item, as the keyboard does.
+    pub fn enter(&self, item: &gtk::Widget, open: &Opener) {
+        self.activate(item, Some(open));
+        if let Some(child) = self.child() {
+            child.items.select(Some(0));
+        }
+    }
+
     pub fn close(&self) {
         self.cancel();
         self.close_child();
+    }
+
+    /// Pass a key to the deepest open menu that has a hot item: the one the keyboard is in.
+    /// Returns false when that is none of them, for the Start menu to handle.
+    pub fn key(&self, key: gdk::Key) -> bool {
+        let Some(child) = self.child() else {
+            return false;
+        };
+        if child.cascade.key(key) {
+            return true;
+        }
+        child.items.selected().is_some() && child.key(self, key)
     }
 
     fn cancel(&self) {
@@ -162,7 +349,8 @@ impl Cascade {
         }
     }
 
-    fn close_child(&self) {
+    pub fn close_child(&self) {
+        self.cancel();
         if let Some(menu) = self.child.take() {
             menu.close();
         }
@@ -217,6 +405,7 @@ fn item(icon: Option<gio::Icon>, label: &str, folder: bool) -> gtk::Button {
     row.append(&arrow(folder));
     gtk::Button::builder()
         .child(&row)
+        .focusable(false)
         .css_classes(["item"])
         .build()
 }
@@ -243,6 +432,8 @@ pub fn open(
     window.set_keyboard_mode(KeyboardMode::None);
 
     let cascade = Rc::new(Cascade::default());
+    let items = Rc::new(Selection::default());
+    let mut openers = Vec::new();
     let list = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["flyout"])
@@ -251,7 +442,7 @@ pub fn open(
     // Weak, so that the items' handlers don't keep their own window alive.
     let weak_window = window.downgrade();
     for entry in entries.iter() {
-        let (button, opener): (gtk::Button, Option<Opener>) = match entry {
+        let (button, opener, label): (gtk::Button, Option<Opener>, String) = match entry {
             Entry::Folder(name, children) => {
                 let button = item(Some(gio::ThemedIcon::new("folder").upcast()), name, true);
                 let (app, monitor, done) = (app.clone(), monitor.clone(), done.clone());
@@ -268,10 +459,11 @@ pub fn open(
                     };
                     Some(open(&app, children.clone(), &monitor, place, done.clone()))
                 });
-                (button, Some(opener))
+                (button, Some(opener), name.clone())
             }
             Entry::App(info) => {
-                let button = item(info.icon(), &info.display_name(), false);
+                let name = info.display_name().to_string();
+                let button = item(info.icon(), &name, false);
                 let (info, done) = (info.clone(), done.clone());
                 button.connect_clicked(move |_| {
                     if let Err(e) = info.launch(&[], None::<&gio::AppLaunchContext>) {
@@ -279,9 +471,12 @@ pub fn open(
                     }
                     done();
                 });
-                (button, None)
+                (button, None, name)
             }
         };
+        // Names here have no mnemonics: a letter picks the items it starts.
+        items.add(&button, &label.replace('_', ""));
+        openers.push(opener.clone());
         if let Some(opener) = &opener {
             let (cascade, opener) = (cascade.clone(), opener.clone());
             button.connect_clicked(move |b| cascade.activate(b.upcast_ref(), Some(&opener)));
@@ -316,5 +511,10 @@ pub fn open(
     window.set_margin(Edge::Top, top);
     window.present();
 
-    Rc::new(Menu { window, cascade })
+    Rc::new(Menu {
+        window,
+        cascade,
+        items,
+        openers,
+    })
 }

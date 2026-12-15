@@ -55,7 +55,7 @@ fn main() -> glib::ExitCode {
         };
         match args.first().map(String::as_str) {
             None => {}
-            Some("--start-menu") => shell.start_menu.toggle(),
+            Some("--start-menu") => shell.start_menu.toggle(true),
             Some("--run") => dialogs::run_dialog(app),
             Some("--turn-off") => dialogs::turn_off_dialog(app),
             Some("--explore") => launch_uri(&home_uri()),

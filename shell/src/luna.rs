@@ -137,21 +137,21 @@ fn start_menu_css(dir: &Path) -> Option<String> {
 .start-menu .places .separator {{ background: {places_sep} no-repeat; }}
 .start-menu .more {{ background: {more_bottom} no-repeat left bottom, {more} repeat-y left top; }}
 /* Hot and open: MenuHilight inside [StartPanel.MorePrograms] ContentMargins 8, 8, 0, 6. */
-.start-menu .more:hover, .start-menu .more.open {{
+.start-menu .more.selected, .start-menu .more.open {{
   background: linear-gradient(rgb(49, 106, 197), rgb(49, 106, 197)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px),
     {more_bottom} no-repeat left bottom, {more} repeat-y left top;
 }}
 .start-menu .more .arrow {{ background: {arrow} no-repeat; }}
-.start-menu .more:hover .arrow, .start-menu .more.open .arrow {{ background-image: {arrow_hot}; }}
+.start-menu .more.selected .arrow, .start-menu .more.open .arrow {{ background-image: {arrow_hot}; }}
 .start-menu .places {{
   box-shadow: none;
   background: {places_top} no-repeat left top, {places_bottom} no-repeat left bottom, {places} repeat-y left top;
 }}
 .start-menu .logoff {{ background: {logoff} no-repeat; }}
 .start-menu .log-off {{ background: {log_off} no-repeat; }}
-.start-menu .item:hover .log-off {{ background-image: {log_off_hot}; }}
+.start-menu .item.selected .log-off {{ background-image: {log_off_hot}; }}
 .start-menu .turn-off {{ background: {turn_off} no-repeat; }}
-.start-menu .item:hover .turn-off {{ background-image: {turn_off_hot}; }}
+.start-menu .item.selected .turn-off {{ background-image: {turn_off_hot}; }}
 "
     ))
 }
