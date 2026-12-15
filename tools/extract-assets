@@ -10,7 +10,8 @@
 #
 # Writes (replacing any previous extraction):
 #   <dest>/winxp/wallpaper/  Bliss and other wallpapers
-#   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
+#   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console, and
+#                            gasp.conf: where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
@@ -179,6 +180,12 @@ for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
 
 echo "Fonts -> $FONT_DIR"
 for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
+# Smooth each font only at the sizes its gasp table allows, as XP does (winxp-session reads it).
+if ! command -v python3 >/dev/null; then
+  echo "  gasp.conf skipped: needs python3 (run inside nix develop)"
+elif compgen -G "$FONT_DIR/*.ttf" >/dev/null; then
+  python3 -I "$REPO/tools/gasp-fontconfig.py" "$FONT_DIR/gasp.conf" "$FONT_DIR"/*.ttf
+fi
 
 echo "Sounds -> $SOUND_DIR"
 mkdir -p "$SOUND_DIR/stereo"

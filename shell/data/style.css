@@ -183,7 +183,7 @@
   padding: 0;
 }
 .start-menu .programs .item .icon {
-  margin-right: 5px;
+  margin-right: 6px;
 }
 .start-menu .programs .item label {
   color: rgb(55, 55, 56);
@@ -249,7 +249,7 @@
   padding: 0 0 0 2px;
 }
 .start-menu .places .item .icon {
-  margin-right: 3px;
+  margin-right: 4px;
 }
 .start-menu .places .item label {
   color: rgb(10, 36, 106);
