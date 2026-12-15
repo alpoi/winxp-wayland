@@ -45,7 +45,12 @@ export WINXP_REPO="$REPO"
 export NIX_DISK_IMAGE="$IMAGES/winxp-test.qcow2"
 rm -f "$IMAGES/winxp-test.qmp"
 QEMU_OPTS="${QEMU_OPTS:-} -qmp unix:$IMAGES/winxp-test.qmp,server=on,wait=off"
-if [[ $headless == 1 ]]; then QEMU_OPTS+=" -display none"; fi
+if [[ $headless == 1 ]]; then
+  QEMU_OPTS+=" -display none"
+else
+  # No scaling, as in dev/vm/xp.sh, so both windows show the guests' pixels 1:1
+  QEMU_OPTS+=" -display gtk,zoom-to-fit=off"
+fi
 # Audio: under WSLg, route guest sound to Windows through WSLg's PulseAudio server.
 if [[ -S /mnt/wslg/PulseServer ]]; then
   QEMU_OPTS+=" -audiodev pa,id=snd,server=unix:/mnt/wslg/PulseServer"

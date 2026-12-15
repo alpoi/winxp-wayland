@@ -227,7 +227,7 @@ def main(argv):
             check=True, capture_output=True, text=True).stdout.split()[0] + "/bin/wlr-randr"
         env = "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0"
         ssh(f"export {env}; {wlr_randr} --output $({wlr_randr} | head -1 | cut -d' ' -f1)"
-            f" --mode {args[0]}")
+            f" --custom-mode {args[0]}")
         with open(MODE_FILE, "w") as f:
             f.write(args[0])
 

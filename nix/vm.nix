@@ -66,11 +66,12 @@ in
   ];
 
   virtualisation = {
-    memorySize = 4096;
+    # 1 GB, like the XP VM: the host is a WSL2 VM with 8 GB to share with builds.
+    memorySize = 1024;
     cores = 4;
     diskSize = 8192;
-    # 1024x768 to match the XP reference VM, so screenshots compare pixel for pixel.
-    qemu.options = [ "-device virtio-vga,xres=1024,yres=768" ];
+    # 800x600 to match the XP reference VM, so screenshots compare pixel for pixel.
+    qemu.options = [ "-device virtio-vga,xres=800,yres=600" ];
     # dev/vm/run.sh sets WINXP_REPO. The run script is a shell script, so this expands at boot.
     sharedDirectories = {
       repo = {
@@ -91,6 +92,20 @@ in
         guest.port = 22;
       }
     ];
+  };
+
+  # XP's 800x600. The guest's screen follows the size of QEMU's window, which first opens at the
+  # boot console's size, so set the mode once the session is up; the unscaled window
+  # (dev/vm/run.sh) then resizes to match. dev/vm/ctl mode changes it for the session.
+  systemd.user.services.winxp-vm-mode = {
+    description = "Set the test VM's screen to 800x600";
+    wantedBy = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      output=$(${lib.getExe pkgs.wlr-randr} | head -1 | cut -d' ' -f1)
+      ${lib.getExe pkgs.wlr-randr} --output "$output" --custom-mode 800x600
+    '';
   };
 
   # SSH with the key dev/vm/run.sh makes for this VM (dev/vm/ssh.sh). The key is read from the

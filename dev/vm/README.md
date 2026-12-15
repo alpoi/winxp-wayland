@@ -33,7 +33,7 @@ The VM is a NixOS system defined in [nix/vm.nix](../../nix/vm.nix), using the mo
 
 The guest's disk, `images/winxp-test.qcow2`, holds only state such as the home folder and logs. `run.sh --fresh` deletes it.
 
-To change the VM itself (memory, packages, the 1024×768 screen), edit `nix/vm.nix`.
+To change the VM itself (memory, packages, the 800×600 screen), edit `nix/vm.nix`. The guest's screen follows the size of QEMU's window, so a service sets 800×600, XP's, when the session starts, and the window is unscaled to match it.
 
 ## Driving it from the command line
 
@@ -46,7 +46,7 @@ dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
-dev/vm/ctl mode 800x600           # XP's screen size, for 1:1 comparisons; reload keeps it
+dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
 dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
 dev/vm/ctl poweroff
 ```
