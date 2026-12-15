@@ -9,6 +9,7 @@ mod dialogs;
 mod luna;
 mod start_menu;
 mod taskbar;
+mod usage;
 
 use std::cell::OnceCell;
 use std::rc::Rc;

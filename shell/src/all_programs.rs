@@ -167,16 +167,22 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// Add an item. `key` is its mnemonic: the letter after `_` in `label`, or its first.
-    pub fn add(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, label: &str) -> usize {
-        let key = label
+    /// An item's mnemonic: the letter after `_` in its label, or its first.
+    fn key(label: &str) -> Option<char> {
+        label
             .split_once('_')
             .map_or(label, |(_, rest)| rest)
             .chars()
             .next()
-            .map(|c| c.to_lowercase().next().unwrap_or(c));
+            .map(|c| c.to_lowercase().next().unwrap_or(c))
+    }
+
+    /// Add an item. Hidden items are passed over.
+    pub fn add(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, label: &str) -> usize {
         let index = self.items.borrow().len();
-        self.items.borrow_mut().push((widget.clone().upcast(), key));
+        self.items
+            .borrow_mut()
+            .push((widget.clone().upcast(), Self::key(label)));
 
         // Entering an item makes it hot; leaving for no item clears it, unless its
         // submenu is open.
@@ -200,12 +206,15 @@ impl Selection {
         index
     }
 
-    pub fn widgets(&self) -> Vec<gtk::Widget> {
-        self.items.borrow().iter().map(|(w, _)| w.clone()).collect()
+    /// Give item `i` a new label, for its mnemonic.
+    pub fn relabel(&self, i: usize, label: &str) {
+        if let Some(item) = self.items.borrow_mut().get_mut(i) {
+            item.1 = Self::key(label);
+        }
     }
 
-    pub fn len(&self) -> usize {
-        self.items.borrow().len()
+    pub fn widgets(&self) -> Vec<gtk::Widget> {
+        self.items.borrow().iter().map(|(w, _)| w.clone()).collect()
     }
 
     pub fn selected(&self) -> Option<usize> {
@@ -224,19 +233,35 @@ impl Selection {
         }
     }
 
-    /// Move down (or up) one item, wrapping; from no item, to the first (or the last).
+    /// Move down (or up) one shown item, wrapping; from no item, to the first (or the last).
     pub fn step(&self, down: bool) {
-        let n = self.len();
+        let shown: Vec<bool> = self
+            .items
+            .borrow()
+            .iter()
+            .map(|(w, _)| w.is_visible())
+            .collect();
+        let n = shown.len();
         if n == 0 {
             return;
         }
-        let next = match (self.selected(), down) {
-            (None, true) => 0,
-            (None, false) => n - 1,
-            (Some(i), true) => (i + 1) % n,
-            (Some(i), false) => (i + n - 1) % n,
+        let start = match (self.selected(), down) {
+            (None, true) => n - 1,
+            (None, false) => 0,
+            (Some(i), _) => i,
         };
-        self.select(Some(next));
+        let next = (1..=n)
+            .map(|k| {
+                if down {
+                    (start + k) % n
+                } else {
+                    (start + n * k - k) % n
+                }
+            })
+            .find(|&i| shown[i]);
+        if next.is_some() {
+            self.select(next);
+        }
     }
 
     /// Select the next item after the current one whose mnemonic is `c`. Returns it when it
@@ -248,7 +273,7 @@ impl Selection {
             .borrow()
             .iter()
             .enumerate()
-            .filter(|(_, (_, key))| *key == Some(c))
+            .filter(|(_, (w, key))| *key == Some(c) && w.is_visible())
             .map(|(i, _)| i)
             .collect();
         let start = self.selected().map_or(0, |i| i + 1);
@@ -466,9 +491,7 @@ pub fn open(
                 let button = item(info.icon(), &name, false);
                 let (info, done) = (info.clone(), done.clone());
                 button.connect_clicked(move |_| {
-                    if let Err(e) = info.launch(&[], None::<&gio::AppLaunchContext>) {
-                        eprintln!("winxp-shell: cannot launch {}: {e}", info.name());
-                    }
+                    crate::usage::launch(&info);
                     done();
                 });
                 (button, None, name)

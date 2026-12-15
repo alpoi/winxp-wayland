@@ -6,14 +6,19 @@
 //! cross to the other column's nearest item; a letter picks the next item it starts, or the
 //! item it underlines.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
+use gio_unix::prelude::*;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Opener, Place, Selection};
-use crate::{dialogs, home_uri, launch_uri, spawn, taskbar};
+use crate::{dialogs, home_uri, launch_uri, spawn, taskbar, usage};
+
+/// How many most-used programs XP lists by default.
+const MOST_USED: usize = 6;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pane {
@@ -29,6 +34,67 @@ type Entry = (gtk::Button, String, Pane);
 pub struct StartMenu {
     window: gtk::ApplicationWindow,
     items: Rc<Selection>,
+    slots: Vec<Slot>,
+    pinned: Vec<String>,
+}
+
+/// A row of the most-used list, refilled each time the menu opens and hidden when empty.
+struct Slot {
+    button: gtk::Button,
+    image: gtk::Image,
+    label: gtk::Label,
+    app: Rc<RefCell<Option<gio_unix::DesktopAppInfo>>>,
+}
+
+impl Slot {
+    fn new() -> Self {
+        let image = gtk::Image::builder()
+            .pixel_size(32)
+            .css_classes(["icon"])
+            .build();
+        // Wrapped to two lines at the column's width, as XP does; the tiny natural width keeps
+        // long names from widening the menu.
+        let label = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .lines(2)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(1)
+            .build();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.append(&image);
+        row.append(&label);
+        let app = Rc::new(RefCell::new(None::<gio_unix::DesktopAppInfo>));
+        let button = button(&row, {
+            let app = app.clone();
+            move || {
+                if let Some(app) = app.borrow().as_ref() {
+                    usage::launch(app);
+                }
+            }
+        });
+        button.set_visible(false);
+        Self {
+            button,
+            image,
+            label,
+            app,
+        }
+    }
+
+    fn fill(&self, app: Option<gio_unix::DesktopAppInfo>) {
+        self.button.set_visible(app.is_some());
+        if let Some(app) = &app {
+            self.label.set_label(&app.display_name());
+            match app.icon() {
+                Some(icon) => self.image.set_from_gicon(&icon),
+                None => self.image.clear(),
+            }
+        }
+        self.app.replace(app);
+    }
 }
 
 /// The Start menu's own keyboard handling, below any open All Programs menu.
@@ -74,7 +140,7 @@ impl Keys {
         };
         let y = middle(&widgets[i]);
         let nearest = (0..widgets.len())
-            .filter(|&j| self.panes[j] == target && j != i)
+            .filter(|&j| self.panes[j] == target && j != i && widgets[j].is_visible())
             .min_by(|&a, &b| {
                 (middle(&widgets[a]) - y)
                     .abs()
@@ -147,7 +213,7 @@ impl StartMenu {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&user_pane());
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let (programs, more) = programs_column(&mut entries);
+        let (programs, more, slots, pinned) = programs_column(&mut entries);
         columns.append(&programs);
         columns.append(&places_column(app, &mut entries));
         root.append(&columns);
@@ -188,7 +254,27 @@ impl StartMenu {
             }
         });
 
-        Self { window, items }
+        Self {
+            window,
+            items,
+            slots,
+            pinned,
+        }
+    }
+
+    /// Refill the most-used list from what the user has started.
+    fn refresh(&self) {
+        let mut apps = usage::most_used(MOST_USED, &self.pinned).into_iter();
+        let widgets = self.items.widgets();
+        for slot in &self.slots {
+            let app = apps.next();
+            if let Some(app) = &app
+                && let Some(i) = widgets.iter().position(|w| w == &slot.button)
+            {
+                self.items.relabel(i, &app.display_name());
+            }
+            slot.fill(app);
+        }
     }
 
     /// Open or close the menu. Opened from the keyboard, it underlines its mnemonics, as XP
@@ -199,6 +285,7 @@ impl StartMenu {
             return;
         }
         self.items.select(None);
+        self.refresh();
         self.window.set_mnemonics_visible(keyboard);
         self.window.set_visible(true);
     }
@@ -292,21 +379,21 @@ fn item(
 }
 
 /// A pinned program: the user's default handler for `scheme`, as XP pins the default browser
-/// and e-mail program.
-fn pinned(scheme: &str, label: &str, icon: &str) -> gtk::Button {
+/// and e-mail program. Returns it with its desktop file id.
+fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<String>) {
     let info = gio::AppInfo::default_for_uri_scheme(scheme);
+    let id = info.as_ref().and_then(|i| i.id()).map(String::from);
     let detail = info.as_ref().map(|i| i.display_name().to_string());
     let icon = info
         .as_ref()
         .and_then(|i| i.icon())
         .unwrap_or_else(|| themed(icon));
-    item(&icon, 32, label, detail.as_deref(), true, move || {
-        if let Some(info) = &info
-            && let Err(e) = info.launch(&[], None::<&gio::AppLaunchContext>)
-        {
-            eprintln!("winxp-shell: cannot launch {}: {e}", info.name());
+    let button = item(&icon, 32, label, detail.as_deref(), true, move || {
+        if let Some(info) = &info {
+            usage::launch(info);
         }
-    })
+    });
+    (button, id)
 }
 
 fn themed(name: &str) -> gio::Icon {
@@ -398,8 +485,9 @@ fn all_programs_menu(
     (cascade, opener)
 }
 
-/// [StartPanel.ProgList] and [StartPanel.MorePrograms].
-fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
+/// [StartPanel.ProgList] and [StartPanel.MorePrograms]. Returns the column, All Programs, the
+/// most-used rows and the pinned programs' ids.
+fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button, Vec<Slot>, Vec<String>) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["programs"])
@@ -409,16 +497,22 @@ fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
         .vexpand(true)
         .css_classes(["list"])
         .build();
+    let mut pinned_ids = Vec::new();
     for (scheme, label, icon) in [
         ("https", "Internet", "web-browser"),
         ("mailto", "E-mail", "internet-mail"),
     ] {
-        let button = pinned(scheme, label, icon);
+        let (button, id) = pinned(scheme, label, icon);
         list.append(&button);
         entries.push((button, label.into(), Pane::Programs));
+        pinned_ids.extend(id);
     }
     list.append(&separator());
-    // TODO: most-frequently-used programs.
+    let slots: Vec<Slot> = (0..MOST_USED).map(|_| Slot::new()).collect();
+    for slot in &slots {
+        list.append(&slot.button);
+        entries.push((slot.button.clone(), String::new(), Pane::Programs));
+    }
     list.append(&gtk::Box::builder().vexpand(true).build());
     list.append(&separator());
     column.append(&list);
@@ -439,7 +533,7 @@ fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
     more.set_child(Some(&row));
     column.append(&more);
     entries.push((more.clone(), label.into(), Pane::Programs));
-    (column.upcast(), more)
+    (column.upcast(), more, slots, pinned_ids)
 }
 
 fn special_dir_uri(dir: glib::UserDirectory) -> String {
