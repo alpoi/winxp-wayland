@@ -213,7 +213,7 @@
   padding: 0;
 }
 .start-menu .more > box {
-  margin-left: 4px;
+  margin-left: 2px;
 }
 .start-menu .more label {
   margin-bottom: 6px;
@@ -232,7 +232,7 @@
 .start-menu .more .arrow {
   min-width: 16px;
   min-height: 24px;
-  margin-left: 12px;
+  margin-left: 11px;
 }
 
 /* [StartPanel.PlacesList]: ContentMargins 4, 6, 9, 5; text 10,36,106. */
@@ -271,7 +271,7 @@
 }
 .start-menu .logoff .item {
   min-height: 30px;
-  padding: 0 9px 0 3px;
+  padding: 0 8px 0 3px;
 }
 .start-menu .logoff .item label {
   color: #fff;

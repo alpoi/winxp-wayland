@@ -5,6 +5,7 @@
   lib,
   craneLib,
   pkg-config,
+  pango,
   gtk4,
   gtk4-layer-shell,
 }:
@@ -30,7 +31,9 @@ let
     doCheck = false;
     cargoExtraArgs = "--locked -p winxp-shell";
     nativeBuildInputs = [ pkg-config ];
+    # The patched Pango (pango.nix) first, so the binary links it rather than GTK's.
     buildInputs = [
+      pango
       gtk4
       gtk4-layer-shell
     ];

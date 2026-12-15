@@ -22,8 +22,12 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        labwc = pkgs.callPackage ./nix/labwc.nix { };
-        winxp-shell = pkgs.callPackage ./nix/shell.nix { craneLib = crane.mkLib pkgs; };
+        pango = pkgs.callPackage ./nix/pango.nix { };
+        labwc = pkgs.callPackage ./nix/labwc.nix { inherit pango; };
+        winxp-shell = pkgs.callPackage ./nix/shell.nix {
+          craneLib = crane.mkLib pkgs;
+          inherit pango;
+        };
         winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc winxp-shell; };
         default = winxp-wayland;
       });

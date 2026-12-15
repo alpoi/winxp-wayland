@@ -1,0 +1,48 @@
+Take glyph advances from the hinted font when metrics are hinted
+
+Pango shapes with HarfBuzz, which scales each glyph's outline advance; with hinted metrics
+Pango then only rounds it. Windows (GDI) instead uses the hinted advance, from the font's hdmx
+table, so text comes out a pixel narrower or wider per glyph: at 11px, Tahoma's "." and ","
+are 3px in Pango and 4px in GDI, "l" and "i" 3px and 2px, and so on. With hinted metrics and
+an unscaled font, ask the font for its glyph extents instead, which cairo takes from FreeType's
+hinted glyph (FreeType's v35 interpreter reads hdmx).
+
+Against Pango 1.58.2. Like Pango, this patch is licensed LGPL-2.1-or-later.
+
+diff --git a/pango/shape.c b/pango/shape.c
+index e7f01c4..a3a8bb3 100644
+--- a/pango/shape.c
++++ b/pango/shape.c
+@@ -167,6 +167,23 @@ pango_hb_font_get_nominal_glyph (hb_font_t      *font,
+   return FALSE;
+ }
+ 
++/* With hinted metrics, take a glyph's advance from the hinted font (its rounded hinted
++ * advance, which FreeType's v35 interpreter reads from the hdmx table) rather than rounding
++ * the outline's advance, so that text is as wide as GDI draws it. Only for unscaled fonts:
++ * the glyph extents are in user space.
++ */
++static gboolean
++use_hinted_advance (PangoFont *font)
++{
++  double x_scale_inv, y_scale_inv;
++
++  if (!pango_font_is_hinted (font))
++    return FALSE;
++
++  pango_font_get_scale_factors (font, &x_scale_inv, &y_scale_inv);
++  return x_scale_inv == 1.0 && y_scale_inv == 1.0;
++}
++
+ static hb_position_t
+ pango_hb_font_get_glyph_h_advance (hb_font_t      *font,
+                                    void           *font_data,
+@@ -175,7 +192,7 @@ pango_hb_font_get_glyph_h_advance (hb_font_t      *font,
+ {
+   PangoHbShapeContext *context = (PangoHbShapeContext *) font_data;
+ 
+-  if (glyph & PANGO_GLYPH_UNKNOWN_FLAG)
++  if (glyph & PANGO_GLYPH_UNKNOWN_FLAG || use_hinted_advance (context->font))
+     {
+       PangoRectangle logical;
+ 
