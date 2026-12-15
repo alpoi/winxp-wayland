@@ -240,14 +240,15 @@
 .all-programs .flyout {
   margin: 0 5px 5px 0;
   padding-left: 6px;
-  border: 1px solid rgb(85, 161, 255);
-  border-left: none;
-  border-right-color: rgb(52, 126, 226);
   background:
     linear-gradient(to right, rgb(60, 133, 227) 1px, rgb(131, 177, 237) 1px 2px, rgb(44, 122, 224) 2px 3px,
       rgb(45, 124, 226) 3px 4px, rgb(48, 127, 229) 4px 5px, rgb(51, 130, 232) 5px) no-repeat left / 6px 100%,
     #fff;
-  box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.45);
+  /* XP draws the frame's lines under the items, the first and last of which cover them. Its
+     drop shadow, fitted to XP's screen, is a rectangle blurred by sigma 1.2px that ends 2px right
+     of the menu and below it, and starts 7px in from its top and left. */
+  box-shadow: inset 0 1px rgb(85, 161, 255), inset 0 -1px rgb(85, 161, 255),
+    inset -1px 0 rgb(52, 126, 226), 4.5px 4.5px 2.4px -2.5px rgba(0, 0, 0, 0.49);
 }
 .all-programs button {
   border: none;

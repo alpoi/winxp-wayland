@@ -5,6 +5,7 @@
 
 mod all_programs;
 mod clock;
+mod columns;
 mod dialogs;
 mod luna;
 mod start_menu;

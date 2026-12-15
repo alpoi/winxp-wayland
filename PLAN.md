@@ -49,7 +49,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
-| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. With extracted icons, the places and All Programs folders show XP's, pixel for pixel. Still missing: columns for menus taller than the screen, My Recent Documents, look-alike icons for when nothing is extracted. |
+| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame, colors and drop shadow), with programs filed into XP-style folders by their desktop categories. Menus taller than the screen split into columns exactly as XP's do (`shell/src/columns.rs`), checked with `dev/vm/fake-apps` against XP with as many shortcuts. Item text is a few pixels narrower than XP's (FreeType vs GDI), so columns are too. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. With extracted icons, the places and All Programs folders show XP's, pixel for pixel. Still missing: My Recent Documents, look-alike icons for when nothing is extracted. |
 | Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | Load and look roughly right. Colors and sizes are first guesses, never compared with XP. |
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
@@ -58,11 +58,10 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Tall All Programs menus: give the test VM a few hundred fake programs (generated `.desktop` files, some folders deep and wide), then make a menu taller than the screen split into columns as XP's does, and check against XP with as many entries.
-2. Window frames: compare with XP and tune the labwc theme.
-3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
-4. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-5. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+1. Window frames: compare with XP and tune the labwc theme.
+2. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
+3. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+4. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 

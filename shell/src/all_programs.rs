@@ -13,12 +13,17 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+use crate::columns::Columns;
+
 /// XP's default MenuShowDelay: how long the pointer rests on an item before its submenu opens
 /// or the open one closes.
 const SHOW_DELAY: Duration = Duration::from_millis(400);
 
 /// Room for the drop shadow, right and below; see style.css.
 const SHADOW: i32 = 5;
+
+/// The width of the blue stripe down a menu's left edge; see style.css.
+const STRIPE: i32 = 6;
 
 pub enum Entry {
     Folder(String, Rc<[Entry]>),
@@ -86,10 +91,46 @@ pub fn entries() -> Rc<[Entry]> {
     root.into_entries()
 }
 
-/// Where a menu goes, in the monitor's coordinates: its left edge and its top, or its bottom.
+/// Where a menu goes, in the monitor's coordinates: above a point (All Programs), or beside
+/// the column of its parent's item, its first item level with `top`.
 pub enum Place {
-    Above { left: i32, bottom: i32 },
-    Beside { left: i32, top: i32 },
+    Above {
+        left: i32,
+        bottom: i32,
+    },
+    Beside {
+        parent_left: i32,
+        parent_right: i32,
+        top: i32,
+    },
+}
+
+impl Place {
+    /// Where XP puts a menu of this size, as measured on its screen. Its bottom stays a pixel
+    /// above the screen's. One too tall to go above its point goes at the bottom; one too wide
+    /// for the right of its parent goes to its left. All Programs may run off the right edge.
+    fn resolve(self, width: i32, height: i32, screen: &gdk::Rectangle) -> (i32, i32) {
+        let lowest = screen.height() - 1 - height;
+        let (left, top) = match self {
+            Place::Above { left, bottom } => {
+                let top = bottom - height;
+                (left, if top < 0 { lowest } else { top })
+            }
+            Place::Beside {
+                parent_left,
+                parent_right,
+                top,
+            } => {
+                let left = if parent_right + width > screen.width() {
+                    parent_left - width
+                } else {
+                    parent_right
+                };
+                (left.max(0), top.min(lowest))
+            }
+        };
+        (left, top.max(0))
+    }
 }
 
 /// One open menu.
@@ -459,10 +500,9 @@ pub fn open(
     let cascade = Rc::new(Cascade::default());
     let items = Rc::new(Selection::default());
     let mut openers = Vec::new();
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["flyout"])
-        .build();
+    let geometry = monitor.geometry();
+    // As measured on XP's 600px screen, 25 items fit in a column and 26 don't.
+    let list = Columns::new(geometry.height() - 3);
 
     // Weak, so that the items' handlers don't keep their own window alive.
     let weak_window = window.downgrade();
@@ -477,12 +517,13 @@ pub fn open(
                     (children.clone(), button.downgrade(), weak_window.clone());
                 let opener: Opener = Rc::new(move || {
                     let (button, window) = (weak_button.upgrade()?, weak_window.upgrade()?);
-                    // Beside this menu, its first item level with the folder.
+                    // Beside the folder's column, its first item level with the folder.
                     let b = button.compute_bounds(&window)?;
                     let (left, top) = (window.margin(Edge::Left), window.margin(Edge::Top));
                     let place = Place::Beside {
-                        left: left + window.width() - SHADOW,
-                        top: top + b.y() as i32 - 1,
+                        parent_left: left + b.x() as i32 - STRIPE,
+                        parent_right: left + (b.x() + b.width()) as i32,
+                        top: top + b.y() as i32,
                     };
                     Some(open(&app, children.clone(), &monitor, place, done.clone()))
                 });
@@ -518,20 +559,14 @@ pub fn open(
         list.append(&button);
     }
 
-    // TODO: XP splits a menu taller than the screen into columns; this one runs off the bottom.
-    let geometry = monitor.geometry();
-    window.set_child(Some(&list));
+    let flyout = gtk::Box::builder().css_classes(["flyout"]).build();
+    flyout.append(&list);
+    window.set_child(Some(&flyout));
 
     // Place it by its natural size, kept on screen as XP does (it may cover the taskbar).
     let (_, width, _, _) = window.measure(gtk::Orientation::Horizontal, -1);
     let (_, height, _, _) = window.measure(gtk::Orientation::Vertical, width);
-    let (width, height) = (width - SHADOW, height.min(geometry.height()) - SHADOW);
-    let (left, top) = match place {
-        Place::Above { left, bottom } => (left, bottom - height),
-        Place::Beside { left, top } => (left, top),
-    };
-    let left = left.clamp(0, (geometry.width() - width).max(0));
-    let top = top.clamp(0, (geometry.height() - height).max(0));
+    let (left, top) = place.resolve(width - SHADOW, height - SHADOW, &geometry);
     window.set_margin(Edge::Left, left);
     window.set_margin(Edge::Top, top);
     window.present();
