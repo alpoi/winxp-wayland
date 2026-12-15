@@ -9,7 +9,7 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **Flakes only see files git tracks.** After creating a file, `git add -N` it, or Nix won't find it.
 - **Test the real session in the NixOS test VM:** `dev/vm/run.sh` builds it from the working tree and boots it. Run it with its window (not `--headless`): the user watches as you work. See [dev/vm/README.md](dev/vm/README.md).
 - **Iterate with `dev/vm/ctl`:** `screenshot`, `click`, `key`, `type`, and `reload` (rebuild and restart the session in about 5 s). Check `reload`'s exit status: when the build fails, the old session keeps running and screenshots show stale code. The guest's screen follows the window's size; `ctl mode 800x600` sets XP's, so screenshots compare 1:1.
-- **Real XP for reference:** `dev/vm/xp.sh` (`XP_DISPLAY=none` for no window). It's already installed, at 800×600. `dev/vm/xp.sh screenshot NAME` saves unscaled PNGs to `extracted/screenshots/`.
+- **Real XP for reference:** `dev/vm/xp.sh` (`XP_DISPLAY=none` for no window). It's already installed, at 800×600. `dev/vm/xp.sh screenshot NAME` saves unscaled PNGs to `extracted/screenshots/`. Its pointer can't be driven, but `xp.sh key` and `xp.sh type` can, for example to make test shortcuts from a command prompt. Undo such changes afterwards: keep XP a clean reference.
 
 ## Rules
 

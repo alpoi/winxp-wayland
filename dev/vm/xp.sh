@@ -3,6 +3,8 @@
 #
 #   dev/vm/xp.sh                      boot XP (installs from the ISO on first run)
 #   dev/vm/xp.sh screenshot [NAME]    save the running VM's screen, unscaled, as a PNG
+#   dev/vm/xp.sh key COMBO...         press keys, QEMU's names: ctrl-esc, meta_l-r, ret, down
+#   dev/vm/xp.sh type TEXT            type text (US layout), e.g. into a command prompt
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
 #
 # The ISO is the first *.iso in extracted/ (or set XP_ISO). The VM's disk is
@@ -20,7 +22,7 @@ DISK="${XP_DISK:-$IMAGES/xp.qcow2}"
 MONITOR="${DISK%.qcow2}.monitor.sock"
 SHOTS="$REPO/extracted/screenshots"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 find_iso() {
   if [[ -n "${XP_ISO:-}" ]]; then echo "$XP_ISO"; return; fi
@@ -54,6 +56,32 @@ s.sendall(sys.argv[2].encode() + b"\n")
 reply = drain().decode(errors="replace").splitlines()
 # Drop the echoed command and the trailing prompt
 print("\n".join(l for l in reply[1:] if not l.startswith("(qemu)")))
+PY
+}
+
+# Press keys through the monitor, which also works when XP's pointer can't be moved. `type`
+# turns text into key presses first.
+keys() {
+  [[ -S "$MONITOR" ]] || { echo "XP VM isn't running (no $MONITOR)." >&2; exit 1; }
+  python3 -I - "$MONITOR" "$@" <<'PY'
+import socket, sys, time
+PUNCTUATION = ["minus", "equal", "bracket_left", "bracket_right", "semicolon", "apostrophe",
+    "grave_accent", "backslash", "comma", "dot", "slash"]
+UNSHIFTED = dict(zip("-=[];'`\\,./", PUNCTUATION), **{" ": "spc"})
+SHIFTED = dict(zip('!@#$%^&*()', "1234567890"), **dict(zip('_+{}:"~|<>?', PUNCTUATION)))
+def key(c):
+    if c.isalpha():
+        return ("shift-" if c.isupper() else "") + c.lower()
+    if c.isdigit():
+        return c
+    return UNSHIFTED[c] if c in UNSHIFTED else "shift-" + SHIFTED[c]
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+names = [key(c) for c in " ".join(sys.argv[3:])] if sys.argv[2] == "type" else sys.argv[3:]
+for name in names:
+    s.sendall(f"sendkey {name}\n".encode())
+    time.sleep(0.03)
+time.sleep(0.2)
 PY
 }
 
@@ -121,6 +149,7 @@ boot() {
 case "${1:-}" in
   "") boot ;;
   screenshot) screenshot "${2:-}" ;;
+  key|type) keys "$@" ;;
   --fresh)
     if [[ -f "$DISK" ]]; then
       [[ -S "$MONITOR" ]] && { echo "Shut down the XP VM first."; exit 1; }

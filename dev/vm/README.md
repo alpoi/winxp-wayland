@@ -47,6 +47,7 @@ dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
 dev/vm/ctl mode 800x600           # XP's screen size, for 1:1 comparisons; reload keeps it
+dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
 dev/vm/ctl poweroff
 ```
 
@@ -61,6 +62,8 @@ To compare against the real thing, run XP itself from your own ISO in `extracted
 ```sh
 dev/vm/xp.sh                       # first run creates the disk and starts XP setup
 dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
+dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names); XP's pointer can't be driven
+dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 ```
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Install a few hundred fake programs in the running test VM, for testing tall All Programs
+# menus. They mirror the shortcuts used to measure XP's menus (see PLAN.md): "Fake NNN" at the
+# top level and in Games, "Longer Fake Program NNN" in Accessories, and more in System Tools.
+# They run `true`.
+#   dev/vm/fake-apps            install them in the guest's ~/.local/share/applications/fake/
+#   dev/vm/fake-apps --remove   delete them
+set -euo pipefail
+SSH="$(dirname "$0")/ssh.sh"
+DIR='$HOME/.local/share/applications/fake'
+
+case "${1:-}" in
+  --remove) "$SSH" "rm -rf $DIR"; exit ;;
+  "") ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
+
+"$SSH" "DIR=$DIR bash -s" <<'EOF'
+set -euo pipefail
+rm -rf "$DIR"
+mkdir -p "$DIR"
+# id prefix, name prefix, first, last, categories
+add() {
+  for ((i = $3; i <= $4; i++)); do
+    printf '[Desktop Entry]\nType=Application\nName=%s %d\nExec=true\nCategories=%s\n' \
+      "$2" "$i" "$5" > "$DIR/$1-$i.desktop"
+  done
+}
+add top Fake 100 249 ""
+add games Fake 100 159 "Game;"
+add accessories "Longer Fake Program" 100 129 "Utility;"
+add system "Fake System Tool" 100 139 "System;"
+echo "$(ls "$DIR" | wc -l) fake programs in $DIR"
+EOF
