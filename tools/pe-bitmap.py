@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Pull bitmap resources out of a Windows PE file (.exe, .dll, .msstyles) and save them as PNG.
+"""Pull bitmap resources out of a Windows PE file (.exe, .dll, .msstyles) and save them as PNG,
+or convert a .bmp file to PNG (GTK reads PNG itself, BMP only with gdk-pixbuf's loaders).
 
 Used by tools/extract-assets to take theme images from the user's own copy of Windows XP.
 Standard library only.
@@ -7,6 +8,7 @@ Standard library only.
   pe-bitmap.py list FILE                          list resource types and names
   pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
                                              [--rows RANGES] [--cols RANGES]
+  pe-bitmap.py bmp IN.bmp OUT.png
 
 TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BITMAP).
 NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
@@ -173,6 +175,11 @@ def main(argv):
     if len(argv) >= 2 and argv[0] == "list":
         for t, n, data in Pe(argv[1]).resources():
             print(f"{t}\t{n}\t{len(data)}")
+        return
+    if len(argv) == 3 and argv[0] == "bmp":
+        with open(argv[1], "rb") as f:
+            width, height, rows, _ = decode_dib(f.read(), file_header=True)
+        write_png(argv[2], width, height, rows)
         return
     if len(argv) < 5 or argv[0] != "save":
         sys.exit(__doc__.strip())

@@ -13,6 +13,7 @@
 #   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
+#   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,8 +46,13 @@ WALLPAPERS=(
   "Purple flower=purplef" "Radiance=radiance" "Red moon desert=redmoon"
   "Tulips=tulips" "Vortec space=vortec" "Wind=wind"
 )
+# The 48x48 pictures XP picks from for a new account (guest.bmp is the Guest account's).
+USER_PICTURES=(
+  airplane astro beach butterfl car cat chess dirtbike dog drip duck fish frog guitar horses
+  kick liftoff palmtree pnkflowr redflowr skater snwflake soccer
+)
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -118,6 +124,7 @@ WALLPAPER_DIR="$DATA/winxp/wallpaper"
 FONT_DIR="$DATA/fonts/winxp"
 SOUND_DIR="$DATA/sounds/winxp"
 LUNA_DIR="$DATA/winxp/luna"
+PICTURE_DIR="$DATA/winxp/user-pictures"
 
 case "$MODE" in
   --from-dir)
@@ -150,7 +157,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 # Only our own subfolders: --to may name a folder that holds other things.
-rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR"
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -172,6 +179,17 @@ OutputProfile=stereo
 EOF
 for entry in "${SOUNDS[@]}"; do
   copy_one "${entry#*=}" "$SOUND_DIR/stereo/${entry%%=*}.wav"
+done
+
+echo "User pictures -> $PICTURE_DIR"
+mkdir -p "$PICTURE_DIR"
+for p in "${USER_PICTURES[@]}"; do
+  found="$(find_file "$p.bmp")"
+  if [[ -n "$found" ]] && python3 -I "$REPO/tools/pe-bitmap.py" bmp "$found" "$PICTURE_DIR/$p.png" 2>/dev/null; then
+    echo "  ok      $p"
+  else
+    echo "  missing $p"
+  fi
 done
 
 # Theme bitmaps are resources inside luna.msstyles (Luna's theme DLL) and explorer.exe. On the
@@ -204,9 +222,10 @@ else
     # The Start panel is 380px wide, two 190px columns. Each background is fitted to that width
     # (its SizingMargins' middle column repeated) and split into rows the shell can tile.
     "BLUE_STARTUSERPANEL_BMP=start-user.png --transparent ff00ff --cols 0:59,59:60*261,60:120 --rows 0:62,62:63*2"
-    # Stretched to 62px around the 48px picture (ContentMargins 8, 6, 8, 6), which covers the
-    # middle; the frame ring next to each edge is kept.
-    "BLUE_USERTILEBACKGROUND_BMP=start-user-tile.png --cols 0:8,8:9*44,45:55 --rows 0:8,8:9*44,45:55"
+    # Stretched to 62px around the 48px picture (ContentMargins 8, 6, 8, 6). XP stretches the
+    # middle (SizingMargins 6, 10, 6, 10) by sampling each pixel's centre, repeating 7 rows and
+    # columns, the first in the rounded corner.
+    "BLUE_USERTILEBACKGROUND_BMP=start-user-tile.png --cols 0:9,8:15,14:20,19:26,25:32,31:37,36:43,42:55 --rows 0:9,8:15,14:20,19:26,25:32,31:37,36:43,42:55"
     "BLUE_STARTPANELMFUBACKGROUND_BMP=start-programs-top.png --cols 0:2,2:3*35,3:156 --rows 0:3"
     "BLUE_STARTPANELMFUBACKGROUND_BMP=start-programs.png --cols 0:2,2:3*35,3:156 --rows 3:4"
     "BLUE_STARTPROGRAMSSEPARATOR_BMP=start-programs-separator.png"

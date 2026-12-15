@@ -48,16 +48,16 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
-| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Still missing: columns for menus taller than the screen, the user picture without `~/.face`, My Recent Documents, XP-like icons. |
+| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. Still missing: columns for menus taller than the screen, My Recent Documents, XP-like icons. |
 | Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | Load and look roughly right. Colors and sizes are first guesses, never compared with XP. |
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
-| `tools/extract-assets` | Works on XP Pro SP3: 41 assets plus the taskbar and Start panel bitmaps. `extracted/share/` is populated. |
+| `tools/extract-assets` | Works on XP Pro SP3: 41 assets, the taskbar and Start panel bitmaps, and the account pictures. `extracted/share/` is populated. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Start menu: the user picture, XP-like icons.
+1. Start menu: XP-like icons.
 2. Tall All Programs menus: give the test VM a few hundred fake programs (generated `.desktop` files, some folders deep and wide), then make a menu taller than the screen split into columns as XP's does, and check against XP with as many entries.
 3. Window frames: compare with XP and tune the labwc theme.
 4. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".

@@ -1,5 +1,6 @@
 /target/
 /build/
+__pycache__/
 /dev/vm/images/
 *.iso
 *.qcow2

@@ -7,6 +7,7 @@
 //! item it underlines.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gio_unix::prelude::*;
@@ -306,15 +307,41 @@ fn user_name() -> String {
     }
 }
 
+/// The user's picture: `~/.face`, or else one of XP's account pictures if extracted, the same
+/// one each time for a given user, as XP picks one when it creates an account.
+fn user_picture() -> Option<PathBuf> {
+    let face = glib::home_dir().join(".face");
+    if face.is_file() {
+        return Some(face);
+    }
+    let dir = std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
+        .map(|d| d.join("winxp/user-pictures"))
+        .find(|d| d.is_dir())?;
+    let mut pictures: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .collect();
+    pictures.sort();
+    // FNV-1a, which unlike std's hasher stays the same between builds.
+    let hash = glib::user_name()
+        .as_encoded_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+        });
+    let len = u64::try_from(pictures.len()).ok().filter(|&n| n > 0)?;
+    pictures.into_iter().nth(usize::try_from(hash % len).ok()?)
+}
+
 /// [StartPanel.UserPane]: the user's picture in its tile, then their name.
 fn user_pane() -> gtk::Widget {
     let pane = gtk::Box::builder().css_classes(["user"]).build();
     let tile = gtk::Box::builder().css_classes(["user-tile"]).build();
-    let face = glib::home_dir().join(".face");
-    if face.is_file() {
-        let picture = gtk::Picture::for_filename(face);
-        picture.set_content_fit(gtk::ContentFit::Cover);
-        picture.set_size_request(48, 48);
+    if let Some(face) = user_picture() {
+        // An Image, not a Picture: a Picture's height follows the width it is offered.
+        let picture = gtk::Image::from_file(face);
+        picture.set_pixel_size(48);
         tile.append(&picture);
     }
     pane.append(&tile);
