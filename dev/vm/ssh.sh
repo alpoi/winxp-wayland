@@ -7,5 +7,5 @@ IMAGES="$(cd "$(dirname "$0")" && pwd)/images"
 # The VM's host key changes whenever its disk is recreated, and it only listens on 127.0.0.1,
 # so don't record it.
 exec ssh -i "$IMAGES/id_ed25519" -p 2222 \
-  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 \
   winxp@127.0.0.1 "$@"

@@ -19,20 +19,39 @@ QEMU and everything else come from Nix; nothing else is installed on the host.
 ## Running it
 
 ```sh
-dev/vm/run.sh                    # builds the VM from the working tree and boots it
+dev/vm/run.sh                    # builds the VM from the working tree and boots it in a window
+dev/vm/run.sh --headless         # the same, with no window
 dev/vm/ssh.sh                    # shell in the VM, from WSL
 ```
 
 The VM is a NixOS system defined in [nix/vm.nix](../../nix/vm.nix), using the module in [nix/module.nix](../../nix/module.nix). It has no installer and no first-boot setup:
 - It shares the host's `/nix/store`, so `run.sh` only builds what changed (usually just the shell) and the guest installs nothing.
-- Every boot runs the current working tree. To test a change, close the VM and run `run.sh` again.
+- Every boot runs the current working tree. To test a change, close the VM and run `run.sh` again, or use `ctl reload` (below) without rebooting.
 - greetd logs user `winxp` (password `winxp`, passwordless sudo) straight into the session. When the session exits, a text login on the same screen starts it again.
 - The repo is mounted read-only at `/mnt/winxp`, and `extracted/share` at `/var/lib/winxp-wayland/assets`, so extracted XP assets are used without entering the Nix store.
 - SSH listens on 127.0.0.1:2222 with a key made just for this VM (`images/id_ed25519`).
 
 The guest's disk, `images/winxp-test.qcow2`, holds only state such as the home folder and logs. `run.sh --fresh` deletes it.
 
-To change the VM itself (memory, packages, display), edit `nix/vm.nix`.
+To change the VM itself (memory, packages, the 1024×768 screen), edit `nix/vm.nix`.
+
+## Driving it from the command line
+
+`dev/vm/ctl` sees and controls the running VM through QEMU's QMP socket (`images/winxp-test.qmp`), so a script, or Claude, can iterate on the desktop with no one at the window:
+
+```sh
+dev/vm/ctl wait                   # until the session is up
+dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
+dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
+dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
+dev/vm/ctl type "notepad"
+dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
+dev/vm/ctl poweroff
+```
+
+`ctl reload` runs `make stage` inside `nix develop`, an incremental debug build into `build/stage/`. The guest sees it at once through the shared repo, and its login script runs `build/stage/usr/bin/winxp-session` in preference to the packaged session. Then it deletes `/run/greetd.run` (greetd's record that the autologin already ran this boot) and restarts greetd. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+
+Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix.
 
 ## Windows XP reference VM
 

@@ -9,6 +9,18 @@
   ...
 }:
 
+let
+  # Fast iteration: if the host has run `make stage` (dev/vm/ctl reload does), run that build
+  # from the shared repo instead of the packaged one. Delete build/stage to test the package.
+  vmSession = pkgs.writeShellScript "winxp-vm-session" ''
+    staged=/mnt/winxp/build/stage/usr/bin/winxp-session
+    if [ -x "$staged" ]; then
+      export WINXP_ASSETS=${config.programs.winxp-wayland.assetsDir}
+      exec "$staged"
+    fi
+    exec winxp-session
+  '';
+in
 {
   imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
 
@@ -31,28 +43,34 @@
 
   # Log straight into the session on boot. When it exits, greetd shows a text login that
   # starts it again (log in as winxp / winxp), or switch to tty2 for a plain console.
+  # `systemctl restart greetd` (dev/vm/ctl reload) logs straight in again.
   services.greetd = {
     enable = true;
     settings = {
       initial_session = {
-        command = "winxp-session";
+        command = "${vmSession}";
         user = "winxp";
       };
-      default_session.command = "${lib.getExe' config.services.greetd.package "agreety"} --cmd winxp-session";
+      default_session.command = "${lib.getExe' config.services.greetd.package "agreety"} --cmd ${vmSession}";
     };
   };
 
-  # Apps to test with.
   environment.systemPackages = with pkgs; [
+    # Apps to test with.
     foot
     thunar
+    # What a staged build (build/stage) runs, which the package otherwise brings on its own PATH.
+    labwc
+    swaybg
+    libcanberra-gtk3
   ];
 
   virtualisation = {
     memorySize = 4096;
     cores = 4;
     diskSize = 8192;
-    qemu.options = [ "-device virtio-vga" ];
+    # 1024x768 to match the XP reference VM, so screenshots compare pixel for pixel.
+    qemu.options = [ "-device virtio-vga,xres=1024,yres=768" ];
     # dev/vm/run.sh sets WINXP_REPO. The run script is a shell script, so this expands at boot.
     sharedDirectories = {
       repo = {

@@ -1,0 +1,239 @@
+#!/usr/bin/env -S python3 -I
+"""See and drive the running test VM (dev/vm/run.sh) through QEMU's QMP socket.
+
+  dev/vm/ctl screenshot [NAME]        save the screen as extracted/screenshots/vm-NAME.png
+  dev/vm/ctl move X Y                 move the pointer to screen pixel X,Y
+  dev/vm/ctl click X Y [right|middle] [--double]
+  dev/vm/ctl drag X1 Y1 X2 Y2
+  dev/vm/ctl scroll X Y N             scroll N notches down (negative: up) at X,Y
+  dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
+  dev/vm/ctl type TEXT                type text (US layout)
+  dev/vm/ctl reload                   rebuild into build/stage on the host, restart the session
+  dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
+  dev/vm/ctl status                   print the VM's run state
+  dev/vm/ctl poweroff                 shut the guest down
+
+Screenshots show extracted XP assets (Bliss, fonts) when present, so like everything in
+extracted/ they are git-ignored and must never be committed.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+IMAGES = os.path.join(HERE, "images")
+QMP_SOCKET = os.path.join(IMAGES, "winxp-test.qmp")
+SHOTS = os.path.join(REPO, "extracted", "screenshots")
+ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
+
+
+class Qmp:
+    def __init__(self):
+        if not os.path.exists(QMP_SOCKET):
+            sys.exit("The VM isn't running (no images/winxp-test.qmp). Start it with dev/vm/run.sh.")
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(10)
+        try:
+            self.sock.connect(QMP_SOCKET)
+        except OSError as e:
+            sys.exit(f"Can't reach the VM's QMP socket: {e}. Is the VM running?")
+        self.file = self.sock.makefile("rwb")
+        self._read()  # greeting
+        self.cmd("qmp_capabilities")
+
+    def _read(self):
+        while True:
+            line = self.file.readline()
+            if not line:
+                sys.exit("QMP connection closed")
+            msg = json.loads(line)
+            if "event" not in msg:
+                return msg
+
+    def cmd(self, name, **args):
+        req = {"execute": name}
+        if args:
+            req["arguments"] = args
+        self.file.write(json.dumps(req).encode() + b"\n")
+        self.file.flush()
+        reply = self._read()
+        if "error" in reply:
+            sys.exit(f"{name}: {reply['error'].get('desc', reply['error'])}")
+        return reply.get("return")
+
+
+def screen_size(qmp):
+    # The guest can change its mode, so read the size from a fresh dump rather than assume it.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "size.ppm")
+        qmp.cmd("screendump", filename=path)
+        with open(path, "rb") as f:
+            header = f.read(64).split()
+        return int(header[1]), int(header[2])
+
+
+def pointer_to(qmp, x, y, size):
+    w, h = size
+    if not (0 <= x < w and 0 <= y < h):
+        sys.exit(f"{x},{y} is off the {w}x{h} screen")
+    qmp.cmd(
+        "input-send-event",
+        events=[
+            {"type": "abs", "data": {"axis": "x", "value": round(x * ABS_MAX / (w - 1))}},
+            {"type": "abs", "data": {"axis": "y", "value": round(y * ABS_MAX / (h - 1))}},
+        ],
+    )
+
+
+def button(qmp, name, down):
+    qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": name}}])
+
+
+def press(qmp, name):
+    button(qmp, name, True)
+    time.sleep(0.05)
+    button(qmp, name, False)
+
+
+# Characters for `type`: unshifted qcodes, then shifted ones (US layout).
+PLAIN = {" ": "spc", "\n": "ret", "\t": "tab", "-": "minus", "=": "equal",
+         "[": "bracket_left", "]": "bracket_right", "\\": "backslash", ";": "semicolon",
+         "'": "apostrophe", "`": "grave_accent", ",": "comma", ".": "dot", "/": "slash"}
+SHIFTED = {"!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8",
+           "(": "9", ")": "0", "_": "minus", "+": "equal", "{": "bracket_left",
+           "}": "bracket_right", "|": "backslash", ":": "semicolon", '"': "apostrophe",
+           "~": "grave_accent", "<": "comma", ">": "dot", "?": "slash"}
+ALIASES = {"win": "meta_l", "super": "meta_l", "enter": "ret", "return": "ret",
+           "escape": "esc", "del": "delete", "space": "spc", "backspace": "backspace",
+           "pgup": "pgup", "pgdn": "pgdn"}
+
+
+def qcode_for(ch):
+    if ch.isascii() and (ch.islower() or ch.isdigit()):
+        return ch, False
+    if ch.isascii() and ch.isupper():
+        return ch.lower(), True
+    if ch in PLAIN:
+        return PLAIN[ch], False
+    if ch in SHIFTED:
+        return SHIFTED[ch], True
+    sys.exit(f"can't type {ch!r}")
+
+
+def send_keys(qmp, qcodes):
+    qmp.cmd("send-key", keys=[{"type": "qcode", "data": k} for k in qcodes], **{"hold-time": 60})
+    time.sleep(0.08)
+
+
+def ssh(*args, check=True):
+    return subprocess.run([os.path.join(HERE, "ssh.sh"), *args], check=check)
+
+
+def usage(code=1):
+    print(__doc__.strip())
+    sys.exit(code)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        usage(0 if argv else 1)
+    cmd, args = argv[0], argv[1:]
+
+    if cmd == "screenshot":
+        os.makedirs(SHOTS, exist_ok=True)
+        name = args[0] if args else time.strftime("%Y%m%d-%H%M%S")
+        out = os.path.join(SHOTS, f"vm-{name.removesuffix('.png')}.png")
+        Qmp().cmd("screendump", filename=out, format="png")
+        print(out)
+
+    elif cmd in ("move", "click"):
+        if len(args) < 2:
+            usage()
+        qmp = Qmp()
+        x, y = int(args[0]), int(args[1])
+        pointer_to(qmp, x, y, screen_size(qmp))
+        if cmd == "click":
+            which = next((a for a in args[2:] if a in ("left", "right", "middle")), "left")
+            for _ in range(2 if "--double" in args else 1):
+                time.sleep(0.05)
+                press(qmp, which)
+
+    elif cmd == "drag":
+        if len(args) != 4:
+            usage()
+        x1, y1, x2, y2 = map(int, args)
+        qmp = Qmp()
+        size = screen_size(qmp)
+        pointer_to(qmp, x1, y1, size)
+        time.sleep(0.05)
+        button(qmp, "left", True)
+        steps = 10
+        for i in range(1, steps + 1):
+            time.sleep(0.03)
+            pointer_to(qmp, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, size)
+        time.sleep(0.05)
+        button(qmp, "left", False)
+
+    elif cmd == "scroll":
+        if len(args) != 3:
+            usage()
+        qmp = Qmp()
+        pointer_to(qmp, int(args[0]), int(args[1]), screen_size(qmp))
+        n = int(args[2])
+        for _ in range(abs(n)):
+            press(qmp, "wheel-down" if n > 0 else "wheel-up")
+
+    elif cmd == "key":
+        if not args:
+            usage()
+        qmp = Qmp()
+        for combo in args:
+            send_keys(qmp, [ALIASES.get(k.lower(), k.lower()) for k in combo.split("-")])
+
+    elif cmd == "type":
+        if not args:
+            usage()
+        qmp = Qmp()
+        for ch in " ".join(args):
+            code, shift = qcode_for(ch)
+            send_keys(qmp, ["shift", code] if shift else [code])
+
+    elif cmd == "reload":
+        # An incremental debug build, visible to the guest at once through the shared repo.
+        subprocess.run(["nix", "develop", REPO, "-c", "make", "-C", REPO, "stage"], check=True)
+        # greetd runs initial_session (the autologin) once per boot, recorded in /run/greetd.run.
+        # ssh joins its arguments into one remote command line, so quote it as one.
+        ssh("sudo sh -c 'rm -f /run/greetd.run && systemctl restart greetd'")
+        main(["wait"])
+
+    elif cmd == "wait":
+        deadline = time.time() + (int(args[0]) if args else 120)
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        while time.time() < deadline:
+            r = subprocess.run([os.path.join(HERE, "ssh.sh"), "pgrep", "-u", "winxp", "labwc"],
+                               **quiet)
+            if r.returncode == 0:
+                time.sleep(2)  # let autostart draw the wallpaper and taskbar
+                print("session is up")
+                return
+            time.sleep(1)
+        sys.exit("timed out waiting for the session (labwc not running). Try: dev/vm/ssh.sh journalctl -b")
+
+    elif cmd == "status":
+        print(Qmp().cmd("query-status")["status"])
+
+    elif cmd == "poweroff":
+        Qmp().cmd("system_powerdown")
+
+    else:
+        usage()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -4,6 +4,8 @@ set -eu
 
 PREFIX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export WINXP_SHARE="${WINXP_SHARE:-$PREFIX_DIR/share/winxp}"
+# Our own binaries first, so autostart runs the winxp-shell that came with this script.
+export PATH="$PREFIX_DIR/bin:$PATH"
 
 export XDG_CURRENT_DESKTOP=winxp:wlroots
 export XDG_SESSION_TYPE=wayland

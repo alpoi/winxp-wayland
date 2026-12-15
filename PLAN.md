@@ -42,15 +42,18 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 ## Status (2026-12-15)
 
-**Phase 1, in progress.** **The session has never run on a screen.** Expect config bugs on the first real boot.
+**Phase 1, in progress.** **The session runs in the test VM** (2026-12-15): Bliss, the taskbar, the Start menu, the Run dialog and Luna title bars all work. First impressions: the taskbar and Start button are flat, the Start button has no logo, Start menu items are centered with no icons and its bottom-left corner is broken, and open windows don't show on the taskbar (no task list yet).
 
-**Just moved from Arch to Nix.** The PKGBUILD, the Arch container check and the Arch cloud-image VM are gone. Everything Nix-side was verified in the `nixos/nix` Docker image, because **Nix isn't installed on the host yet** (the user is installing it; see dev/vm/README.md).
+Moved from Arch to Nix on 2026-12-15. Nix is installed on the host, with flakes enabled in `~/.config/nix/nix.conf`.
+
+**Iterating on the desktop:** `dev/vm/run.sh --headless`, then `dev/vm/ctl` for screenshots, mouse, keys and `ctl reload` (an incremental rebuild and session restart, no reboot). See dev/vm/README.md.
 
 | Piece | State |
 |---|---|
 | `flake.nix`, `nix/package.nix` | `nix build` and `nix flake check` pass: the package builds, `cargo fmt --check` and clippy `-D warnings` pass, and the VM's NixOS system builds. |
-| `nix/module.nix` | Evaluates and builds as part of the VM. Never booted. |
-| `nix/vm.nix`, `dev/vm/run.sh` | VM runner builds. **Never booted.** Folders are shared with virtiofsd (26.11's default), which is untested under WSL2. |
+| `nix/module.nix`, `session/winxp-session.target` | Boots in the VM. autostart starts `winxp-session.target`, which brings up `graphical-session.target` and the portals, fresh for each session. |
+| `nix/vm.nix`, `dev/vm/run.sh` | Boots under WSL2, and virtiofsd sharing works (its "file handles" warnings are harmless). |
+| `dev/vm/ctl` | Works: screenshots, clicks, typing and `reload` (about 5 s) all tested. |
 | `shell/` (taskbar, Start menu, clock, Run and Turn Off dialogs) | Compiles cleanly. Never run. The task list and tray are empty placeholders. |
 | `compositor/labwc/`, `themes/labwc/Luna-Blue/` | Every key checked against the docs for labwc 0.20.3. nixos-26.11 ships 0.20.2; the docs diff only adds keys we don't use. Never loaded by labwc. Colors and sizes are first guesses. |
 | `session/winxp-session` | Now also finds assets via `$WINXP_ASSETS` (see "Assets"). Never run. |
@@ -60,7 +63,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | `sounds/winxp/` | Theme definition only. Real sounds come from the extracted assets. Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Once Nix is on the host: `nix flake check`, then `dev/vm/run.sh`, and get the session on screen. Fix what breaks.
+1. Look at the session (`ctl screenshot`) and fix what's broken.
 2. Compare against XP (`dev/vm/xp.sh screenshot`) and tune the Luna theme and the shell's CSS.
 3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
 4. Consider a NixOS VM test (`pkgs.testers.runNixOSTest`) that boots the session headlessly and takes a screenshot, so `nix flake check` catches a session that doesn't start.
