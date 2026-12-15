@@ -11,6 +11,9 @@ mod luna;
 mod start_menu;
 mod stretched;
 mod taskbar;
+mod tasks;
+mod toplevels;
+mod truncated;
 mod usage;
 
 use std::cell::OnceCell;

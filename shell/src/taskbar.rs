@@ -7,7 +7,7 @@ use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
 use crate::start_menu::StartMenu;
 use crate::stretched::Stretched;
-use crate::{clock, luna};
+use crate::{clock, luna, tasks};
 
 pub const HEIGHT: i32 = 30;
 
@@ -30,12 +30,7 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     let quick_launch = gtk::Box::builder().css_classes(["quick-launch"]).build();
     bar.append(&quick_launch);
 
-    // Task buttons are filled from wlr-foreign-toplevel-management (see PLAN.md).
-    let tasks = gtk::Box::builder()
-        .css_classes(["tasks"])
-        .hexpand(true)
-        .build();
-    bar.append(&tasks);
+    bar.append(&tasks::build());
 
     let tray = gtk::Box::builder().css_classes(["tray"]).build();
     tray.append(&clock::new());

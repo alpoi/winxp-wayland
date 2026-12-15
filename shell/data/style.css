@@ -53,6 +53,57 @@
   text-shadow: 2px 2px rgba(69, 76, 16, 0.7);
 }
 
+/* Task list ([TaskBand::Toolbar]: Tahoma 8, white). XP starts it 7px after the Start button.
+   The buttons' look-alike frame is drawn here; with the Luna bitmaps, tasks.rs draws those. */
+.tasks {
+  margin-left: 7px;
+}
+.task {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  transition: none;
+  background: none;
+  color: #fff;
+}
+/* The look-alike: [TaskBand::Toolbar.Button] FillColorHint, inside the bitmap's transparent
+   top 3 and bottom 2 rows. */
+.task > overlay > .content:only-child {
+  margin: 3px 0 2px 0;
+  border-radius: 3px;
+  background: #3C81F3;
+  box-shadow: inset 0 0 0 1px #1E52B7, inset 1px 1px #8CB4F8;
+}
+.task:hover > overlay > .content:only-child { background: #5A9AF8; }
+.task.checked > overlay > .content:only-child,
+.task:active > overlay > .content:only-child {
+  background: #1E4FC0;
+  box-shadow: inset 0 0 0 1px #10347D, inset 1px 1px #0F2F75;
+}
+/* The 16px icon at 10,7 and the text 4px after it and 1px lower, both pushed 1px right and
+   down when pressed or checked, as XP draws them. The text gets the button's width less 44px
+   (66px in a 110px button, measured against XP's truncation), cut with "..." beyond that. */
+.task .content {
+  padding: 7px 4px 0 10px;
+}
+.task .content:only-child {
+  padding: 4px 4px 0 10px;
+}
+.task.checked .content, .task:active .content {
+  padding: 8px 3px 0 11px;
+}
+.task.checked .content:only-child, .task:active .content:only-child {
+  padding: 5px 3px 0 11px;
+}
+.task .content label {
+  margin: 1px 10px 0 4px;
+}
+
 /* [TrayNotifyHoriz::TrayNotify.Background]: ContentMargins 19, 7, 0, 0. */
 .tray {
   padding: 0 7px 0 19px;

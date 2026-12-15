@@ -48,7 +48,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 | Piece | State |
 |---|---|
-| Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. The tray's middle is stretched without smoothing (`shell/src/stretched.rs`): GTK blurs scaled CSS backgrounds. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
+| Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. The tray's middle is stretched without smoothing (`shell/src/stretched.rs`): GTK blurs scaled CSS backgrounds. Only the "start" glyphs differ (FreeType vs GDI). The task list (`shell/src/tasks.rs`, windows from labwc over `zwlr_foreign_toplevel_management_v1` in `toplevels.rs`) matches XP too: Luna's button frames in all states, widths (160px, then the band split evenly), icon and text positions, text cut with "..." where XP cuts it, click to activate, minimize or restore. Not yet: XP's grouping of similar windows when the band is full, the window menu on right-click, flashing buttons. No tray icons yet. |
 | Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame, colors and drop shadow), with programs filed into XP-style folders by their desktop categories. Menus taller than the screen split into columns exactly as XP's do (`shell/src/columns.rs`), checked with `dev/vm/fake-apps` against XP with as many shortcuts. Item text is a few pixels narrower than XP's (FreeType vs GDI), so columns are too. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. With extracted icons, the places and All Programs folders show XP's, pixel for pixel. Still missing: My Recent Documents, look-alike icons for when nothing is extracted. |
 | Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | **Match XP pixel for pixel** with extracted assets, active, inactive and maximized: border, caption, caption buttons, icon, title position and its shadow. Hovered buttons use Luna's hot bitmaps, unchecked against XP (its pointer can't be driven). labwc is patched: `frame-images.patch` draws a frame from images, which `tools/extract-assets` cuts from Luna's bitmaps as XP fits them; `caption.patch` lays text out like GDI (whole-pixel glyphs) and adds theme keys for the title's shadow and offset and the icon's size and position. The session renders fonts like XP (full hinting, FreeType's v35 interpreter). Still differ: glyph shapes and advances (FreeType vs GDI; the title drifts by 1 px after some letters), 1-level rounding on semi-transparent button and icon edges, and no pressed button state (labwc has none). Without assets, labwc draws gradients. |
@@ -58,9 +58,10 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
-2. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-3. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+1. Text widths like GDI's. Pango's advances are often 1px narrower than XP's (punctuation, "..."), so Start menu items, task buttons and their truncation differ slightly. GDI uses the fonts' hinted `hdmx` widths.
+2. Task list, the rest: grouping similar windows when the band is full, the right-click window menu, flashing.
+3. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+4. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 
@@ -74,7 +75,6 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 - **Patched labwc.** Our patches (`compositor/labwc/patches/`) are written against labwc 0.20.2. Check them, and port them if needed, whenever nixpkgs updates labwc.
 - **libadwaita apps** ignore GTK themes. Prefer non-libadwaita defaults.
-- **Taskbar task list** needs `zwlr_foreign_toplevel_management_v1`. labwc supports it, but gtk4-rs has no binding, so the shell needs a `wayland-client` side connection for it.
 - **Balloon tips** need precise positioning relative to tray icons, so the shell should own notifications rather than using mako.
 
 ## Reference values

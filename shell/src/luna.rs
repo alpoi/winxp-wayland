@@ -33,6 +33,29 @@ pub fn tray_middle() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir.join("tray-middle.png")).ok()
 }
 
+/// The task buttons' frames ([TaskBand::Toolbar.Button]), fitted to the taskbar's 30 rows by
+/// extract-assets; tasks.rs stretches their middle columns.
+pub struct TaskFrames {
+    pub normal: gdk::Texture,
+    pub hot: gdk::Texture,
+    pub pressed: gdk::Texture,
+    /// The active window's button.
+    pub checked: gdk::Texture,
+    pub checked_hot: gdk::Texture,
+}
+
+pub fn task_frames() -> Option<TaskFrames> {
+    let dir = dir()?;
+    let load = |name: &str| gdk::Texture::from_filename(dir.join(format!("task-{name}.png"))).ok();
+    Some(TaskFrames {
+        normal: load("normal")?,
+        hot: load("hot")?,
+        pressed: load("pressed")?,
+        checked: load("checked")?,
+        checked_hot: load("checked-hot")?,
+    })
+}
+
 /// Style the taskbar and Start menu with the extracted bitmaps, over the look-alike styles.
 pub fn load_css(display: &gdk::Display) {
     let Some(dir) = dir() else {

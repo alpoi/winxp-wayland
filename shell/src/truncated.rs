@@ -1,0 +1,92 @@
+//! A one-line label that ends text too long for it with "...", as XP's DrawText does
+//! (DT_END_ELLIPSIS): the longest start of the text that fits with the dots after it. Pango
+//! ellipsizes with "…" instead, a different glyph.
+
+use std::cell::RefCell;
+
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Truncated {
+        pub text: RefCell<String>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Truncated {
+        const NAME: &'static str = "WinxpTruncated";
+        type Type = super::Truncated;
+        type ParentType = gtk::Widget;
+
+        fn class_init(class: &mut Self::Class) {
+            class.set_css_name("label");
+        }
+    }
+
+    impl ObjectImpl for Truncated {}
+
+    impl WidgetImpl for Truncated {
+        fn measure(&self, orientation: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            let layout = self.obj().create_pango_layout(Some(&self.text.borrow()));
+            let (width, height) = layout.pixel_size();
+            match orientation {
+                gtk::Orientation::Horizontal => (0, width, -1, -1),
+                _ => (height, height, -1, -1),
+            }
+        }
+
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let widget = self.obj();
+            let text = fitted(&widget, &self.text.borrow(), widget.width());
+            let layout = widget.create_pango_layout(Some(&text));
+            snapshot.append_layout(&layout, &widget.color());
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Truncated(ObjectSubclass<imp::Truncated>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Truncated {
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    pub fn set_text(&self, text: &str) {
+        if *self.imp().text.borrow() != text {
+            self.imp().text.replace(text.to_owned());
+            self.update_property(&[gtk::accessible::Property::Label(text)]);
+            self.queue_resize();
+        }
+    }
+}
+
+/// `text` if it fits in `width` pixels, else its longest start that fits with "..." after it.
+fn fitted(widget: &Truncated, text: &str, width: i32) -> String {
+    let layout = widget.create_pango_layout(Some(text));
+    if layout.pixel_size().0 <= width {
+        return text.to_owned();
+    }
+    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    // The widths of the candidates grow with their length: find the longest that fits.
+    let fits = |n: usize| {
+        layout.set_text(&format!("{}...", &text[..ends[n]]));
+        layout.pixel_size().0 <= width
+    };
+    let (mut lo, mut hi) = (0, ends.len() - 1);
+    if !fits(0) {
+        return String::new();
+    }
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(mid) { lo = mid } else { hi = mid - 1 }
+    }
+    format!("{}...", &text[..ends[lo]])
+}
