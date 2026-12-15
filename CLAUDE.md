@@ -7,8 +7,9 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **The host is Ubuntu on WSL2, not NixOS,** with Nix installed. WSLg provides Wayland, X and PulseAudio. `/dev/kvm` works, and the user is in the `kvm` group.
 - **Build and lint with Nix.** `nix flake check` builds the package, runs `cargo fmt --check` and clippy, and builds the VM's system. For cargo directly, use `nix develop -c cargo clippy` and so on. The host has no GTK4 dev packages outside `nix develop`.
 - **Flakes only see files git tracks.** After creating a file, `git add -N` it, or Nix won't find it.
-- **Test the real session in the NixOS test VM:** `dev/vm/run.sh` builds it from the working tree and boots it. The repo is mounted in it read-only at `/mnt/winxp`, and `dev/vm/ssh.sh` gets a shell. See [dev/vm/README.md](dev/vm/README.md).
-- **Real XP for reference:** `dev/vm/xp.sh`. It's already installed. `dev/vm/xp.sh screenshot NAME` saves unscaled PNGs to `extracted/screenshots/`.
+- **Test the real session in the NixOS test VM:** `dev/vm/run.sh` builds it from the working tree and boots it. Run it with its window (not `--headless`): the user watches as you work. See [dev/vm/README.md](dev/vm/README.md).
+- **Iterate with `dev/vm/ctl`:** `screenshot`, `click`, `key`, `type`, and `reload` (rebuild and restart the session in about 5 s). Check `reload`'s exit status: when the build fails, the old session keeps running and screenshots show stale code.
+- **Real XP for reference:** `dev/vm/xp.sh` (`XP_DISPLAY=none` for no window). It's already installed, at 800×600. `dev/vm/xp.sh screenshot NAME` saves unscaled PNGs to `extracted/screenshots/`.
 
 ## Rules
 
@@ -24,3 +25,6 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **QEMU for XP needs `-machine pc` with an IDE disk.** XP has no driver for q35's AHCI. Use Cirrus graphics and a Sound Blaster 16, which XP has drivers for.
 - **fontconfig doesn't search `XDG_DATA_DIRS`.** To use extracted fonts, `session/winxp-session` points `FONTCONFIG_FILE` at a config that adds the folder.
 - **Scripts run under `set -e`,** so use `if …; then …; fi`, not `[[ … ]] && …`, as the last command in a loop.
+- **GTK's CSS `border-image` never draws a nine-slice's middle** (`fill` is ignored). For Luna bitmaps, `tools/extract-assets` fits them to their final height instead, and `shell/src/luna.rs` draws them as background layers.
+- **Luna bitmaps live in `luna.msstyles` as BITMAP resources with names** (`BLUE_STARTBUTTON_BMP`); its INI text (`SizingMargins`, `ContentMargins`, fonts) is UTF-16 in the same file. Old p7zip can't open it; `tools/pe-bitmap.py` can. Its 32-bit bitmaps use straight alpha, not premultiplied.
+- **Measure, don't guess, how XP scales a bitmap.** Compare its screenshot pixel by pixel with the source image: it drops or repeats specific rows. Use the `dev/vm/xp.sh` and `dev/vm/ctl` screenshots for that.
