@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Pull bitmap resources out of a Windows PE file (.exe, .dll, .msstyles) and save them as PNG.
+
+Used by tools/extract-assets to take theme images from the user's own copy of Windows XP.
+Standard library only.
+
+  pe-bitmap.py list FILE                          list resource types and names
+  pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
+                                             [--rows RANGES] [--cols START:END]
+
+TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BITMAP).
+NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
+--transparent makes one color fully transparent (Luna marks transparency with magenta).
+--frame I/N keeps frame I (from 0) of N stacked vertically, as msstyles stores button states.
+--rows RANGES then builds the image from those rows, for example 0:16,17:31 (ends exclusive;
+  ranges may repeat rows). This is how extract-assets reproduces XP's stretching and tiling.
+--cols START:END then keeps only those columns (END exclusive).
+"""
+
+import struct
+import sys
+import zlib
+
+
+class Pe:
+    def __init__(self, path):
+        with open(path, "rb") as f:
+            self.data = f.read()
+        d = self.data
+        if d[:2] != b"MZ":
+            sys.exit(f"{path}: not a PE file")
+        pe = struct.unpack_from("<I", d, 0x3C)[0]
+        if d[pe : pe + 4] != b"PE\0\0":
+            sys.exit(f"{path}: not a PE file")
+        nsections, opt_size = struct.unpack_from("<H12xH", d, pe + 6)
+        opt = pe + 24
+        magic = struct.unpack_from("<H", d, opt)[0]
+        dirs = opt + (96 if magic == 0x10B else 112)  # PE32 or PE32+
+        self.rsrc_rva = struct.unpack_from("<I", d, dirs + 2 * 8)[0]
+        self.sections = []
+        for i in range(nsections):
+            s = opt + opt_size + i * 40
+            vsize, va, rawsize, rawptr = struct.unpack_from("<IIII", d, s + 8)
+            self.sections.append((va, max(vsize, rawsize), rawptr))
+        if not self.rsrc_rva:
+            sys.exit(f"{path}: no resources")
+        self.rsrc = self.offset(self.rsrc_rva)
+
+    def offset(self, rva):
+        for va, size, raw in self.sections:
+            if va <= rva < va + size:
+                return rva - va + raw
+        sys.exit(f"RVA {rva:#x} is outside every section")
+
+    def _name(self, rel):
+        n = struct.unpack_from("<H", self.data, self.rsrc + rel)[0]
+        start = self.rsrc + rel + 2
+        return self.data[start : start + 2 * n].decode("utf-16le")
+
+    def _entries(self, rel):
+        d = self.data
+        named, ids = struct.unpack_from("<HH", d, self.rsrc + rel + 12)
+        for i in range(named + ids):
+            name, target = struct.unpack_from("<II", d, self.rsrc + rel + 16 + i * 8)
+            key = self._name(name & 0x7FFFFFFF) if name & 0x80000000 else name
+            yield key, bool(target & 0x80000000), target & 0x7FFFFFFF
+
+    def resources(self):
+        """Yield (type, name, bytes) for every resource, first language of each."""
+        for rtype, is_dir, tdir in self._entries(0):
+            if not is_dir:
+                continue
+            for name, is_dir2, ndir in self._entries(tdir):
+                if not is_dir2:
+                    continue
+                for _lang, _, leaf in self._entries(ndir):
+                    rva, size = struct.unpack_from("<II", self.data, self.rsrc + leaf)
+                    off = self.offset(rva)
+                    yield rtype, name, self.data[off : off + size]
+                    break
+
+    def find(self, rtype, name):
+        want_type = int(rtype) if str(rtype).isdigit() else str(rtype).upper()
+        want_name = int(name) if str(name).isdigit() else str(name).upper()
+        for t, n, data in self.resources():
+            t = t.upper() if isinstance(t, str) else t
+            n = n.upper() if isinstance(n, str) else n
+            if t == want_type and n == want_name:
+                return data
+        sys.exit(f"no resource {rtype}/{name}")
+
+
+def decode_dib(data, file_header):
+    """Decode a BMP (file_header=True) or a bare DIB, as BITMAP resources are. Returns
+    (width, height, rows of (r, g, b, a) tuples, has_alpha)."""
+    if file_header:
+        if data[:2] != b"BM":
+            sys.exit("not a BMP")
+        data = data[14:]
+    hsize, width, height, _planes, bpp, compression, _, _, _, ncolors = struct.unpack_from(
+        "<IiiHHIIiiI", data, 0
+    )
+    if compression not in (0, 3):  # BI_RGB, or BI_BITFIELDS with the usual masks
+        sys.exit(f"unsupported BMP compression {compression}")
+    top_down = height < 0
+    height = abs(height)
+    palette = []
+    pos = hsize + (12 if compression == 3 and hsize == 40 else 0)
+    if bpp <= 8:
+        for i in range(ncolors or (1 << bpp)):
+            b, g, r = data[pos + i * 4 : pos + i * 4 + 3]
+            palette.append((r, g, b, 255))
+        pos += len(palette) * 4
+    stride = (width * bpp + 31) // 32 * 4
+    rows = []
+    for y in range(height):
+        row = data[pos + y * stride : pos + (y + 1) * stride]
+        out = []
+        for x in range(width):
+            if bpp == 32:
+                b, g, r, a = row[x * 4 : x * 4 + 4]
+                out.append((r, g, b, a))
+            elif bpp == 24:
+                b, g, r = row[x * 3 : x * 3 + 3]
+                out.append((r, g, b, 255))
+            elif bpp in (1, 4, 8):
+                per = 8 // bpp
+                byte = row[x // per]
+                shift = (per - 1 - x % per) * bpp
+                out.append(palette[(byte >> shift) & ((1 << bpp) - 1)])
+            else:
+                sys.exit(f"unsupported BMP depth {bpp}")
+        rows.append(out)
+    if not top_down:
+        rows.reverse()
+    # 32-bit bitmaps with an all-zero alpha channel are really opaque.
+    has_alpha = bpp == 32 and any(p[3] for row in rows for p in row)
+    if bpp == 32 and not has_alpha:
+        rows = [[(r, g, b, 255) for r, g, b, _ in row] for row in rows]
+    return width, height, rows, has_alpha
+
+
+def write_png(path, width, height, rows):
+    raw = b"".join(b"\0" + bytes(c for p in row for c in p) for row in rows)
+
+    def chunk(kind, body):
+        return (
+            struct.pack(">I", len(body))
+            + kind
+            + body
+            + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+        )
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)))
+        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[0] == "list":
+        for t, n, data in Pe(argv[1]).resources():
+            print(f"{t}\t{n}\t{len(data)}")
+        return
+    if len(argv) < 5 or argv[0] != "save":
+        sys.exit(__doc__.strip())
+    _, path, rtype, name, out, *opts = argv
+    data = Pe(path).find(rtype, name)
+    # Type 2 (BITMAP) resources are bare DIBs; msstyles IMAGE resources are whole .bmp files.
+    width, height, rows, _ = decode_dib(data, file_header=data[:2] == b"BM")
+    if "--frame" in opts:
+        index, count = map(int, opts[opts.index("--frame") + 1].split("/"))
+        height //= count
+        rows = rows[index * height : (index + 1) * height]
+    if "--rows" in opts:
+        picked = []
+        for part in opts[opts.index("--rows") + 1].split(","):
+            start, end = map(int, part.split(":"))
+            picked += rows[start:end]
+        rows = picked
+        height = len(rows)
+    if "--cols" in opts:
+        start, end = map(int, opts[opts.index("--cols") + 1].split(":"))
+        rows = [row[start:end] for row in rows]
+        width = len(rows[0])
+    if "--transparent" in opts:
+        key = bytes.fromhex(opts[opts.index("--transparent") + 1])
+        rows = [[(0, 0, 0, 0) if bytes(p[:3]) == key else p for p in row] for row in rows]
+    write_png(out, width, height, rows)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

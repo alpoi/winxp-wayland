@@ -5,38 +5,66 @@
   font-size: 8pt;
 }
 
-/* Taskbar */
+/* Taskbar. Layout and fonts follow luna.msstyles. The backgrounds here are look-alikes: when the
+   user has extracted the original Luna bitmaps, luna.rs draws those over them. */
 .taskbar {
-  background: linear-gradient(to bottom, #3168D5 0%, #4993E6 8%, #2157D7 40%, #2663E0 88%, #1941A5 100%);
   min-height: 30px;
+  background: linear-gradient(to bottom, #3168D5 0px, #4993E6 2px, #2257D5 7px, #245DDB 15px,
+    #2663E0 25px, #235BD9 27px, #1941A5 30px);
 }
 
+/* [Start::Button]: ContentMargins 10, 24, 2, 4; Franklin Gothic Medium 14 italic, white, with a
+   2px "continuous" shadow. Top and bottom padding are 3px, not 2 and 4: XP measures them in the
+   button's 32-row image, whose last two rows are off screen (see luna.rs). */
 .start-button {
-  font-family: "Trebuchet MS", sans-serif;
-  font-size: 13pt;
-  font-weight: bold;
-  font-style: italic;
-  color: #fff;
-  text-shadow: 1px 1px 1px #1E4C1E;
-  min-width: 97px;
-  padding: 0 0 0 8px;
+  margin: 0;
+  padding: 3px 24px 3px 10px;
+  /* The width of Luna's Start button image, which XP never stretches sideways. */
+  min-width: 65px;
+  min-height: 0;
   border: none;
-  border-radius: 0 10px 10px 0;
-  background: linear-gradient(to bottom, #3C8D2E 0%, #6FBF5F 12%, #45A33A 40%, #3B9132 85%, #2D7525 100%);
-  box-shadow: none;
+  border-top-right-radius: 5px 10px;
+  border-bottom-right-radius: 5px 10px;
+  outline: none;
+  transition: none;
+  background: linear-gradient(to bottom, #3A7C3A 0px, #8BBE8B 3px, #5FA35F 7px, #45A445 12px,
+    #49B049 19px, #3C9A3C 25px, #276B27 29px, #1E6C28 30px);
+  box-shadow: inset -2px 0 #1F611F, inset 1px 0 #196346;
 }
 .start-button:hover {
-  background: linear-gradient(to bottom, #48A33A 0%, #80CF70 12%, #52B347 40%, #45A13A 85%, #37862C 100%);
+  background: linear-gradient(to bottom, #45894A 0px, #9BCB9B 3px, #6EB46E 7px, #52B652 12px,
+    #56C256 19px, #47AA47 25px, #2E7A2E 29px, #24792F 30px);
+}
+.start-button:active, .start-button.open {
+  background: linear-gradient(to bottom, #1E5C1E 0px, #2F7A2F 4px, #348634 12px, #3A923A 22px,
+    #2F7D2F 28px, #1E5C1E 30px);
+}
+/* XP draws the text right after the 25px flag; 24px here because FreeType's italic "s" has 1px
+   more left side bearing than GDI's. */
+.start-button label.flagged {
+  padding-left: 24px;
+}
+.start-button label {
+  font-family: "Franklin Gothic Medium", "Trebuchet MS", sans-serif;
+  font-size: 14pt;
+  font-style: italic;
+  font-weight: normal;
+  color: #fff;
+  text-shadow: 2px 2px rgba(69, 76, 16, 0.7);
 }
 
+/* [TrayNotifyHoriz::TrayNotify.Background]: ContentMargins 19, 7, 0, 0. */
 .tray {
-  padding: 0 10px;
-  border-left: 1px solid #1042AF;
-  background: linear-gradient(to bottom, #0C59B9 0%, #139EE9 8%, #18B5F2 40%, #1394E5 88%, #0D61C1 100%);
+  padding: 0 7px 0 19px;
+  background: linear-gradient(to bottom, #095BC9 0px, #19B9F3 2px, #1290E8 6px, #0D8DEA 15px,
+    #0D9DF0 23px, #1582DC 28px, #095BC9 30px);
+  box-shadow: inset 1px 0 #0A2E52, inset 2px 0 #22BCE6;
 }
 
+/* [TrayNotify::Clock]: Tahoma 8, white. XP leaves 16px between the clock and the screen edge. */
 .clock {
   color: #fff;
+  margin-right: 7px;
 }
 
 /* Start menu */

@@ -49,9 +49,12 @@ nix develop               # shell with the Rust toolchain, GTK4, labwc, QEMU and
 This repo contains no Microsoft artwork, sounds or fonts. To use the originals, extract them from your own Windows XP install or ISO:
 
 ```sh
+nix develop               # provides 7z, cabextract and python3
 tools/extract-assets --from-iso /path/to/winxp.iso
 tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder
 ```
+
+Besides wallpapers, fonts and sounds, this pulls the Luna theme's bitmaps out of `luna.msstyles` and `explorer.exe`, which the taskbar uses to match XP pixel for pixel.
 
 By default they go into `extracted/share/` in this repo, which git ignores and which the nested session and the test VM use. On a NixOS machine, extract them into the folder the module reads instead:
 

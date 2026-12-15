@@ -59,6 +59,12 @@ impl StartMenu {
     pub fn toggle(&self) {
         self.window.set_visible(!self.window.is_visible());
     }
+
+    /// Call `f` with the new state whenever the menu opens or closes.
+    pub fn connect_visible(&self, f: impl Fn(bool) + 'static) {
+        self.window
+            .connect_visible_notify(move |w| f(w.is_visible()));
+    }
 }
 
 fn header() -> gtk::Widget {

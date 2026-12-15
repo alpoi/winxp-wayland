@@ -5,6 +5,7 @@
 
 mod clock;
 mod dialogs;
+mod luna;
 mod start_menu;
 mod taskbar;
 
@@ -32,6 +33,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup({
         let shell = shell.clone();
         move |app| {
+            font_rendering();
             load_css();
             let start_menu = Rc::new(start_menu::StartMenu::new(app));
             taskbar::build(app, start_menu.clone());
@@ -70,14 +72,33 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
+/// Render text the way XP does: grayscale antialiasing with strong hinting, whatever the
+/// desktop's font settings say.
+fn font_rendering() {
+    let Some(settings) = gtk::Settings::default() else {
+        return;
+    };
+    // Without this, GTK picks its own font settings and ignores the ones below.
+    settings.set_gtk_font_rendering(gtk::FontRendering::Manual);
+    settings.set_gtk_xft_antialias(1);
+    settings.set_gtk_xft_hinting(1);
+    settings.set_gtk_xft_hintstyle(Some(HINT_STYLE));
+    settings.set_gtk_xft_rgba(Some("none"));
+    settings.set_gtk_hint_font_metrics(true);
+}
+
+const HINT_STYLE: &str = "hintfull";
+
 fn load_css() {
+    let display = gdk::Display::default().expect("no display");
     let provider = gtk::CssProvider::new();
     provider.load_from_string(include_str!("../data/style.css"));
     gtk::style_context_add_provider_for_display(
-        &gdk::Display::default().expect("no display"),
+        &display,
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+    luna::load_css(&display);
 }
 
 pub fn launch_uri(uri: &str) {

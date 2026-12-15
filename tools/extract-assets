@@ -12,6 +12,7 @@
 #   <dest>/winxp/wallpaper/  Bliss and other wallpapers
 #   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
+#   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -116,6 +117,7 @@ done
 WALLPAPER_DIR="$DATA/winxp/wallpaper"
 FONT_DIR="$DATA/fonts/winxp"
 SOUND_DIR="$DATA/sounds/winxp"
+LUNA_DIR="$DATA/winxp/luna"
 
 case "$MODE" in
   --from-dir)
@@ -148,7 +150,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 # Only our own subfolders: --to may name a folder that holds other things.
-rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR"
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -171,6 +173,53 @@ EOF
 for entry in "${SOUNDS[@]}"; do
   copy_one "${entry#*=}" "$SOUND_DIR/stereo/${entry%%=*}.wav"
 done
+
+# Theme bitmaps are resources inside luna.msstyles (Luna's theme DLL) and explorer.exe. On the
+# CD, luna.msstyles expands under its 8.3 name, luna.mst.
+echo "Luna bitmaps -> $LUNA_DIR"
+msstyles="$(find_file luna.msstyles)"
+[[ -n "$msstyles" ]] || msstyles="$(find_file luna.mst)"
+explorer="$(find_file explorer.exe)"
+if ! command -v python3 >/dev/null; then
+  echo "  skipped: needs python3 (run inside nix develop)"
+else
+  mkdir -p "$LUNA_DIR"
+  # name in the resource file = output file, then options
+  # The taskbar is always 30 pixels tall, so each image is stored already fitted to 30 rows, row
+  # for row as XP draws it (measured against XP's own screen). The shell then draws them unscaled
+  # vertically; see shell/src/luna.rs.
+  LUNA_BITMAPS=(
+    # 28 rows; the tiled band (SizingMargins top 15, bottom 11) repeats rows 15-16 twice.
+    "BLUE_TASKBARBACKGROUND_BMP=taskbar.png --rows 0:17,15:28"
+    # 28 rows; the stretched band (top 12, bottom 12) gives rows 12 12 13 14 14 15. Split at
+    # SizingMargins left 34 and right 10, so the shell can stretch the middle to any width.
+    "BLUE_TASKBARTRAY_BMP=tray-left.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 0:34"
+    "BLUE_TASKBARTRAY_BMP=tray-middle.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 34:100"
+    "BLUE_TASKBARTRAY_BMP=tray-right.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 100:110"
+    # 33 rows, never stretched sideways. XP drops row 16 and draws the last two rows below the
+    # screen's edge.
+    "BLUE_STARTBUTTON_BMP=start.png --transparent ff00ff --frame 0/3 --rows 0:16,17:31"
+    "BLUE_STARTBUTTON_BMP=start-hover.png --transparent ff00ff --frame 1/3 --rows 0:16,17:31"
+    "BLUE_STARTBUTTON_BMP=start-pressed.png --transparent ff00ff --frame 2/3 --rows 0:16,17:31"
+  )
+  for entry in "${LUNA_BITMAPS[@]}"; do
+    name="${entry%%=*}" rest="${entry#*=}" out="${rest%% *}" opts=""
+    if [[ "$rest" == *" "* ]]; then opts="${rest#* }"; fi
+    # shellcheck disable=SC2086 # opts is a list of options
+    if [[ -n "$msstyles" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$msstyles" 2 "$name" "$LUNA_DIR/$out" $opts >/dev/null 2>&1; then
+      echo "  ok      $out"
+    else
+      echo "  missing $out"
+    fi
+  done
+  # The Start button's flag: a 32-bit bitmap with straight (not premultiplied) alpha, drawn at
+  # 10,5 in the button.
+  if [[ -n "$explorer" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$explorer" 2 143 "$LUNA_DIR/start-flag.png" >/dev/null 2>&1; then
+    echo "  ok      start-flag.png"
+  else
+    echo "  missing start-flag.png"
+  fi
+fi
 
 echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/nested.sh and"
 echo "dev/vm/run.sh use extracted/share. On NixOS, extract with --to /var/lib/winxp-wayland/assets."

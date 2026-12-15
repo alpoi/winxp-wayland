@@ -5,8 +5,8 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
-use crate::clock;
 use crate::start_menu::StartMenu;
+use crate::{clock, luna};
 
 pub const HEIGHT: i32 = 30;
 
@@ -24,12 +24,7 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
 
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
 
-    let start = gtk::Button::builder()
-        .label("start")
-        .css_classes(["start-button"])
-        .build();
-    start.connect_clicked(move |_| start_menu.toggle());
-    bar.append(&start);
+    bar.append(&start_button(start_menu));
 
     let quick_launch = gtk::Box::builder().css_classes(["quick-launch"]).build();
     bar.append(&quick_launch);
@@ -47,4 +42,44 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
 
     window.set_child(Some(&bar));
     window.present();
+}
+
+/// The Start button: the flag (when extracted, see luna.rs) and "start". It looks pressed
+/// while the Start menu is open, as XP's does.
+fn start_button(start_menu: Rc<StartMenu>) -> gtk::Button {
+    // The flag overlays the label's left padding rather than sitting beside it, so the text can
+    // be placed to the pixel whatever the font's side bearing (see .start-button .flagged).
+    let label = gtk::Label::new(Some("start"));
+    // Without the flag, "start" is centered in the button.
+    let content = gtk::Overlay::builder().child(&label).build();
+    if let Some(flag) = luna::start_flag() {
+        // Drawn at its own 25x20 pixels, never scaled to fill the button.
+        let picture = gtk::Picture::for_filename(flag);
+        picture.set_can_shrink(false);
+        picture.set_content_fit(gtk::ContentFit::ScaleDown);
+        picture.set_halign(gtk::Align::Start);
+        picture.set_valign(gtk::Align::Center);
+        content.add_overlay(&picture);
+        content.set_halign(gtk::Align::Start);
+        label.add_css_class("flagged");
+    }
+
+    let button = gtk::Button::builder()
+        .child(&content)
+        .css_classes(["start-button"])
+        .build();
+    start_menu.connect_visible({
+        let button = button.downgrade();
+        move |open| {
+            if let Some(button) = button.upgrade() {
+                if open {
+                    button.add_css_class("open");
+                } else {
+                    button.remove_css_class("open");
+                }
+            }
+        }
+    });
+    button.connect_clicked(move |_| start_menu.toggle());
+    button
 }
