@@ -136,13 +136,13 @@ fn start_menu_css(dir: &Path) -> Option<String> {
 .start-menu .programs .separator {{ background: {prog_sep} no-repeat; }}
 .start-menu .places .separator {{ background: {places_sep} no-repeat; }}
 .start-menu .more {{ background: {more_bottom} no-repeat left bottom, {more} repeat-y left top; }}
-/* [StartPanel.MorePrograms] hot: the HotTracking color inside its ContentMargins 8, 8, 0, 6. */
-.start-menu .more:hover {{
-  background: linear-gradient(rgb(48, 112, 208), rgb(48, 112, 208)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px),
+/* Hot and open: MenuHilight inside [StartPanel.MorePrograms] ContentMargins 8, 8, 0, 6. */
+.start-menu .more:hover, .start-menu .more.open {{
+  background: linear-gradient(rgb(49, 106, 197), rgb(49, 106, 197)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px),
     {more_bottom} no-repeat left bottom, {more} repeat-y left top;
 }}
 .start-menu .more .arrow {{ background: {arrow} no-repeat; }}
-.start-menu .more:hover .arrow {{ background-image: {arrow_hot}; }}
+.start-menu .more:hover .arrow, .start-menu .more.open .arrow {{ background-image: {arrow_hot}; }}
 .start-menu .places {{
   box-shadow: none;
   background: {places_top} no-repeat left top, {places_bottom} no-repeat left bottom, {places} repeat-y left top;

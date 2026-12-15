@@ -1,11 +1,14 @@
 //! The two-column Start menu: pinned and recent programs on the left, places on the right.
 //! Layout follows luna.msstyles' [StartPanel*] sections; see style.css and luna.rs.
 
+use std::rc::Rc;
+
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::{dialogs, home_uri, launch_uri, spawn};
+use crate::all_programs::{self, Cascade, Place};
+use crate::{dialogs, home_uri, launch_uri, spawn, taskbar};
 
 pub struct StartMenu {
     window: gtk::ApplicationWindow,
@@ -26,11 +29,13 @@ impl StartMenu {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&user_pane());
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        columns.append(&programs_column());
+        let (programs, more) = programs_column();
+        columns.append(&programs);
         columns.append(&places_column(app));
         root.append(&columns);
         root.append(&log_off_pane(app));
         window.set_child(Some(&root));
+        all_programs_menu(app, &window, &root, &more);
 
         // Close on Escape or when focus moves elsewhere, as XP's menu does.
         let keys = gtk::EventControllerKey::new();
@@ -168,8 +173,80 @@ fn separator() -> gtk::Widget {
         .upcast()
 }
 
+/// Open the All Programs menu from `more`, on hover after XP's delay or on click, and close it
+/// with the Start menu or when the pointer rests on another item.
+fn all_programs_menu(
+    app: &gtk::Application,
+    window: &gtk::ApplicationWindow,
+    root: &gtk::Box,
+    more: &gtk::Button,
+) {
+    let cascade = Rc::new(Cascade::default());
+    let done: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        Rc::new(move || {
+            if let Some(w) = window.upgrade() {
+                w.set_visible(false);
+            }
+        })
+    };
+    let opener: Rc<dyn Fn() -> Option<Rc<all_programs::Menu>>> = {
+        let (app, window, more) = (app.clone(), window.downgrade(), more.downgrade());
+        Rc::new(move || {
+            let (window, more) = (window.upgrade()?, more.upgrade()?);
+            let surface = window.surface()?;
+            let monitor = gdk::Display::default()?.monitor_at_surface(&surface)?;
+            let m = more.compute_bounds(&window)?;
+            // The window sits on the taskbar, at the left edge. As measured in XP, the menu
+            // starts 145px into All Programs, its bottom level with the bottom of the
+            // highlight ([StartPanel.MorePrograms] ContentMargins: 6 below).
+            let window_top = monitor.geometry().height() - taskbar::HEIGHT - window.height();
+            let place = Place::Above {
+                left: m.x() as i32 + 145,
+                bottom: window_top + (m.y() + m.height()) as i32 - 6,
+            };
+            Some(all_programs::open(
+                &app,
+                all_programs::entries(),
+                &monitor,
+                place,
+                done.clone(),
+            ))
+        })
+    };
+
+    more.connect_clicked({
+        let (cascade, opener) = (cascade.clone(), opener.clone());
+        move |b| cascade.activate(b.upcast_ref(), Some(&opener))
+    });
+    // Resting on All Programs opens it; resting anywhere else in the Start menu closes it.
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_motion({
+        let (cascade, more, root) = (cascade.clone(), more.downgrade(), root.downgrade());
+        move |_, x, y| {
+            let (Some(more), Some(root)) = (more.upgrade(), root.upgrade()) else {
+                return;
+            };
+            let over_more = more
+                .compute_bounds(&root)
+                .is_some_and(|b| b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
+            if over_more {
+                cascade.hover(more.upcast_ref(), Some(opener.clone()));
+            } else {
+                cascade.hover(root.upcast_ref(), None);
+            }
+        }
+    });
+    root.add_controller(motion);
+    window.connect_visible_notify(move |w| {
+        if !w.is_visible() {
+            cascade.close();
+        }
+    });
+}
+
 /// [StartPanel.ProgList] and [StartPanel.MorePrograms].
-fn programs_column() -> gtk::Widget {
+fn programs_column() -> (gtk::Widget, gtk::Button) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["programs"])
@@ -187,7 +264,6 @@ fn programs_column() -> gtk::Widget {
     list.append(&separator());
     column.append(&list);
 
-    // TODO: open the cascading All Programs menu.
     let more = gtk::Button::builder().css_classes(["more"]).build();
     let row = gtk::Box::builder().halign(gtk::Align::Center).build();
     row.append(
@@ -199,7 +275,7 @@ fn programs_column() -> gtk::Widget {
     row.append(&gtk::Box::builder().css_classes(["arrow"]).build());
     more.set_child(Some(&row));
     column.append(&more);
-    column.upcast()
+    (column.upcast(), more)
 }
 
 fn special_dir_uri(dir: glib::UserDirectory) -> String {

@@ -167,10 +167,11 @@
   font-weight: bold;
   color: rgb(55, 55, 56);
 }
-.start-menu .more:hover {
-  background: rgb(48, 112, 208);
+/* Hot and open: [SysMetrics] MenuHilight, inside the ContentMargins. */
+.start-menu .more:hover, .start-menu .more.open {
+  background: linear-gradient(rgb(49, 106, 197), rgb(49, 106, 197)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px);
 }
-.start-menu .more:hover label {
+.start-menu .more:hover label, .start-menu .more.open label {
   color: #fff;
 }
 .start-menu .more .arrow {
@@ -234,6 +235,52 @@
 .start-menu .logoff .icon {
   min-width: 24px;
   min-height: 24px;
+}
+
+/* All Programs and its folders: [StartMenu::Toolbar], Tahoma 8. The frame is a 6px blue strip
+   on the left and 1px lines elsewhere; hot items are 22,101,203 with white text. */
+.all-programs {
+  background: transparent;
+}
+.all-programs .flyout {
+  margin: 0 5px 5px 0;
+  padding-left: 6px;
+  border: 1px solid rgb(85, 161, 255);
+  border-left: none;
+  border-right-color: rgb(52, 126, 226);
+  background:
+    linear-gradient(to right, rgb(60, 133, 227) 1px, rgb(131, 177, 237) 1px 2px, rgb(44, 122, 224) 2px 3px,
+      rgb(45, 124, 226) 3px 4px, rgb(48, 127, 229) 4px 5px, rgb(51, 130, 232) 5px) no-repeat left / 6px 100%,
+    #fff;
+  box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.45);
+}
+.all-programs button {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+  background: none;
+  margin: 0;
+}
+.all-programs .item {
+  min-height: 23px;
+  padding: 0 0 0 6px;
+}
+.all-programs .item label {
+  margin-left: 7px;
+  color: #000;
+}
+.all-programs .item .arrow {
+  margin: 0 4px 0 13px;
+  color: #000;
+}
+.all-programs .item:hover, .all-programs .item.open {
+  background: rgb(22, 101, 203);
+}
+.all-programs .item:hover label, .all-programs .item.open label,
+.all-programs .item:hover .arrow, .all-programs .item.open .arrow {
+  color: #fff;
 }
 
 /* Dialogs */

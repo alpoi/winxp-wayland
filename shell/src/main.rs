@@ -3,6 +3,7 @@
 //! Runs as a single instance. Later invocations such as `winxp-shell --start-menu`
 //! (bound to keys in labwc's rc.xml) forward their arguments to the running instance.
 
+mod all_programs;
 mod clock;
 mod dialogs;
 mod luna;

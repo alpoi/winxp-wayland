@@ -48,7 +48,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
-| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. Content is still thin: no user picture without `~/.face`, no most-used programs, no All Programs submenu, no My Recent Documents, generic XDG icons. |
+| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. Still missing: keyboard navigation in the cascade, columns for menus taller than the screen, the user picture without `~/.face`, most-used programs, My Recent Documents, XP-like icons. |
 | Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | Load and look roughly right. Colors and sizes are first guesses, never compared with XP. |
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
@@ -57,7 +57,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Start menu content: All Programs submenu from the desktop entries, most-used programs, the user picture, XP-like icons.
+1. Start menu: keyboard navigation, most-used programs, the user picture, XP-like icons.
 2. Window frames: compare with XP and tune the labwc theme.
 3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
 4. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
