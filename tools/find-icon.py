@@ -84,10 +84,15 @@ def main(argv):
             # Place it by a sample of its pixels, then score every pixel there.
             sample = opaque[:: max(1, len(opaque) // 30)]
             placed = min(
-                (sum(sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in sample), ox, oy)
-                for oy in range(max(0, y0 - 4), min(len(shot) - size, y0 + 5))
-                for ox in range(max(0, x0 - 4), min(len(shot[0]) - size, x0 + 5))
+                (
+                    (sum(sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in sample), ox, oy)
+                    for oy in range(max(0, y0 - 4), min(len(shot) - size, y0 + 5))
+                    for ox in range(max(0, x0 - 4), min(len(shot[0]) - size, x0 + 5))
+                ),
+                default=None,
             )
+            if placed is None:  # too big to fit there, e.g. a 48px icon near the screen's edge
+                continue
             _, ox, oy = placed
             err = sum(sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in opaque)
             results.append((err / len(opaque), Path(path).name, name, size, ox, oy))
