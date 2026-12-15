@@ -58,10 +58,11 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 **Next steps, in order:**
 1. Start menu: keyboard navigation, most-used programs, the user picture, XP-like icons.
-2. Window frames: compare with XP and tune the labwc theme.
-3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
-4. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-5. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+2. Tall All Programs menus: give the test VM a few hundred fake programs (generated `.desktop` files, some folders deep and wide), then make a menu taller than the screen split into columns as XP's does, and check against XP with as many entries.
+3. Window frames: compare with XP and tune the labwc theme.
+4. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
+5. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+6. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 
