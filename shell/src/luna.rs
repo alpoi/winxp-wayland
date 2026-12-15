@@ -25,6 +25,14 @@ pub fn start_flag() -> Option<PathBuf> {
         .filter(|p| p.is_file())
 }
 
+/// The tray's middle, which XP stretches between its ends (see .tray in taskbar_css). Only when
+/// the taskbar's other bitmaps are there too, as its CSS is all or nothing.
+pub fn tray_middle() -> Option<gdk::Texture> {
+    let dir = dir()?;
+    taskbar_css(&dir)?;
+    gdk::Texture::from_filename(dir.join("tray-middle.png")).ok()
+}
+
 /// Style the taskbar and Start menu with the extracted bitmaps, over the look-alike styles.
 pub fn load_css(display: &gdk::Display) {
     let Some(dir) = dir() else {
@@ -72,11 +80,9 @@ fn taskbar_css(dir: &Path) -> Option<String> {
     let start = url("start.png")?;
     let start_hover = url("start-hover.png")?;
     let start_pressed = url("start-pressed.png")?;
-    let (tray_left, tray_middle, tray_right) = (
-        url("tray-left.png")?,
-        url("tray-middle.png")?,
-        url("tray-right.png")?,
-    );
+    let (tray_left, tray_right) = (url("tray-left.png")?, url("tray-right.png")?);
+    // Drawn by taskbar.rs, unsmoothed: see tray_middle().
+    url("tray-middle.png")?;
     Some(format!(
         "
 .taskbar {{
@@ -90,13 +96,13 @@ fn taskbar_css(dir: &Path) -> Option<String> {
 .start-button:hover {{ background-image: {start_hover}; }}
 .start-button:active, .start-button.open {{ background-image: {start_pressed}; }}
 
-/* The tray's middle stretches between its 34px left and 10px right ends (SizingMargins). Its
-   first 9 columns are transparent, so the visible edge is 9px into the box. */
+/* The tray's 34px left and 10px right ends (SizingMargins). The middle between them is drawn
+   underneath by taskbar.rs. The left end's first 9 columns are transparent, so the visible edge
+   is 9px into the box. */
 .tray {{
-  background-image: {tray_left}, {tray_right}, {tray_middle};
+  background-image: {tray_left}, {tray_right};
   background-repeat: no-repeat;
-  background-position: left top, right top, 34px top;
-  background-size: auto, auto, calc(100% - 44px) 100%;
+  background-position: left top, right top;
   background-color: transparent;
   box-shadow: none;
 }}

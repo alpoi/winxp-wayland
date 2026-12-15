@@ -9,6 +9,7 @@ mod columns;
 mod dialogs;
 mod luna;
 mod start_menu;
+mod stretched;
 mod taskbar;
 mod usage;
 

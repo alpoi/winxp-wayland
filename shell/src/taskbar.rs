@@ -6,6 +6,7 @@ use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
 use crate::start_menu::StartMenu;
+use crate::stretched::Stretched;
 use crate::{clock, luna};
 
 pub const HEIGHT: i32 = 30;
@@ -38,10 +39,25 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
 
     let tray = gtk::Box::builder().css_classes(["tray"]).build();
     tray.append(&clock::new());
-    bar.append(&tray);
+    bar.append(&tray_background(tray));
 
     window.set_child(Some(&bar));
     window.present();
+}
+
+/// With the Luna bitmaps, the tray's middle is stretched between its ends (SizingMargins 34 and
+/// 10, see luna.rs) as XP does, without smoothing; the ends are the tray's CSS background.
+fn tray_background(tray: gtk::Box) -> gtk::Widget {
+    let Some(middle) = luna::tray_middle() else {
+        return tray.upcast();
+    };
+    let middle = Stretched::new(middle);
+    middle.set_margin_start(34);
+    middle.set_margin_end(10);
+    let overlay = gtk::Overlay::builder().child(&middle).build();
+    overlay.add_overlay(&tray);
+    overlay.set_measure_overlay(&tray, true);
+    overlay.upcast()
 }
 
 /// The Start button: the flag (when extracted, see luna.rs) and "start". It looks pressed
