@@ -25,18 +25,12 @@ pub fn start_flag() -> Option<PathBuf> {
         .filter(|p| p.is_file())
 }
 
-/// Style the taskbar with the extracted bitmaps, over the look-alike styles.
+/// Style the taskbar and Start menu with the extracted bitmaps, over the look-alike styles.
 pub fn load_css(display: &gdk::Display) {
     let Some(dir) = dir() else {
         return;
     };
-    let Some(css) = css(&dir) else {
-        eprintln!(
-            "winxp-shell: {} is incomplete; using look-alikes",
-            dir.display()
-        );
-        return;
-    };
+    let css = css(&dir);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&css);
     gtk::style_context_add_provider_for_display(
@@ -47,13 +41,33 @@ pub fn load_css(display: &gdk::Display) {
 }
 
 /// CSS for all the taskbar's images, or None if any is missing.
-fn css(dir: &Path) -> Option<String> {
-    let url = |file: &str| -> Option<String> {
-        let path = dir.join(file);
-        path.is_file().then_some(())?;
-        let uri = glib::filename_to_uri(&path, None).ok()?;
-        Some(format!("url(\"{uri}\")"))
-    };
+/// Each part is all or nothing: a part with a bitmap missing keeps its look-alike.
+fn css(dir: &Path) -> String {
+    let mut css = String::new();
+    for (part, styles) in [
+        ("taskbar", taskbar_css(dir)),
+        ("Start menu", start_menu_css(dir)),
+    ] {
+        match styles {
+            Some(styles) => css.push_str(&styles),
+            None => eprintln!(
+                "winxp-shell: {} lacks {part} bitmaps; using look-alikes",
+                dir.display()
+            ),
+        }
+    }
+    css
+}
+
+fn url(dir: &Path, file: &str) -> Option<String> {
+    let path = dir.join(file);
+    path.is_file().then_some(())?;
+    let uri = glib::filename_to_uri(&path, None).ok()?;
+    Some(format!("url(\"{uri}\")"))
+}
+
+fn taskbar_css(dir: &Path) -> Option<String> {
+    let url = |file| url(dir, file);
     let taskbar = url("taskbar.png")?;
     let start = url("start.png")?;
     let start_hover = url("start-hover.png")?;
@@ -86,6 +100,58 @@ fn css(dir: &Path) -> Option<String> {
   background-color: transparent;
   box-shadow: none;
 }}
+"
+    ))
+}
+
+fn start_menu_css(dir: &Path) -> Option<String> {
+    let url = |file| url(dir, &format!("start-{file}.png"));
+    let user = url("user")?;
+    let tile = url("user-tile")?;
+    let (prog_top, prog, prog_sep) = (
+        url("programs-top")?,
+        url("programs")?,
+        url("programs-separator")?,
+    );
+    let (more, more_bottom) = (url("more")?, url("more-bottom")?);
+    let (arrow, arrow_hot) = (url("more-arrow")?, url("more-arrow-hot")?);
+    let (places_top, places, places_bottom, places_sep) = (
+        url("places-top")?,
+        url("places")?,
+        url("places-bottom")?,
+        url("places-separator")?,
+    );
+    let logoff = url("logoff")?;
+    let (log_off, log_off_hot) = (url("log-off")?, url("log-off-hot")?);
+    let (turn_off, turn_off_hot) = (url("turn-off")?, url("turn-off-hot")?);
+    Some(format!(
+        "
+.start-menu .user {{ background: {user} no-repeat; border-radius: 0; }}
+.start-menu .user-tile {{ background: {tile} no-repeat; }}
+.start-menu .user-tile picture {{ border: none; margin: 0; }}
+.start-menu .programs {{
+  box-shadow: none;
+  background: {prog_top} no-repeat left top, {prog} repeat-y left top;
+}}
+.start-menu .programs .separator {{ background: {prog_sep} no-repeat; }}
+.start-menu .places .separator {{ background: {places_sep} no-repeat; }}
+.start-menu .more {{ background: {more_bottom} no-repeat left bottom, {more} repeat-y left top; }}
+/* [StartPanel.MorePrograms] hot: the HotTracking color inside its ContentMargins 8, 8, 0, 6. */
+.start-menu .more:hover {{
+  background: linear-gradient(rgb(48, 112, 208), rgb(48, 112, 208)) no-repeat 8px 0 / calc(100% - 16px) calc(100% - 6px),
+    {more_bottom} no-repeat left bottom, {more} repeat-y left top;
+}}
+.start-menu .more .arrow {{ background: {arrow} no-repeat; }}
+.start-menu .more:hover .arrow {{ background-image: {arrow_hot}; }}
+.start-menu .places {{
+  box-shadow: none;
+  background: {places_top} no-repeat left top, {places_bottom} no-repeat left bottom, {places} repeat-y left top;
+}}
+.start-menu .logoff {{ background: {logoff} no-repeat; }}
+.start-menu .log-off {{ background: {log_off} no-repeat; }}
+.start-menu .item:hover .log-off {{ background-image: {log_off_hot}; }}
+.start-menu .turn-off {{ background: {turn_off} no-repeat; }}
+.start-menu .item:hover .turn-off {{ background-image: {turn_off_hot}; }}
 "
     ))
 }

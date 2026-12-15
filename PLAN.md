@@ -48,15 +48,16 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
-| Start menu, Run and Turn Off dialogs | Work, but rough: menu items centered with no icons, broken bottom-left corner. |
+| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. Content is still thin: no user picture without `~/.face`, no most-used programs, no All Programs submenu, no My Recent Documents, generic XDG icons. |
+| Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | Load and look roughly right. Colors and sizes are first guesses, never compared with XP. |
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
-| `tools/extract-assets` | Works on XP Pro SP3: 41 assets plus 8 Luna bitmaps. `extracted/share/` is populated. |
+| `tools/extract-assets` | Works on XP Pro SP3: 41 assets plus the taskbar and Start panel bitmaps. `extracted/share/` is populated. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Start menu from luna.msstyles' Start panel bitmaps (`BLUE_STARTPANEL*`, `BLUE_STARTUSERPANEL_BMP` …), compared against XP like the taskbar.
+1. Start menu content: All Programs submenu from the desktop entries, most-used programs, the user picture, XP-like icons.
 2. Window frames: compare with XP and tune the labwc theme.
 3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
 4. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).

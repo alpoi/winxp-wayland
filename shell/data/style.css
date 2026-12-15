@@ -67,61 +67,173 @@
   margin-right: 7px;
 }
 
-/* Start menu */
+/* Start menu: [StartPanel*] in luna.msstyles. Positions are measured from XP's 380px-wide menu.
+   As for the taskbar, the backgrounds are look-alikes that luna.rs replaces with the bitmaps. */
 .start-menu {
-  background: #fff;
-  border: 1px solid #0831D9;
-  border-radius: 8px 8px 0 0;
+  background: transparent;
 }
-.start-menu .header {
-  min-height: 54px;
-  padding: 6px 10px;
-  border-radius: 7px 7px 0 0;
-  background: linear-gradient(to bottom, #1868CE 0%, #0E60CB 12%, #0E60CB 20%, #1164CF 32%, #1667CF 33%, #1B6CD3 47%, #1E70D9 54%, #2476DC 60%, #297AE0 65%, #3482E3 77%, #3786E5 79%, #428EE9 90%, #4791EB 100%);
-  color: #fff;
-}
-.start-menu .header label {
-  font-family: "Trebuchet MS", sans-serif;
-  font-size: 11pt;
-  font-weight: bold;
-  text-shadow: 1px 1px 1px #0A1883;
-}
-.start-menu .programs {
-  min-width: 190px;
-  padding: 6px 0;
-  background: #fff;
-}
-.start-menu .places {
-  min-width: 190px;
-  padding: 6px 0;
-  background: #D3E5FA;
-  border-left: 1px solid #95BDEE;
-}
-.start-menu .item {
+.start-menu button {
   border: none;
   border-radius: 0;
-  background: none;
   box-shadow: none;
-  padding: 4px 8px;
+  outline: none;
+  transition: none;
+  background: none;
+  min-height: 0;
+  margin: 0;
 }
-.start-menu .item label {
-  color: #000;
+
+/* [StartPanel.UserPane]: Franklin Gothic Medium 14, white, shadow 2,2 of #09428B. */
+.start-menu .user {
+  min-width: 380px;
+  min-height: 64px;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(to bottom, #1868CE, #0E60CB 12%, #1B6CD3 47%, #3482E3 77%, #4791EB);
+}
+/* [StartPanel.UserPicture]: ContentMargins 8, 6, 8, 6 around the 48px picture. */
+.start-menu .user-tile {
+  min-width: 48px;
+  min-height: 48px;
+  margin: 1px;
+  padding: 8px 6px 6px 8px;
+}
+.start-menu .user-tile picture {
+  border: 2px solid #CCD6EB;
+  margin: -2px;
+}
+.start-menu .user label {
+  margin: 2px 0 0 2px;
+  font-family: "Franklin Gothic Medium", sans-serif;
+  font-size: 14pt;
+  color: #fff;
+  text-shadow: 2px 2px rgba(9, 66, 139, 0.7);
+}
+
+.start-menu .programs, .start-menu .places {
+  min-width: 190px;
+  min-height: 374px;
+}
+.start-menu label {
+  min-width: 0;
+}
+/* [StartPanel.ProgList]: ContentMargins 6, 4, 9, 5; text 55,55,56; hot 48,112,208. */
+.start-menu .programs {
+  background: #fff;
+  box-shadow: inset 0 3px #E79A4F;
+}
+/* GTK clips a repeating background to the content box, so the padding goes on the .list. */
+.start-menu .programs .list {
+  padding: 9px 4px 5px 6px;
+}
+.start-menu .programs .item {
+  min-height: 40px;
+  padding: 0 0 0 2px;
+}
+.start-menu .programs .item .icon {
+  margin-right: 5px;
+}
+.start-menu .programs .item label {
+  color: rgb(55, 55, 56);
+}
+.start-menu .programs .item label.detail {
+  color: rgb(128, 128, 128);
+}
+.start-menu .programs .item:hover {
+  background: rgb(48, 112, 208);
+}
+.start-menu .programs .item:hover label {
+  color: #fff;
+}
+.start-menu .programs .separator:last-child {
+  margin: 0 0 0 12px;
+}
+.start-menu .programs .separator {
+  min-height: 2px;
+  margin: 3px 0 3px 12px;
+  background: linear-gradient(to right, transparent, #D3D3C8 20%, #D3D3C8 80%, transparent);
+}
+/* [StartPanel.MorePrograms]: Tahoma 8 bold, ContentMargins 8, 8, 0, 6; 30px high. */
+.start-menu .more {
+  min-height: 30px;
+  padding: 0;
+}
+.start-menu .more > box {
+  margin-left: 4px;
+}
+.start-menu .more label {
+  margin-bottom: 6px;
+}
+.start-menu .more label {
+  font-weight: bold;
+  color: rgb(55, 55, 56);
+}
+.start-menu .more:hover {
+  background: rgb(48, 112, 208);
+}
+.start-menu .more:hover label {
+  color: #fff;
+}
+.start-menu .more .arrow {
+  min-width: 16px;
+  min-height: 24px;
+  margin-left: 12px;
+}
+
+/* [StartPanel.PlacesList]: ContentMargins 4, 6, 9, 5; text 10,36,106; hot 80,150,248. */
+.start-menu .places {
+  background: #D3E5FA;
+  box-shadow: inset 1px 3px #E79A4F, inset 1px 0 #95BDEE;
+}
+.start-menu .places .list {
+  padding: 7px 6px 5px 4px;
+}
+.start-menu .places .item {
+  min-height: 30px;
+  padding: 0 0 0 4px;
+}
+.start-menu .places .item .icon {
+  margin-right: 3px;
 }
 .start-menu .places .item label {
-  color: #0A246A;
+  color: rgb(10, 36, 106);
 }
-.start-menu .item:hover {
-  background: #316AC5;
+.start-menu .places .item:hover {
+  background: rgb(80, 150, 248);
 }
-.start-menu .item:hover label {
+.start-menu .places .item:hover label {
   color: #fff;
 }
-.start-menu .footer {
-  padding: 4px 8px;
-  background: linear-gradient(to bottom, #4282D6 0%, #3B85E0 3%, #418AE3 6%, #418AE3 10%, #4790E6 14%, #4D96E9 20%, #4F99EB 23%, #3C86E3 75%, #3383E0 86%, #1C57B7 100%);
+.start-menu .places .separator {
+  min-height: 2px;
+  margin: 5px 0 1px 25px;
+  background: linear-gradient(to right, #81B6FF, #EDEDED);
 }
-.start-menu .footer .item label {
+.start-menu .bold {
+  font-weight: bold;
+}
+
+/* [StartPanel.Logoff]: 40px high, white text. */
+.start-menu .logoff {
+  min-height: 40px;
+  padding-right: 11px;
+  background: linear-gradient(to bottom, #4282D6, #3B85E0 3%, #418AE3 10%, #4F99EB 23%, #3C86E3 75%, #3383E0 86%, #1C57B7);
+}
+.start-menu .logoff .item {
+  padding: 0;
+}
+.start-menu .logoff .item:first-child {
+  margin-right: 15px;
+}
+.start-menu .logoff .item label {
   color: #fff;
+  margin-left: 4px;
+}
+.start-menu .logoff .item:hover {
+  background: none;
+}
+.start-menu .logoff .icon {
+  min-width: 24px;
+  min-height: 24px;
 }
 
 /* Dialogs */

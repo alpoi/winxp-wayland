@@ -9,6 +9,7 @@
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
   dev/vm/ctl type TEXT                type text (US layout)
   dev/vm/ctl reload                   rebuild into build/stage on the host, restart the session
+  dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
   dev/vm/ctl status                   print the VM's run state
   dev/vm/ctl poweroff                 shut the guest down
@@ -28,6 +29,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 IMAGES = os.path.join(HERE, "images")
+MODE_FILE = os.path.join(IMAGES, "mode")
 QMP_SOCKET = os.path.join(IMAGES, "winxp-test.qmp")
 SHOTS = os.path.join(REPO, "extracted", "screenshots")
 ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
@@ -211,6 +213,23 @@ def main(argv):
         # ssh joins its arguments into one remote command line, so quote it as one.
         ssh("sudo sh -c 'rm -f /run/greetd.run && systemctl restart greetd'")
         main(["wait"])
+        if os.path.exists(MODE_FILE):
+            with open(MODE_FILE) as f:
+                main(["mode", f.read().strip()])
+
+    elif cmd == "mode":
+        if len(args) != 1:
+            usage()
+        # The guest shares the host's /nix/store, so a wlr-randr built here runs there.
+        wlr_randr = subprocess.run(
+            ["nix", "build", "--no-link", "--print-out-paths",
+             f"{REPO}#nixosConfigurations.vm.pkgs.wlr-randr.out"],
+            check=True, capture_output=True, text=True).stdout.split()[0] + "/bin/wlr-randr"
+        env = "XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0"
+        ssh(f"export {env}; {wlr_randr} --output $({wlr_randr} | head -1 | cut -d' ' -f1)"
+            f" --mode {args[0]}")
+        with open(MODE_FILE, "w") as f:
+            f.write(args[0])
 
     elif cmd == "wait":
         deadline = time.time() + (int(args[0]) if args else 120)

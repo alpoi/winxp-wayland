@@ -46,6 +46,7 @@ dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
+dev/vm/ctl mode 800x600           # XP's screen size, for 1:1 comparisons; reload keeps it
 dev/vm/ctl poweroff
 ```
 

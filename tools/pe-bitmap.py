@@ -6,15 +6,16 @@ Standard library only.
 
   pe-bitmap.py list FILE                          list resource types and names
   pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
-                                             [--rows RANGES] [--cols START:END]
+                                             [--rows RANGES] [--cols RANGES]
 
 TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BITMAP).
 NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
 --transparent makes one color fully transparent (Luna marks transparency with magenta).
 --frame I/N keeps frame I (from 0) of N stacked vertically, as msstyles stores button states.
---rows RANGES then builds the image from those rows, for example 0:16,17:31 (ends exclusive;
-  ranges may repeat rows). This is how extract-assets reproduces XP's stretching and tiling.
---cols START:END then keeps only those columns (END exclusive).
+--rows RANGES then builds the image from those rows, for example 0:16,17:31 (ends exclusive).
+  A:B*N repeats a range N times. This is how extract-assets reproduces XP's stretching and
+  tiling at a known final size.
+--cols RANGES does the same with columns.
 """
 
 import struct
@@ -140,6 +141,16 @@ def decode_dib(data, file_header):
     return width, height, rows, has_alpha
 
 
+def pick(items, spec):
+    """Items selected by RANGES: comma-separated START:END, each optionally *COUNT."""
+    out = []
+    for part in spec.split(","):
+        span, _, count = part.partition("*")
+        start, end = map(int, span.split(":"))
+        out += items[start:end] * int(count or 1)
+    return out
+
+
 def write_png(path, width, height, rows):
     raw = b"".join(b"\0" + bytes(c for p in row for c in p) for row in rows)
 
@@ -174,15 +185,11 @@ def main(argv):
         height //= count
         rows = rows[index * height : (index + 1) * height]
     if "--rows" in opts:
-        picked = []
-        for part in opts[opts.index("--rows") + 1].split(","):
-            start, end = map(int, part.split(":"))
-            picked += rows[start:end]
-        rows = picked
+        rows = pick(rows, opts[opts.index("--rows") + 1])
         height = len(rows)
     if "--cols" in opts:
-        start, end = map(int, opts[opts.index("--cols") + 1].split(":"))
-        rows = [row[start:end] for row in rows]
+        spec = opts[opts.index("--cols") + 1]
+        rows = [pick(row, spec) for row in rows]
         width = len(rows[0])
     if "--transparent" in opts:
         key = bytes.fromhex(opts[opts.index("--transparent") + 1])
