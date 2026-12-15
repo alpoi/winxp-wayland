@@ -19,22 +19,39 @@ export XDG_DATA_DIRS="$PREFIX_DIR/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/s
 # store), in a folder laid out like share/: winxp/wallpaper, fonts/winxp, sounds/winxp.
 # Searched before our own data, so they replace the look-alikes.
 ASSETS="${WINXP_ASSETS:-/var/lib/winxp-wayland/assets}"
+fonts_dir=
 if [ -d "$ASSETS" ]; then
     export XDG_DATA_DIRS="$ASSETS:$XDG_DATA_DIRS"
     # fontconfig doesn't search XDG_DATA_DIRS; add the fonts folder to its config.
-    if [ -d "$ASSETS/fonts" ]; then
-        conf="${XDG_RUNTIME_DIR:-/tmp}/winxp-fonts.conf"
-        cat > "$conf" <<EOF
+    if [ -d "$ASSETS/fonts" ]; then fonts_dir="<dir>$ASSETS/fonts</dir>"; fi
+fi
+
+# Render text as XP does: grayscale antialiasing with full hinting (the fonts' own TrueType
+# hints), whatever the system's defaults. NixOS defaults to slight hinting, which draws XP's
+# fonts thinner and blurrier. The shell sets the same for GTK (shell/src/main.rs).
+conf="${XDG_RUNTIME_DIR:-/tmp}/winxp-fonts.conf"
+base="${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}"
+# Started from inside a session, don't include ourselves.
+if [ "$base" = "$conf" ]; then base=/etc/fonts/fonts.conf; fi
+cat > "$conf" <<EOF
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <include ignore_missing="yes">${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}</include>
-  <dir>$ASSETS/fonts</dir>
+  <include ignore_missing="yes">$base</include>
+  $fonts_dir
+  <match target="font">
+    <edit name="antialias" mode="assign"><bool>true</bool></edit>
+    <edit name="hinting" mode="assign"><bool>true</bool></edit>
+    <edit name="hintstyle" mode="assign"><const>hintfull</const></edit>
+    <edit name="autohint" mode="assign"><bool>false</bool></edit>
+    <edit name="rgba" mode="assign"><const>none</const></edit>
+  </match>
 </fontconfig>
 EOF
-        export FONTCONFIG_FILE="$conf"
-    fi
-fi
+export FONTCONFIG_FILE="$conf"
+# FreeType's default TrueType interpreter (v40) ignores the fonts' horizontal hints, so stems
+# fall between pixels. v35 applies them, as XP's GDI does, which gives its crisp 1px and 2px stems.
+export FREETYPE_PROPERTIES="${FREETYPE_PROPERTIES:-truetype:interpreter-version=35}"
 
 # Toolkit theming
 export GTK_THEME="${GTK_THEME:-Luna-Blue}"

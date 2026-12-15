@@ -14,7 +14,8 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        winxp-wayland = pkgs.callPackage ./nix/package.nix { };
+        labwc = pkgs.callPackage ./nix/labwc.nix { };
+        winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc; };
         default = winxp-wayland;
       });
 
@@ -42,7 +43,7 @@
             clippy
             rustfmt
             rust-analyzer
-            labwc
+            self.packages.${pkgs.stdenv.hostPlatform.system}.labwc
             swaybg
             libcanberra-gtk3
             qemu

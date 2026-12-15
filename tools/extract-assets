@@ -13,6 +13,8 @@
 #   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
+#   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
+#                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
 #   <dest>/icons/winxp/      an icon theme of XP's shell icons
 set -euo pipefail
@@ -137,6 +139,7 @@ SOUND_DIR="$DATA/sounds/winxp"
 LUNA_DIR="$DATA/winxp/luna"
 PICTURE_DIR="$DATA/winxp/user-pictures"
 ICON_DIR="$DATA/icons/winxp"
+FRAME_DIR="$DATA/themes/Luna-Blue/labwc"
 
 case "$MODE" in
   --from-dir)
@@ -169,7 +172,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 # Only our own subfolders: --to may name a folder that holds other things.
-rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$ICON_DIR"
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$ICON_DIR" "$FRAME_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -256,15 +259,65 @@ else
     "BLUE_STARTPANELLOGOFFBUTTONS_BMP=start-turn-off.png --cols 48:72"
     "BLUE_STARTPANELLOGOFFBUTTONSHOT_BMP=start-turn-off-hot.png --cols 48:72"
   )
-  for entry in "${LUNA_BITMAPS[@]}"; do
-    name="${entry%%=*}" rest="${entry#*=}" out="${rest%% *}" opts=""
+  # dir, "name in the resource file=output file[ options]"
+  save_luna() {
+    local dir="$1" name="${2%%=*}" rest="${2#*=}" out opts=""
+    out="${rest%% *}"
     if [[ "$rest" == *" "* ]]; then opts="${rest#* }"; fi
     # shellcheck disable=SC2086 # opts is a list of options
-    if [[ -n "$msstyles" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$msstyles" 2 "$name" "$LUNA_DIR/$out" $opts >/dev/null 2>&1; then
+    if [[ -n "$msstyles" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$msstyles" 2 "$name" "$dir/$out" $opts >/dev/null 2>&1; then
       echo "  ok      $out"
     else
       echo "  missing $out"
     fi
+  }
+  for entry in "${LUNA_BITMAPS[@]}"; do save_luna "$LUNA_DIR" "$entry"; done
+
+  # The window frame, cut into the pieces labwc's frame-images patch draws: the caption with
+  # its corners (which include the top border), the sides and the bottom. Each bitmap holds the
+  # active and inactive frames, stacked. XP fits them to a 4px border and a 30px caption by
+  # their SizingMargins, as measured against its screen: the caption (top 9, bottom 17) repeats
+  # row 10; the sides (left 2, right 2) and the bottom (top 2, bottom 2) drop their middle
+  # column or row. Maximized windows have a caption of their own, with no border. labwc stretches the middle pieces as XP does, so they stay this size.
+  mkdir -p "$FRAME_DIR"
+  for state in active inactive; do
+    if [[ $state == active ]]; then frame=0/2; else frame=1/2; fi
+    caption="--transparent ff00ff --frame $frame --rows 0:11,10:29"
+    # A maximized window's caption is the titlebar's 26 rows: XP drops the stretched band.
+    maximized="--transparent ff00ff --frame $frame --rows 0:9,12:29"
+    for entry in \
+      "BLUE_FRAMECAPTION_BMP=frame-top-left-$state.png $caption --cols 0:28" \
+      "BLUE_FRAMECAPTION_BMP=frame-top-$state.png $caption --cols 28:31" \
+      "BLUE_FRAMECAPTION_BMP=frame-top-right-$state.png $caption --cols 31:66" \
+      "BLUE_FRAMELEFT_BMP=frame-left-$state.png --frame $frame --cols 0:2,3:5" \
+      "BLUE_FRAMERIGHT_BMP=frame-right-$state.png --frame $frame --cols 0:2,3:5" \
+      "BLUE_FRAMEBOTTOM_BMP=frame-bottom-left-$state.png --frame $frame --rows 0:2,3:5 --cols 0:5" \
+      "BLUE_FRAMEBOTTOM_BMP=frame-bottom-$state.png --frame $frame --rows 0:2,3:5 --cols 5:44" \
+      "BLUE_FRAMEBOTTOM_BMP=frame-bottom-right-$state.png --frame $frame --rows 0:2,3:5 --cols 44:49" \
+      "BLUE_FRAMEMAXIMIZED_BMP=frame-maximized-left-$state.png $maximized --cols 0:28" \
+      "BLUE_FRAMEMAXIMIZED_BMP=frame-maximized-$state.png $maximized --cols 28:31" \
+      "BLUE_FRAMEMAXIMIZED_BMP=frame-maximized-right-$state.png $maximized --cols 31:66"
+    do
+      save_luna "$FRAME_DIR" "$entry"
+    done
+  done
+
+  # Caption buttons: XP draws each as a background with a glyph centred on it. Both bitmaps hold
+  # 8 frames: normal, hot, pressed and disabled, then the same for inactive windows. labwc has
+  # no pressed state. The images are 22 rows, the button in the top 21, to fit the theme's
+  # 22px button height.
+  for entry in \
+    "iconify=BLUE_CAPTIONBUTTON_BMP BLUE_MINIMIZEGLYPH_BMP" \
+    "max=BLUE_CAPTIONBUTTON_BMP BLUE_MAXIMIZEGLYPH_BMP" \
+    "max_toggled=BLUE_CAPTIONBUTTON_BMP BLUE_RESTOREGLYPH_BMP" \
+    "close=BLUE_CLOSEBUTTON_BMP BLUE_CLOSEGLYPH_BMP"
+  do
+    button="${entry%%=*}" rest="${entry#*=}"
+    background="${rest% *}" glyph="${rest#* }"
+    for state in "-active 0" "_hover-active 1" "-inactive 4" "_hover-inactive 5"; do
+      suffix="${state% *}" frame="${state#* }"
+      save_luna "$FRAME_DIR" "$background=$button$suffix.png --frame $frame/8 --glyph $glyph --height 22"
+    done
   done
   # The Start button's flag: a 32-bit bitmap with straight (not premultiplied) alpha, drawn at
   # 10,5 in the button.

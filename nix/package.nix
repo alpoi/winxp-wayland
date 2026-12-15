@@ -75,7 +75,12 @@ rustPlatform.buildRustPackage {
   '';
 
   # Lets NixOS's display manager list the session (services.displayManager.sessionPackages).
-  passthru.providedSessions = [ "winxp" ];
+  passthru = {
+    # Lets NixOS's display manager list the session (services.displayManager.sessionPackages).
+    providedSessions = [ "winxp" ];
+    # The patched labwc the session runs (nix/labwc.nix), for a staged build in the test VM.
+    inherit labwc;
+  };
 
   meta = {
     description = "Wayland desktop environment that looks, sounds and feels like Windows XP";

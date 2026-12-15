@@ -51,7 +51,7 @@ dev/vm/fake-apps                  # a few hundred fake programs, for tall menus 
 dev/vm/ctl poweroff
 ```
 
-`ctl reload` runs `make stage` inside `nix develop`, an incremental debug build into `build/stage/`. The guest sees it at once through the shared repo, and its login script runs `build/stage/usr/bin/winxp-session` in preference to the packaged session. Then it deletes `/run/greetd.run` (greetd's record that the autologin already ran this boot) and restarts greetd. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+`ctl reload` runs `make stage` inside `nix develop`, an incremental debug build into `build/stage/`, and builds the patched labwc (`nix/labwc.nix`) into `build/labwc`, which the staged session runs. The guest sees it at once through the shared repo, and its login script runs `build/stage/usr/bin/winxp-session` in preference to the packaged session. Then it deletes `/run/greetd.run` (greetd's record that the autologin already ran this boot) and restarts greetd. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
 
 Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix.
 

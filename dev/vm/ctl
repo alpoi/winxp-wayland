@@ -207,8 +207,11 @@ def main(argv):
             send_keys(qmp, ["shift", code] if shift else [code])
 
     elif cmd == "reload":
-        # An incremental debug build, visible to the guest at once through the shared repo.
+        # An incremental debug build, visible to the guest at once through the shared repo, and
+        # the patched labwc, which the guest finds in the store it shares with the host.
         subprocess.run(["nix", "develop", REPO, "-c", "make", "-C", REPO, "stage"], check=True)
+        subprocess.run(["nix", "build", f"{REPO}#labwc", "-o", os.path.join(REPO, "build", "labwc")],
+                       check=True)
         # greetd runs initial_session (the autologin) once per boot, recorded in /run/greetd.run.
         # ssh joins its arguments into one remote command line, so quote it as one.
         ssh("sudo sh -c 'rm -f /run/greetd.run && systemctl restart greetd'")

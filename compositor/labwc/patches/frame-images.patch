@@ -1,0 +1,617 @@
+Draw the window frame from images, as Windows XP's visual styles do.
+
+A theme can provide frame-<piece>-{active,inactive}.png for the titlebar (left, middle, right,
+including the top border), the sides and the bottom (left, middle, right). They are looked up
+like button images, used only if all are found at the sizes border.width and the titlebar's
+height need, and the middle pieces and sides are stretched without filtering. Optional
+frame-maximized-{left,,right} pieces replace the titlebar's background when the window is
+maximized or tiled. With frame images, the outermost buttons aren't rounded. See
+enum lab_frame_piece in include/theme.h.
+
+Against labwc 0.20.2. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/include/ssd-internal.h b/include/ssd-internal.h
+index 600b907..4aa1168 100644
+--- a/include/ssd-internal.h
++++ b/include/ssd-internal.h
+@@ -103,6 +103,10 @@ struct ssd {
+ 			struct wlr_scene_buffer *corner_left;
+ 			struct wlr_scene_buffer *corner_right;
+ 			struct wlr_scene_buffer *bar;
++			/* With maximized frame images, used instead of the above */
++			struct wlr_scene_buffer *maximized_left;
++			struct wlr_scene_buffer *maximized_bar;
++			struct wlr_scene_buffer *maximized_right;
+ 			struct scaled_font_buffer *title;
+ 			struct wl_list buttons_left; /* ssd_button.link */
+ 			struct wl_list buttons_right; /* ssd_button.link */
+@@ -115,6 +119,8 @@ struct ssd {
+ 		struct ssd_border_subtree {
+ 			struct wlr_scene_tree *tree;
+ 			struct wlr_scene_rect *top, *bottom, *left, *right;
++			/* Frame images, if the theme has them: sides and bottom */
++			struct wlr_scene_buffer *pieces[LAB_FRAME_PIECE_COUNT];
+ 		} subtrees[2]; /* indexed by enum ssd_active_state */
+ 	} border;
+ 
+diff --git a/include/theme.h b/include/theme.h
+index 2fb499a..3adb1ea 100644
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -58,9 +58,43 @@ struct theme_background {
+ 	float color_to_split_to[4];
+ };
+ 
++/*
++ * Pieces of a frame drawn from images, as Windows XP's visual styles draw
++ * theirs. They are looked up in the theme directories like buttons, as
++ * frame-<piece>-active.png and frame-<piece>-inactive.png. The top pieces are
++ * border.width + the titlebar's height tall and replace the titlebar's
++ * background, its corners and the top border. The side pieces are
++ * border.width wide and the bottom pieces border.width tall. The middle top
++ * and bottom pieces and the side pieces are stretched to fit, with no
++ * filtering.
++ *
++ * The maximized pieces are optional. They are as tall as the titlebar and
++ * replace its background when the window is maximized or tiled.
++ */
++enum lab_frame_piece {
++	LAB_FRAME_TOP_LEFT = 0,
++	LAB_FRAME_TOP,
++	LAB_FRAME_TOP_RIGHT,
++	LAB_FRAME_LEFT,
++	LAB_FRAME_RIGHT,
++	LAB_FRAME_BOTTOM_LEFT,
++	LAB_FRAME_BOTTOM,
++	LAB_FRAME_BOTTOM_RIGHT,
++	LAB_FRAME_REQUIRED_COUNT,
++	LAB_FRAME_MAXIMIZED_LEFT = LAB_FRAME_REQUIRED_COUNT,
++	LAB_FRAME_MAXIMIZED,
++	LAB_FRAME_MAXIMIZED_RIGHT,
++	LAB_FRAME_PIECE_COUNT,
++};
++
+ struct theme {
+ 	int border_width;
+ 
++	/* True if every required frame piece loaded for both states, see above */
++	bool frame_images;
++	/* True if the maximized pieces did too */
++	bool frame_maximized_images;
++
+ 	/*
+ 	 * the space between title bar border and
+ 	 * buttons on the left/right/top
+@@ -127,6 +161,8 @@ struct theme {
+ 		struct lab_data_buffer *corner_top_left_normal;
+ 		struct lab_data_buffer *corner_top_right_normal;
+ 
++		struct lab_data_buffer *frame_pieces[LAB_FRAME_PIECE_COUNT];
++
+ 		struct lab_data_buffer *shadow_corner_top;
+ 		struct lab_data_buffer *shadow_corner_bottom;
+ 		struct lab_data_buffer *shadow_edge;
+diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
+index c2c99f8..29d4522 100644
+--- a/src/ssd/ssd-border.c
++++ b/src/ssd/ssd-border.c
+@@ -2,6 +2,7 @@
+ 
+ #include <assert.h>
+ #include <wlr/types/wlr_scene.h>
++#include "buffer.h"
+ #include "common/macros.h"
+ #include "common/scene-helpers.h"
+ #include "config/rcxml.h"
+@@ -10,6 +11,75 @@
+ #include "theme.h"
+ #include "view.h"
+ 
++static const enum lab_frame_piece border_pieces[] = {
++	LAB_FRAME_LEFT,
++	LAB_FRAME_RIGHT,
++	LAB_FRAME_BOTTOM_LEFT,
++	LAB_FRAME_BOTTOM,
++	LAB_FRAME_BOTTOM_RIGHT,
++};
++
++static void
++create_frame_pieces(struct ssd_border_subtree *subtree,
++		enum ssd_active_state active)
++{
++	struct lab_data_buffer **images = rc.theme->window[active].frame_pieces;
++
++	for (size_t i = 0; i < ARRAY_SIZE(border_pieces); i++) {
++		enum lab_frame_piece piece = border_pieces[i];
++		subtree->pieces[piece] = lab_wlr_scene_buffer_create(
++			subtree->tree, &images[piece]->base);
++		/* Stretch as Windows does, without filtering */
++		wlr_scene_buffer_set_filter_mode(subtree->pieces[piece],
++			WLR_SCALE_FILTER_NEAREST);
++	}
++}
++
++static void
++place_piece(struct wlr_scene_buffer *buffer, int x, int y, int width, int height)
++{
++	/* A dest size of 0x0 means the buffer's own size: hide it instead */
++	bool visible = width > 0 && height > 0;
++	wlr_scene_node_set_enabled(&buffer->node, visible);
++	if (visible) {
++		wlr_scene_node_set_position(&buffer->node, x, y);
++		wlr_scene_buffer_set_dest_size(buffer, width, height);
++	}
++}
++
++/*
++ * The frame images replace the side and bottom borders. The top border is
++ * part of the titlebar's images, except when the corners are squared.
++ */
++static void
++update_frame_pieces(struct ssd_border_subtree *subtree,
++		enum ssd_active_state active, int width, int height,
++		int side_y, int side_height, bool show_top)
++{
++	struct theme *theme = rc.theme;
++	struct lab_data_buffer **images = theme->window[active].frame_pieces;
++	int border = theme->border_width;
++	int full_width = width + 2 * border;
++	int left_width = images[LAB_FRAME_BOTTOM_LEFT]->base.width;
++	int right_width = images[LAB_FRAME_BOTTOM_RIGHT]->base.width;
++
++	wlr_scene_node_set_enabled(&subtree->left->node, false);
++	wlr_scene_node_set_enabled(&subtree->right->node, false);
++	wlr_scene_node_set_enabled(&subtree->bottom->node, false);
++	wlr_scene_node_set_enabled(&subtree->top->node, show_top);
++
++	place_piece(subtree->pieces[LAB_FRAME_LEFT],
++		0, side_y, border, side_height);
++	place_piece(subtree->pieces[LAB_FRAME_RIGHT],
++		border + width, side_y, border, side_height);
++	place_piece(subtree->pieces[LAB_FRAME_BOTTOM_LEFT],
++		0, height, left_width, border);
++	place_piece(subtree->pieces[LAB_FRAME_BOTTOM],
++		left_width, height, full_width - left_width - right_width, border);
++	place_piece(subtree->pieces[LAB_FRAME_BOTTOM_RIGHT],
++		full_width - right_width, height, right_width, border);
++}
++
+ void
+ ssd_border_create(struct ssd *ssd)
+ {
+@@ -53,6 +123,10 @@ ssd_border_create(struct ssd *ssd)
+ 		wlr_scene_node_set_position(&subtree->top->node,
+ 			theme->border_width + corner_width,
+ 			-(ssd->titlebar.height + theme->border_width));
++
++		if (theme->frame_images) {
++			create_frame_pieces(subtree, active);
++		}
+ 	}
+ 
+ 	if (view->maximized == VIEW_AXIS_BOTH) {
+@@ -152,6 +226,12 @@ ssd_border_update(struct ssd *ssd)
+ 			top_width, theme->border_width);
+ 		wlr_scene_node_set_position(&subtree->top->node,
+ 			top_x, -(ssd->titlebar.height + theme->border_width));
++
++		if (theme->frame_images) {
++			update_frame_pieces(subtree, active, width, height,
++				side_y, side_height,
++				ssd->titlebar.height <= 0 || ssd->state.was_squared);
++		}
+ 	}
+ }
+ 
+diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
+index d1a0881..602ebdb 100644
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -23,6 +23,91 @@ static void set_squared_corners(struct ssd *ssd, bool enable);
+ static void set_alt_button_icon(struct ssd *ssd, enum lab_node_type type, bool enable);
+ static void update_visible_buttons(struct ssd *ssd);
+ 
++/*
++ * Place the titlebar's background and its right corner for the view's width.
++ * With frame images (see enum lab_frame_piece), the corners can differ in
++ * width and the pieces include the top border.
++ */
++static void
++update_background(struct ssd *ssd, bool squared)
++{
++	struct theme *theme = rc.theme;
++	int width = ssd->view->current.width;
++	int border = theme->border_width;
++	int corner_width = ssd_get_corner_width();
++
++	enum ssd_active_state active;
++	FOR_EACH_ACTIVE_STATE(active) {
++		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
++		int x, y, bar_width, bar_height, right_width;
++		struct wlr_fbox source = {0};
++
++		if (theme->frame_images) {
++			struct lab_data_buffer **pieces =
++				theme->window[active].frame_pieces;
++			int left_width = pieces[LAB_FRAME_TOP_LEFT]->base.width - border;
++			right_width = pieces[LAB_FRAME_TOP_RIGHT]->base.width - border;
++			if (squared) {
++				/* No corners: leave out the top border rows */
++				x = 0;
++				y = 0;
++				bar_width = width;
++				bar_height = theme->titlebar_height;
++				source = (struct wlr_fbox){
++					.x = 0,
++					.y = border,
++					.width = pieces[LAB_FRAME_TOP]->base.width,
++					.height = theme->titlebar_height,
++				};
++			} else {
++				x = left_width;
++				y = -border;
++				bar_width = width - left_width - right_width;
++				bar_height = theme->titlebar_height + border;
++			}
++		} else {
++			right_width = corner_width;
++			x = squared ? 0 : corner_width;
++			y = 0;
++			bar_width = width - 2 * x;
++			bar_height = theme->titlebar_height;
++		}
++
++		/* Maximized frame images replace the background when squared */
++		bool maximized_images = squared && theme->frame_maximized_images;
++		if (theme->frame_maximized_images) {
++			struct lab_data_buffer **pieces =
++				theme->window[active].frame_pieces;
++			int left = pieces[LAB_FRAME_MAXIMIZED_LEFT]->base.width;
++			int right = pieces[LAB_FRAME_MAXIMIZED_RIGHT]->base.width;
++			int middle = width - left - right;
++			wlr_scene_node_set_enabled(
++				&subtree->maximized_left->node, maximized_images);
++			wlr_scene_node_set_enabled(
++				&subtree->maximized_right->node, maximized_images);
++			wlr_scene_node_set_enabled(&subtree->maximized_bar->node,
++				maximized_images && middle > 0);
++			wlr_scene_node_set_position(
++				&subtree->maximized_right->node, width - right, 0);
++			wlr_scene_node_set_position(
++				&subtree->maximized_bar->node, left, 0);
++			wlr_scene_buffer_set_dest_size(subtree->maximized_bar,
++				MAX(middle, 1), theme->titlebar_height);
++		}
++
++		wlr_scene_node_set_position(&subtree->bar->node, x, y);
++		/* A dest size of 0x0 means the buffer's own size: hide it instead */
++		wlr_scene_node_set_enabled(&subtree->bar->node,
++			bar_width > 0 && !maximized_images);
++		wlr_scene_buffer_set_dest_size(subtree->bar,
++			MAX(bar_width, 1), bar_height);
++		wlr_scene_buffer_set_source_box(subtree->bar,
++			source.width > 0 ? &source : NULL);
++		wlr_scene_node_set_position(&subtree->corner_right->node,
++			width - right_width, -border);
++	}
++}
++
+ void
+ ssd_titlebar_create(struct ssd *ssd)
+ {
+@@ -49,6 +134,13 @@ ssd_titlebar_create(struct ssd *ssd)
+ 			&theme->window[active].corner_top_left_normal->base;
+ 		struct wlr_buffer *corner_top_right =
+ 			&theme->window[active].corner_top_right_normal->base;
++		if (theme->frame_images) {
++			struct lab_data_buffer **pieces =
++				theme->window[active].frame_pieces;
++			titlebar_fill = &pieces[LAB_FRAME_TOP]->base;
++			corner_top_left = &pieces[LAB_FRAME_TOP_LEFT]->base;
++			corner_top_right = &pieces[LAB_FRAME_TOP_RIGHT]->base;
++		}
+ 
+ 		/* Background */
+ 		subtree->bar = lab_wlr_scene_buffer_create(parent, titlebar_fill);
+@@ -58,12 +150,26 @@ ssd_titlebar_create(struct ssd *ssd)
+ 		 * TODO: remove once https://gitlab.freedesktop.org/wlroots/wlroots/-/issues/3990
+ 		 * is solved
+ 		 */
+-		if (wlr_renderer_is_pixman(server.renderer)) {
++		if (wlr_renderer_is_pixman(server.renderer) || theme->frame_images) {
++			/* Frame images stretch as Windows does, without filtering */
+ 			wlr_scene_buffer_set_filter_mode(
+ 				subtree->bar, WLR_SCALE_FILTER_NEAREST);
+ 		}
+ 		wlr_scene_node_set_position(&subtree->bar->node, corner_width, 0);
+ 
++		if (theme->frame_maximized_images) {
++			struct lab_data_buffer **pieces =
++				theme->window[active].frame_pieces;
++			subtree->maximized_left = lab_wlr_scene_buffer_create(
++				parent, &pieces[LAB_FRAME_MAXIMIZED_LEFT]->base);
++			subtree->maximized_bar = lab_wlr_scene_buffer_create(
++				parent, &pieces[LAB_FRAME_MAXIMIZED]->base);
++			wlr_scene_buffer_set_filter_mode(subtree->maximized_bar,
++				WLR_SCALE_FILTER_NEAREST);
++			subtree->maximized_right = lab_wlr_scene_buffer_create(
++				parent, &pieces[LAB_FRAME_MAXIMIZED_RIGHT]->base);
++		}
++
+ 		subtree->corner_left = lab_wlr_scene_buffer_create(parent, corner_top_left);
+ 		wlr_scene_node_set_position(&subtree->corner_left->node,
+ 			-rc.theme->border_width, -rc.theme->border_width);
+@@ -72,10 +178,15 @@ ssd_titlebar_create(struct ssd *ssd)
+ 		wlr_scene_node_set_position(&subtree->corner_right->node,
+ 			width - corner_width, -rc.theme->border_width);
+ 
+-		/* Title */
++		/*
++		 * Title. Frame images vary across the titlebar, so the title
++		 * can't be drawn on the background pattern: leave it
++		 * transparent.
++		 */
+ 		subtree->title = scaled_font_buffer_create_for_titlebar(
+ 			subtree->tree, theme->titlebar_height,
+-			theme->window[active].titlebar_pattern);
++			theme->frame_images ? NULL
++				: theme->window[active].titlebar_pattern);
+ 		assert(subtree->title);
+ 		node_descriptor_create(&subtree->title->scene_buffer->node,
+ 			LAB_NODE_TITLE, view, /*data*/ NULL);
+@@ -157,21 +268,12 @@ update_button_state(struct ssd_button *button, enum lab_button_state state,
+ static void
+ set_squared_corners(struct ssd *ssd, bool enable)
+ {
+-	struct view *view = ssd->view;
+-	int width = view->current.width;
+-	int corner_width = ssd_get_corner_width();
+-	struct theme *theme = rc.theme;
+-
+-	int x = enable ? 0 : corner_width;
++	update_background(ssd, enable);
+ 
+ 	enum ssd_active_state active;
+ 	FOR_EACH_ACTIVE_STATE(active) {
+ 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
+ 
+-		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
+-		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - 2 * x, 0), theme->titlebar_height);
+-
+ 		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
+ 
+ 		wlr_scene_node_set_enabled(&subtree->corner_right->node, !enable);
+@@ -272,7 +374,6 @@ ssd_titlebar_update(struct ssd *ssd)
+ {
+ 	struct view *view = ssd->view;
+ 	int width = view->current.width;
+-	int corner_width = ssd_get_corner_width();
+ 	struct theme *theme = rc.theme;
+ 
+ 	bool maximized = view->maximized == VIEW_AXIS_BOTH;
+@@ -308,13 +409,12 @@ ssd_titlebar_update(struct ssd *ssd)
+ 	/* Center buttons vertically within titlebar */
+ 	int y = (theme->titlebar_height - theme->window_button_height) / 2;
+ 	int x;
+-	int bg_offset = maximized || squared ? 0 : corner_width;
++
++	update_background(ssd, maximized || squared);
+ 
+ 	enum ssd_active_state active;
+ 	FOR_EACH_ACTIVE_STATE(active) {
+ 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
+-		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - bg_offset * 2, 0), theme->titlebar_height);
+ 
+ 		x = theme->window_titlebar_padding_width;
+ 		struct ssd_button *button;
+@@ -323,10 +423,6 @@ ssd_titlebar_update(struct ssd *ssd)
+ 			x += theme->window_button_width + theme->window_button_spacing;
+ 		}
+ 
+-		x = width - corner_width;
+-		wlr_scene_node_set_position(&subtree->corner_right->node,
+-			x, -rc.theme->border_width);
+-
+ 		x = width - theme->window_titlebar_padding_width + theme->window_button_spacing;
+ 		wl_list_for_each(button, &subtree->buttons_right, link) {
+ 			x -= theme->window_button_width + theme->window_button_spacing;
+diff --git a/src/theme.c b/src/theme.c
+index 71e577c..7597216 100644
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -30,6 +30,7 @@
+ #include "common/string-helpers.h"
+ #include "config/rcxml.h"
+ #include "img/img.h"
++#include "img/img-png.h"
+ #include "labwc.h"
+ #include "buffer.h"
+ #include "ssd.h"
+@@ -224,7 +225,8 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
+ 
+ 	/*
+ 	 * If the loaded button is at the corner of the titlebar, also create
+-	 * rounded variants.
++	 * rounded variants. Frame images draw their own corners, so with them
++	 * the variants are left as they are.
+ 	 */
+ 	struct lab_img **rounded_img =
+ 		&button_imgs[b->type][b->state_set | LAB_BS_ROUNDED];
+@@ -232,13 +234,17 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
+ 	if (rc.nr_title_buttons_left > 0
+ 			&& b->type == rc.title_buttons_left[0]) {
+ 		*rounded_img = lab_img_copy(*img);
+-		lab_img_add_modifier(*rounded_img, round_left_corner_button);
++		if (!theme->frame_images) {
++			lab_img_add_modifier(*rounded_img, round_left_corner_button);
++		}
+ 	}
+ 	if (rc.nr_title_buttons_right > 0
+ 			&& b->type == rc.title_buttons_right
+ 				[rc.nr_title_buttons_right - 1]) {
+ 		*rounded_img = lab_img_copy(*img);
+-		lab_img_add_modifier(*rounded_img, round_right_corner_button);
++		if (!theme->frame_images) {
++			lab_img_add_modifier(*rounded_img, round_right_corner_button);
++		}
+ 	}
+ }
+ 
+@@ -1440,6 +1446,137 @@ create_corners(struct theme *theme)
+ 	}
+ }
+ 
++static const char *const frame_piece_names[LAB_FRAME_PIECE_COUNT] = {
++	[LAB_FRAME_TOP_LEFT] = "frame-top-left",
++	[LAB_FRAME_TOP] = "frame-top",
++	[LAB_FRAME_TOP_RIGHT] = "frame-top-right",
++	[LAB_FRAME_LEFT] = "frame-left",
++	[LAB_FRAME_RIGHT] = "frame-right",
++	[LAB_FRAME_BOTTOM_LEFT] = "frame-bottom-left",
++	[LAB_FRAME_BOTTOM] = "frame-bottom",
++	[LAB_FRAME_BOTTOM_RIGHT] = "frame-bottom-right",
++	[LAB_FRAME_MAXIMIZED_LEFT] = "frame-maximized-left",
++	[LAB_FRAME_MAXIMIZED] = "frame-maximized",
++	[LAB_FRAME_MAXIMIZED_RIGHT] = "frame-maximized-right",
++};
++
++static bool
++frame_piece_fits(struct theme *theme, enum lab_frame_piece piece,
++		struct lab_data_buffer *buffer)
++{
++	int width = buffer->base.width;
++	int height = buffer->base.height;
++	int border = theme->border_width;
++
++	switch (piece) {
++	case LAB_FRAME_TOP_LEFT:
++	case LAB_FRAME_TOP_RIGHT:
++		return height == border + theme->titlebar_height
++			&& width >= border;
++	case LAB_FRAME_TOP:
++		return height == border + theme->titlebar_height;
++	case LAB_FRAME_LEFT:
++	case LAB_FRAME_RIGHT:
++		return width == border;
++	case LAB_FRAME_BOTTOM_LEFT:
++	case LAB_FRAME_BOTTOM_RIGHT:
++		return height == border && width >= border;
++	case LAB_FRAME_BOTTOM:
++		return height == border;
++	case LAB_FRAME_MAXIMIZED_LEFT:
++	case LAB_FRAME_MAXIMIZED:
++	case LAB_FRAME_MAXIMIZED_RIGHT:
++		return height == theme->titlebar_height;
++	default:
++		return false;
++	}
++}
++
++static void
++drop_frame_pieces(struct theme *theme)
++{
++	enum ssd_active_state active;
++	FOR_EACH_ACTIVE_STATE(active) {
++		for (int i = 0; i < LAB_FRAME_PIECE_COUNT; i++) {
++			zdrop(&theme->window[active].frame_pieces[i]);
++		}
++	}
++	theme->frame_images = false;
++	theme->frame_maximized_images = false;
++}
++
++/*
++ * Load the frame pieces. They are used only if all the required ones are
++ * found, for both states, at the sizes the theme needs: a partial set falls
++ * back to the drawn frame as a whole. Likewise for the maximized pieces.
++ */
++static void
++load_frame_pieces(struct theme *theme)
++{
++	char filename[4096];
++	int found = 0;
++	int found_maximized = 0;
++
++	enum ssd_active_state active;
++	FOR_EACH_ACTIVE_STATE(active) {
++		for (int i = 0; i < LAB_FRAME_PIECE_COUNT; i++) {
++			get_button_filename(filename, sizeof(filename),
++				frame_piece_names[i],
++				active ? "-active.png" : "-inactive.png");
++			if (!filename[0]) {
++				continue;
++			}
++			struct lab_data_buffer *buffer = img_png_load(filename);
++			if (!buffer) {
++				continue;
++			}
++			if (!frame_piece_fits(theme, i, buffer)) {
++				wlr_log(WLR_ERROR, "frame image '%s' is %dx%d, "
++					"which does not fit border.width %d and "
++					"titlebar height %d", filename,
++					buffer->base.width, buffer->base.height,
++					theme->border_width, theme->titlebar_height);
++				wlr_buffer_drop(&buffer->base);
++				continue;
++			}
++			theme->window[active].frame_pieces[i] = buffer;
++			if (i < LAB_FRAME_REQUIRED_COUNT) {
++				found++;
++			} else {
++				found_maximized++;
++			}
++		}
++	}
++
++	int maximized_count = LAB_FRAME_PIECE_COUNT - LAB_FRAME_REQUIRED_COUNT;
++	if (found != 2 * LAB_FRAME_REQUIRED_COUNT) {
++		if (found) {
++			wlr_log(WLR_ERROR, "only %d of %d frame images found; "
++				"drawing the frame instead", found,
++				2 * LAB_FRAME_REQUIRED_COUNT);
++		}
++		drop_frame_pieces(theme);
++		return;
++	}
++	theme->frame_images = true;
++
++	if (found_maximized == 2 * maximized_count) {
++		theme->frame_maximized_images = true;
++	} else {
++		if (found_maximized) {
++			wlr_log(WLR_ERROR, "only %d of %d maximized frame "
++				"images found; ignoring them", found_maximized,
++				2 * maximized_count);
++		}
++		FOR_EACH_ACTIVE_STATE(active) {
++			for (int i = LAB_FRAME_REQUIRED_COUNT;
++					i < LAB_FRAME_PIECE_COUNT; i++) {
++				zdrop(&theme->window[active].frame_pieces[i]);
++			}
++		}
++	}
++}
++
+ /*
+  * Draw the buffer used to render the edges of window drop-shadows. The buffer
+  * is 1 pixel tall and `visible_size` pixels wide and can be rotated and scaled for the
+@@ -1844,6 +1981,7 @@ theme_init(struct theme *theme, const char *theme_name)
+ 	post_processing(theme);
+ 	create_backgrounds(theme);
+ 	create_corners(theme);
++	load_frame_pieces(theme);
+ 	load_buttons(theme);
+ 	create_shadows(theme);
+ }
+@@ -1874,6 +2012,9 @@ theme_finish(struct theme *theme)
+ 		zdrop(&theme->window[active].titlebar_fill);
+ 		zdrop(&theme->window[active].corner_top_left_normal);
+ 		zdrop(&theme->window[active].corner_top_right_normal);
++		for (int i = 0; i < LAB_FRAME_PIECE_COUNT; i++) {
++			zdrop(&theme->window[active].frame_pieces[i]);
++		}
+ 		zdrop(&theme->window[active].shadow_corner_top);
+ 		zdrop(&theme->window[active].shadow_corner_bottom);
+ 		zdrop(&theme->window[active].shadow_edge);

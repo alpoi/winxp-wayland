@@ -1,17 +1,20 @@
 # Luna Blue for labwc. See labwc-theme(5).
 #
-# labwc can draw the caption bar only as a solid color or a gradient, so this is an
-# approximation. Pixel-perfect Luna needs bitmap titlebars (see PLAN.md, "Known gaps").
-# Button images (*.svg next to this file) come from tools/gen-titlebar-buttons.py.
+# With Luna's own frame and button bitmaps (frame-*.png and the button PNGs, which
+# tools/extract-assets writes to this theme's folder in the assets dir), our patched labwc draws
+# them as XP does; see compositor/labwc/patches/. Without them, the colors and gradients below
+# approximate the frame, and the images next to this file (*.svg, from
+# tools/gen-titlebar-buttons.py) the buttons. Positions are measured against XP's screen.
 
-# Frame
+# Frame: XP's is a 4px border and a 30px caption, which includes the top border. The pieces
+# must fit border.width and the titlebar height (26 = button.height + 2 * padding.height).
 border.width: 4
 window.active.border.color: #0831D9
 window.inactive.border.color: #7B97E0
 
 # Caption bar. Luna's caption is a vertical gradient with a bright band near the top.
-window.titlebar.padding.width: 4
-window.titlebar.padding.height: 6
+window.titlebar.padding.width: 2
+window.titlebar.padding.height: 2
 window.active.title.bg: Gradient SplitVertical
 window.active.title.bg.color.splitTo: #3D95FF
 window.active.title.bg.color: #0A63F0
@@ -26,10 +29,19 @@ window.inactive.title.bg.colorTo.splitTo: #6B88D8
 window.label.text.justify: left
 window.active.label.text.color: #FFFFFF
 window.inactive.label.text.color: #D8E4F8
+# [Window] TextShadowColor and TextShadowOffset 1,1; only the active caption has one.
+window.active.label.text.shadow.color: #0A1883
+# XP puts the title 22px into the titlebar (3px before where labwc would, after the icon's
+# button) and the 16px icon at 2,4.
+window.label.text.offset.x: -3
+window.icon.size: 16
+window.icon.x: 2
+window.icon.y: 4
 
-# Buttons: 21x21 with 2px gaps
+# Buttons: 21x21 with 2px gaps, 2px into the titlebar and 2px from the border on the right.
+# 22px tall (the images have an empty last row), so the titlebar is 26px.
 window.button.width: 21
-window.button.height: 21
+window.button.height: 22
 window.button.spacing: 2
 window.button.hover.bg.color: #00000000
 

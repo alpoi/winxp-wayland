@@ -8,6 +8,7 @@ Standard library only.
   pe-bitmap.py list FILE                          list resource types and names
   pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
                                              [--rows RANGES] [--cols RANGES]
+                                             [--glyph NAME] [--height H]
   pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
 
@@ -19,6 +20,10 @@ NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
   A:B*N repeats a range N times. This is how extract-assets reproduces XP's stretching and
   tiling at a known final size.
 --cols RANGES does the same with columns.
+--glyph NAME draws bitmap NAME centred over the image, after --frame (taking the same frame of
+  NAME's stacked frames) and before --rows and --cols. Its magenta is transparent. This is how
+  XP draws a caption button: a background with a glyph on it.
+--height H then pads the image with transparent rows to H rows.
 """
 
 import struct
@@ -234,6 +239,18 @@ def main(argv):
         index, count = map(int, opts[opts.index("--frame") + 1].split("/"))
         height //= count
         rows = rows[index * height : (index + 1) * height]
+    if "--glyph" in opts:
+        gdata = Pe(path).find(rtype, opts[opts.index("--glyph") + 1])
+        gwidth, gheight, grows, _ = decode_dib(gdata, file_header=gdata[:2] == b"BM")
+        if "--frame" in opts:
+            gheight //= count
+            grows = grows[index * gheight : (index + 1) * gheight]
+        ox, oy = (width - gwidth) // 2, (height - gheight) // 2
+        rows = [list(row) for row in rows]
+        for y, grow in enumerate(grows):
+            for x, p in enumerate(grow):
+                if p[:3] != (255, 0, 255) and p[3]:
+                    rows[oy + y][ox + x] = p
     if "--rows" in opts:
         rows = pick(rows, opts[opts.index("--rows") + 1])
         height = len(rows)
@@ -244,6 +261,10 @@ def main(argv):
     if "--transparent" in opts:
         key = bytes.fromhex(opts[opts.index("--transparent") + 1])
         rows = [[(0, 0, 0, 0) if bytes(p[:3]) == key else p for p in row] for row in rows]
+    if "--height" in opts:
+        pad = int(opts[opts.index("--height") + 1]) - height
+        rows = rows + [[(0, 0, 0, 0)] * width for _ in range(pad)]
+        height += pad
     write_png(out, width, height, rows)
 
 

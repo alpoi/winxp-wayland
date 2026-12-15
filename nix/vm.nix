@@ -11,11 +11,15 @@
 
 let
   # Fast iteration: if the host has run `make stage` (dev/vm/ctl reload does), run that build
-  # from the shared repo instead of the packaged one. Delete build/stage to test the package.
+  # from the shared repo instead of the packaged one, with the labwc it built into build/labwc
+  # (the guest shares the host's /nix/store). Delete build/stage to test the package.
   vmSession = pkgs.writeShellScript "winxp-vm-session" ''
     staged=/mnt/winxp/build/stage/usr/bin/winxp-session
     if [ -x "$staged" ]; then
       export WINXP_ASSETS=${config.programs.winxp-wayland.assetsDir}
+      if [ -x /mnt/winxp/build/labwc/bin/labwc ]; then
+        export PATH="/mnt/winxp/build/labwc/bin:$PATH"
+      fi
       exec "$staged"
     fi
     exec winxp-session
@@ -60,7 +64,7 @@ in
     foot
     thunar
     # What a staged build (build/stage) runs, which the package otherwise brings on its own PATH.
-    labwc
+    config.programs.winxp-wayland.package.labwc
     swaybg
     libcanberra-gtk3
   ];
