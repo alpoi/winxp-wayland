@@ -27,7 +27,7 @@ sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
 assets/                original look-alike artwork only (planned)
 tools/                 extract-assets (pulls originals from the user's own XP media), pe-bitmap.py, find-icon.py, generators
-flake.nix, nix/        package.nix, module.nix (NixOS module), vm.nix (test VM)
+flake.nix, nix/        shell.nix (Rust shell, crane), package.nix (data + wrappers), module.nix, vm.nix (test VM)
 dev/                   nested-run script, NixOS test VM launcher, XP reference VM
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
 ```

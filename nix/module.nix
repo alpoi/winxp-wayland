@@ -16,7 +16,7 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.callPackage ./package.nix { };
+      # The flake's nixosModules.default sets it: the package needs the flake's crane input.
       defaultText = lib.literalExpression "winxp-wayland from this flake";
       description = "The winxp-wayland package.";
     };

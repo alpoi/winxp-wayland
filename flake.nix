@@ -1,10 +1,18 @@
 {
   description = "Wayland desktop environment that looks, sounds and feels like Windows XP";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Builds the Rust shell with its dependencies cached apart from its own code.
+    crane.url = "github:ipetkov/crane";
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      crane,
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -15,12 +23,21 @@
     {
       packages = forAllSystems (pkgs: rec {
         labwc = pkgs.callPackage ./nix/labwc.nix { };
-        winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc; };
+        winxp-shell = pkgs.callPackage ./nix/shell.nix { craneLib = crane.mkLib pkgs; };
+        winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc winxp-shell; };
         default = winxp-wayland;
       });
 
       nixosModules = rec {
-        winxp-wayland = ./nix/module.nix;
+        # The module, with this flake's package as its default.
+        winxp-wayland =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/module.nix ];
+            programs.winxp-wayland.package =
+              lib.mkDefault
+                self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          };
         default = winxp-wayland;
       };
 
@@ -29,7 +46,6 @@
         system = "x86_64-linux";
         modules = [
           self.nixosModules.default
-          { programs.winxp-wayland.package = self.packages.x86_64-linux.default; }
           ./nix/vm.nix
         ];
       };
@@ -38,8 +54,10 @@
       # extractor's tools.
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+          inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.winxp-shell ];
           packages = with pkgs; [
+            cargo
+            rustc
             clippy
             rustfmt
             rust-analyzer
@@ -58,24 +76,11 @@
       checks = forAllSystems (
         pkgs:
         let
-          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          packages = self.packages.${pkgs.stdenv.hostPlatform.system};
         in
         {
-          inherit package;
-          lint = package.overrideAttrs (old: {
-            pname = "winxp-wayland-lint";
-            nativeBuildInputs = old.nativeBuildInputs ++ [
-              pkgs.clippy
-              pkgs.rustfmt
-            ];
-            buildPhase = ''
-              cargo fmt --check
-              cargo clippy --all-targets --offline -- -D warnings
-            '';
-            doCheck = false;
-            installPhase = "touch $out";
-            dontFixup = true;
-          });
+          package = packages.default;
+          inherit (packages.winxp-shell.checks) clippy fmt;
         }
         // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
           vm = self.nixosConfigurations.vm.config.system.build.toplevel;

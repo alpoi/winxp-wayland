@@ -1,11 +1,13 @@
-# The winxp-wayland package: the Rust shell, the session launcher and the data files.
+# The winxp-wayland package: the Rust shell (built by shell.nix), the session launcher and the
+# data files. Data files are installed here, apart from the Rust build, so editing a theme or
+# the session script doesn't recompile anything.
 # It contains only this repo's own work. Original XP assets are never built into it (they would
 # land in the world-readable Nix store); the session reads them at runtime instead. See
 # session/winxp-session and the module's assetsDir option.
 {
   lib,
-  rustPlatform,
-  pkg-config,
+  stdenv,
+  winxp-shell,
   wrapGAppsHook4,
   makeWrapper,
   gtk4,
@@ -17,36 +19,26 @@
 }:
 
 let
-  # Only the files the build needs, so editing docs or dev scripts doesn't trigger a rebuild.
+  # Only the files the install needs, so editing docs or dev scripts doesn't trigger a rebuild.
   fs = lib.fileset;
   src = fs.toSource {
     root = ../.;
     fileset = fs.unions [
-      ../Cargo.toml
-      ../Cargo.lock
       ../Makefile
-      ../shell
       ../session
       ../compositor
       ../themes
       ../sounds
     ];
   };
-  cargoToml = lib.importTOML ../shell/Cargo.toml;
 in
-rustPlatform.buildRustPackage {
+stdenv.mkDerivation {
   pname = "winxp-wayland";
-  inherit (cargoToml.package) version;
+  inherit (winxp-shell) version;
   inherit src;
 
-  cargoLock.lockFile = ../Cargo.lock;
-  cargoBuildFlags = [
-    "-p"
-    "winxp-shell"
-  ];
-
+  strictDeps = true;
   nativeBuildInputs = [
-    pkg-config
     wrapGAppsHook4
     makeWrapper
   ];
@@ -55,8 +47,13 @@ rustPlatform.buildRustPackage {
     gtk4-layer-shell
   ];
 
-  postInstall = ''
+  # The Makefile's default target runs cargo: the shell is already built.
+  dontBuild = true;
+  installPhase = ''
+    runHook preInstall
     make install-data PREFIX=$out
+    install -Dm755 ${winxp-shell}/bin/winxp-shell $out/bin/winxp-shell
+    runHook postInstall
   '';
 
   # Wrap only the GTK binary with the GApps environment; the session script gets its own PATH.
@@ -74,12 +71,11 @@ rustPlatform.buildRustPackage {
       }:$out/bin
   '';
 
-  # Lets NixOS's display manager list the session (services.displayManager.sessionPackages).
   passthru = {
     # Lets NixOS's display manager list the session (services.displayManager.sessionPackages).
     providedSessions = [ "winxp" ];
     # The patched labwc the session runs (nix/labwc.nix), for a staged build in the test VM.
-    inherit labwc;
+    inherit labwc winxp-shell;
   };
 
   meta = {
