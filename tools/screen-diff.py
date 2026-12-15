@@ -8,6 +8,9 @@
   screen-diff.py ink IMAGE.png X Y W H [--dark] [--threshold T]
       The text's ink in the box: its bounding box and the column runs (light text by default,
       --dark for dark text), to compare glyph positions between two screenshots.
+  screen-diff.py grid IMAGE.png X Y W H
+      The box's pixels as a map, one character per colour, with the colours listed: for
+      measuring borders, padding and row heights. Keep the box small (W up to about 100).
 
 Screenshots: dev/vm/xp.sh screenshot and dev/vm/ctl screenshot (both 800x600, 1:1). Needs
 Pillow (nix develop).
@@ -72,10 +75,29 @@ def ink(args):
     print("columns", " ".join(runs))
 
 
+def grid(args):
+    im = Image.open(args[0]).convert("RGB")
+    x, y, w, h = box(args, 1)
+    chars = ".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    counts = {}
+    for j in range(h):
+        for i in range(w):
+            p = im.getpixel((x + i, y + j))
+            counts[p] = counts.get(p, 0) + 1
+    # The commonest colour is ".", the next "#", and so on; rarer ones beyond the list are "?".
+    key = {p: chars[n] if n < len(chars) else "?" for n, (p, _) in
+           enumerate(sorted(counts.items(), key=lambda c: -c[1]))}
+    print(" " * 5 + "".join(str((x + i) // 10 % 10) if (x + i) % 10 == 0 else " " for i in range(w)))
+    for j in range(h):
+        print(f"{y + j:4} " + "".join(key[im.getpixel((x + i, y + j))] for i in range(w)))
+    print("  ".join(f"{c}={'#%02X%02X%02X' % p}" for p, c in key.items() if c != "?"))
+
+
 def main(args):
-    if not args or args[0] not in ("diff", "ink"):
+    commands = {"diff": diff, "ink": ink, "grid": grid}
+    if not args or args[0] not in commands:
         sys.exit(__doc__.strip())
-    (diff if args[0] == "diff" else ink)(args[1:])
+    commands[args[0]](args[1:])
 
 
 if __name__ == "__main__":
