@@ -26,6 +26,7 @@ pub struct Info {
     pub app_id: String,
     pub activated: bool,
     pub minimized: bool,
+    pub maximized: bool,
 }
 
 /// What changed, in the order labwc reported it.
@@ -147,11 +148,27 @@ impl Toplevels {
         }
     }
 
-    pub fn minimize(&self, id: &Id) {
+    fn request(&self, id: &Id, f: impl FnOnce(&ZwlrForeignToplevelHandleV1)) {
         if let Some(handle) = self.handle(id) {
-            handle.set_minimized();
+            f(&handle);
             self.flush();
         }
+    }
+
+    pub fn minimize(&self, id: &Id) {
+        self.request(id, |h| h.set_minimized());
+    }
+
+    pub fn maximize(&self, id: &Id) {
+        self.request(id, |h| h.set_maximized());
+    }
+
+    pub fn unmaximize(&self, id: &Id) {
+        self.request(id, |h| h.unset_maximized());
+    }
+
+    pub fn close(&self, id: &Id) {
+        self.request(id, |h| h.close());
     }
 }
 
@@ -241,6 +258,7 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
                 let has = |s: zwlr_foreign_toplevel_handle_v1::State| states.contains(&(s as u32));
                 window.pending.activated = has(zwlr_foreign_toplevel_handle_v1::State::Activated);
                 window.pending.minimized = has(zwlr_foreign_toplevel_handle_v1::State::Minimized);
+                window.pending.maximized = has(zwlr_foreign_toplevel_handle_v1::State::Maximized);
             }
             Event::Done => {
                 window.announced = true;

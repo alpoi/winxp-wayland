@@ -14,6 +14,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::luna;
+use crate::popup_menu::{self, Entry, Glyph, Item};
 use crate::stretched::Stretched;
 use crate::toplevels::{Change, Id, Info, Toplevels};
 use crate::truncated::Truncated;
@@ -209,6 +210,18 @@ fn new_task(state: &Rc<RefCell<State>>, id: &Id, frames: Option<Rc<luna::TaskFra
         }
     });
 
+    let right = gtk::GestureClick::builder().button(3).build();
+    right.connect_released({
+        let state = Rc::downgrade(state);
+        let id = id.clone();
+        move |g, _, x, y| {
+            if let (Some(state), Some(button)) = (state.upgrade(), g.widget()) {
+                window_menu(&state.borrow(), &id, &button, x, y);
+            }
+        }
+    });
+    button.add_controller(right);
+
     Task {
         button,
         icon,
@@ -216,6 +229,77 @@ fn new_task(state: &Rc<RefCell<State>>, id: &Id, frames: Option<Rc<luna::TaskFra
         frame,
         info: Info::default(),
     }
+}
+
+/// The window's menu, opened by right-clicking its button. As in XP, the window comes forward
+/// first unless it's minimized, and the items follow its state: Restore unless it is restored,
+/// Minimize or Maximize unless it already is, and in bold Restore for a minimized window, else
+/// Close. Move and Size stay disabled: labwc offers clients no way to start them.
+fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
+    let (Some(toplevels), Some(task)) = (&state.toplevels, state.tasks.get(id)) else {
+        return;
+    };
+    let Info {
+        minimized,
+        maximized,
+        activated,
+        ..
+    } = task.info;
+    if !minimized && !activated {
+        toplevels.activate(id);
+    }
+    let item = |label, glyph, enabled, default, action: fn(&Toplevels, &Id)| {
+        let (toplevels, id) = (toplevels.clone(), id.clone());
+        Item {
+            label,
+            accel: None,
+            glyph,
+            enabled,
+            default,
+            action: Box::new(move || action(&toplevels, &id)),
+        }
+    };
+    let restore: fn(&Toplevels, &Id) = if minimized {
+        |t, id| t.activate(id)
+    } else {
+        |t, id| t.unmaximize(id)
+    };
+    let entries = vec![
+        Entry::Item(item(
+            "_Restore",
+            Some(Glyph::Restore),
+            minimized || maximized,
+            minimized,
+            restore,
+        )),
+        Entry::Item(item("_Move", None, false, false, |_, _| {})),
+        Entry::Item(item("_Size", None, false, false, |_, _| {})),
+        Entry::Item(item(
+            "Mi_nimize",
+            Some(Glyph::Minimize),
+            !minimized,
+            false,
+            |t, id| t.minimize(id),
+        )),
+        Entry::Item(item(
+            "Ma_ximize",
+            Some(Glyph::Maximize),
+            !maximized,
+            false,
+            |t, id| {
+                t.maximize(id);
+                t.activate(id);
+            },
+        )),
+        Entry::Separator,
+        Entry::Item(Item {
+            accel: Some("Alt+F4"),
+            ..item("_Close", Some(Glyph::Close), true, !minimized, |t, id| {
+                t.close(id)
+            })
+        }),
+    ];
+    popup_menu::popup(button, x, y, entries);
 }
 
 fn update(task: &mut Task, info: Info) {

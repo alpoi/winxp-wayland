@@ -8,6 +8,7 @@ mod clock;
 mod columns;
 mod dialogs;
 mod luna;
+mod popup_menu;
 mod start_menu;
 mod stretched;
 mod taskbar;

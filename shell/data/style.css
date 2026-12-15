@@ -330,6 +330,55 @@
   color: #fff;
 }
 
+/* Flat popup menus (popup_menu.rs), as XP's window menu: [SysMetrics] colors Menu (white),
+   MenuHilight, GrayText and BtnShadow for the frame. Item sizes are set there. */
+popover.xp-menu {
+  background: none;
+  padding: 0;
+}
+popover.xp-menu > contents {
+  padding: 2px;
+  border: 1px solid #ACA899;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 4.5px 4.5px 2.4px -2.5px rgba(0, 0, 0, 0.49);
+}
+.xp-menu button {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+  background: none;
+  margin: 0;
+  padding: 0;
+  min-height: 17px;
+  color: #000;
+}
+.xp-menu button.glyph {
+  min-height: 21px;
+}
+.xp-menu button.default {
+  font-weight: bold;
+}
+.xp-menu button.disabled {
+  color: #ACA899;
+}
+.xp-menu button.selected {
+  background: #316AC5;
+}
+.xp-menu button.selected:not(.disabled) {
+  color: #fff;
+}
+.xp-menu button label {
+  color: inherit;
+}
+.xp-menu .separator {
+  min-height: 1px;
+  margin: 3px 1px 5px 1px;
+  background: #ACA899;
+}
+
 /* Dialogs */
 .xp-dialog {
   background: #ECE9D8;
