@@ -1,40 +1,46 @@
 #!/usr/bin/env bash
-# Boot the Arch test VM (create it first with dev/vm/create.sh). The repo is shared into the
-# guest at /mnt/winxp. The guest's serial console is logged to dev/vm/images/serial.log.
-# Env: VM_MEM (default 4G), VM_CPUS (4), VM_GL=1 for virtio-gpu 3D (may not work under WSLg)
+# Build the NixOS test VM from the working tree (nix/vm.nix) and boot it into the session.
+#
+#   dev/vm/run.sh            build and boot; keeps the VM's disk (home folder, logs) between boots
+#   dev/vm/run.sh --fresh    delete the VM's disk first
+#
+# The repo is shared into the guest at /mnt/winxp and extracted/share at
+# /var/lib/winxp-wayland/assets, both read-only. The guest's serial console goes to the terminal.
+# Memory, CPUs and disk size are set in nix/vm.nix.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 IMAGES="$HERE/images"
 
-[[ -f "$IMAGES/arch.qcow2" ]] || { echo "No VM yet. Run dev/vm/create.sh first."; exit 1; }
-[[ -r /dev/kvm && -w /dev/kvm ]] || {
-  echo "No access to /dev/kvm. Run: sudo usermod -aG kvm \$USER, then restart WSL (wsl --shutdown)"; exit 1; }
+case "${1:-}" in
+  "") ;;
+  --fresh) rm -f "$IMAGES/winxp-test.qcow2" ;;
+  -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "unknown option: $1"; exit 1 ;;
+esac
 
-args=(
-  -name winxp-wayland-test
-  -enable-kvm -machine q35 -cpu host
-  -smp "${VM_CPUS:-4}" -m "${VM_MEM:-4G}"
-  -drive "file=$IMAGES/arch.qcow2,if=virtio,format=qcow2"
-  -drive "file=$IMAGES/seed.img,if=virtio,format=raw,readonly=on"
-  -serial "file:$IMAGES/serial.log"
-  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22
-  -virtfs "local,path=$REPO,mount_tag=winxp,security_model=mapped-xattr,id=winxp"
-  -device qemu-xhci -device usb-tablet
-)
-
-if [[ "${VM_GL:-0}" == 1 ]]; then
-  args+=(-device virtio-vga-gl -display gtk,gl=on)
-else
-  args+=(-device virtio-vga -display gtk)
+command -v nix >/dev/null || { echo "needs Nix: see dev/vm/README.md"; exit 1; }
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  echo "No access to /dev/kvm. Run: sudo usermod -aG kvm \$USER, then restart WSL (wsl --shutdown)"
+  exit 1
 fi
 
+mkdir -p "$IMAGES" "$REPO/extracted/share"
+# SSH key just for this VM, so your own keys never leave the host. The guest reads the public
+# half from the shared repo at boot.
+[[ -f "$IMAGES/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -C winxp-test -f "$IMAGES/id_ed25519"
+
+nix build "$REPO#nixosConfigurations.vm.config.system.build.vm" -o "$IMAGES/result"
+
+export WINXP_REPO="$REPO"
+export NIX_DISK_IMAGE="$IMAGES/winxp-test.qcow2"
+export QEMU_OPTS="${QEMU_OPTS:-}"
 # Audio: under WSLg, route guest sound to Windows through WSLg's PulseAudio server.
 if [[ -S /mnt/wslg/PulseServer ]]; then
-  args+=(-audiodev pa,id=snd,server=unix:/mnt/wslg/PulseServer)
+  QEMU_OPTS+=" -audiodev pa,id=snd,server=unix:/mnt/wslg/PulseServer"
 else
-  args+=(-audiodev pa,id=snd)
+  QEMU_OPTS+=" -audiodev pa,id=snd"
 fi
-args+=(-device intel-hda -device hda-duplex,audiodev=snd)
+QEMU_OPTS+=" -device intel-hda -device hda-duplex,audiodev=snd"
 
-exec qemu-system-x86_64 "${args[@]}"
+exec "$IMAGES/result/bin/run-winxp-test-vm"

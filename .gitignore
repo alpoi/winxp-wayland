@@ -7,7 +7,6 @@
 # Never commit extracted Microsoft assets
 /extracted/
 
-# makepkg output (also produced from inside the test VM via the shared folder)
-/install/src/
-/install/pkg/
-/install/*.pkg.tar.*
+# nix build output links
+/result
+/result-*

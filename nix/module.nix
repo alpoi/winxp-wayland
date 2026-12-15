@@ -1,0 +1,64 @@
+# NixOS module: programs.winxp-wayland.enable = true adds the "Windows XP" session and what a
+# wlroots session needs to run it. Later phases (greeter, Plymouth, sound events) add options here.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.programs.winxp-wayland;
+in
+{
+  options.programs.winxp-wayland = {
+    enable = lib.mkEnableOption "the winxp-wayland desktop session";
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.callPackage ./package.nix { };
+      defaultText = lib.literalExpression "winxp-wayland from this flake";
+      description = "The winxp-wayland package.";
+    };
+
+    assetsDir = lib.mkOption {
+      # A string, not a path: a path would be copied into the world-readable Nix store, and
+      # these are Microsoft's files.
+      type = lib.types.str;
+      default = "/var/lib/winxp-wayland/assets";
+      description = ''
+        Folder holding original Windows XP assets, laid out like share/ (winxp/wallpaper,
+        fonts/winxp, sounds/winxp). Fill it with tools/extract-assets --to. They are read at
+        runtime and never enter the Nix store. Without them the session uses look-alikes.
+      '';
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    environment.systemPackages = [ cfg.package ];
+    services.displayManager.sessionPackages = [ cfg.package ];
+    environment.sessionVariables.WINXP_ASSETS = cfg.assetsDir;
+    systemd.tmpfiles.rules = [ "d ${cfg.assetsDir} 0755 root root -" ];
+
+    # What a wlroots session expects from the system.
+    hardware.graphics.enable = lib.mkDefault true;
+    security.polkit.enable = lib.mkDefault true;
+    programs.dconf.enable = lib.mkDefault true;
+    xdg.portal = {
+      enable = lib.mkDefault true;
+      wlr.enable = lib.mkDefault true;
+      extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+      config.winxp.default = lib.mkDefault [
+        "wlr"
+        "gtk"
+      ];
+    };
+
+    # XP without its sounds isn't XP.
+    services.pipewire = {
+      enable = lib.mkDefault true;
+      pulse.enable = lib.mkDefault true;
+    };
+    security.rtkit.enable = lib.mkDefault true;
+  };
+}

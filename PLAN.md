@@ -6,7 +6,7 @@ A Wayland desktop environment that looks, sounds and feels like Windows XP.
 
 | Topic | Decision |
 |---|---|
-| Target distro | Arch Linux (PKGBUILD in `install/`) |
+| Target distro | NixOS, via a flake: package, NixOS module (`programs.winxp-wayland`), dev shell, test VM (`flake.nix`, `nix/`). Pinned to nixos-26.11. Moved from Arch on 2026-12-15, inspired by PureDarwin |
 | Compositor | labwc (stacking, wlroots, server-side decorations) |
 | Shell (taskbar, Start menu, dialogs) | One Rust + GTK4 app using gtk4-layer-shell (`shell/`) |
 | Fidelity | Pixel-perfect is the goal. Where labwc's theme format can't reach it (title-bar bitmaps), patch labwc and carry the patch in `compositor/labwc/patches/` |
@@ -27,8 +27,8 @@ sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
 assets/                original look-alike artwork only (planned)
 tools/                 extract-assets (pulls originals from the user's own XP media), generators
-install/               PKGBUILD
-dev/                   container build check, nested-run script, Arch test VM, XP reference VM
+flake.nix, nix/        package.nix, module.nix (NixOS module), vm.nix (test VM)
+dev/                   nested-run script, NixOS test VM launcher, XP reference VM
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
 ```
 
@@ -37,27 +37,33 @@ extracted/             git-ignored: the user's XP ISO, extracted assets, referen
 The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft copyright.
 
 - The repo ships **original recreations** (for example, the title-bar button SVGs from `tools/gen-titlebar-buttons.py`).
-- `tools/extract-assets` copies the real files from the user's own XP install or ISO into the git-ignored `extracted/share/`. `make install-data` (and so the package) installs them over the look-alikes when present.
+- `tools/extract-assets` copies the real files from the user's own XP install or ISO into the git-ignored `extracted/share/`, or with `--to` into any folder.
+- **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS`, searching them before the look-alikes via `XDG_DATA_DIRS`, and adds their fonts to fontconfig. On NixOS this is `programs.winxp-wayland.assetsDir`, default `/var/lib/winxp-wayland/assets`. The test VM mounts `extracted/share` there.
 
 ## Status (2026-12-15)
 
-**Phase 1, in progress.** Everything so far has been written and checked statically, but **the session has never run on a screen.** Expect config bugs on the first real boot.
+**Phase 1, in progress.** **The session has never run on a screen.** Expect config bugs on the first real boot.
+
+**Just moved from Arch to Nix.** The PKGBUILD, the Arch container check and the Arch cloud-image VM are gone. Everything Nix-side was verified in the `nixos/nix` Docker image, because **Nix isn't installed on the host yet** (the user is installing it; see dev/vm/README.md).
 
 | Piece | State |
 |---|---|
-| `shell/` (taskbar, Start menu, clock, Run and Turn Off dialogs) | Compiles with no clippy warnings in the Arch container (`dev/check.sh`). Never run. The task list and tray are empty placeholders. |
-| `compositor/labwc/`, `themes/labwc/Luna-Blue/` | Every key checked against the docs for labwc 0.20.3, the version Arch ships. Never loaded by labwc. Colors and sizes are first guesses. |
-| `session/`, `Makefile`, `install/PKGBUILD` | `make install-data` tested into a scratch folder. The package has never been built. |
-| `tools/extract-assets` | Works on XP Pro SP3: all 41 assets. The user has already run it, so `extracted/share/` is populated. |
-| `dev/vm/create.sh` (Arch test VM) | cloud-init config passes `cloud-init schema`. **The VM has never been created or booted.** |
+| `flake.nix`, `nix/package.nix` | `nix build` and `nix flake check` pass: the package builds, `cargo fmt --check` and clippy `-D warnings` pass, and the VM's NixOS system builds. |
+| `nix/module.nix` | Evaluates and builds as part of the VM. Never booted. |
+| `nix/vm.nix`, `dev/vm/run.sh` | VM runner builds. **Never booted.** Folders are shared with virtiofsd (26.11's default), which is untested under WSL2. |
+| `shell/` (taskbar, Start menu, clock, Run and Turn Off dialogs) | Compiles cleanly. Never run. The task list and tray are empty placeholders. |
+| `compositor/labwc/`, `themes/labwc/Luna-Blue/` | Every key checked against the docs for labwc 0.20.3. nixos-26.11 ships 0.20.2; the docs diff only adds keys we don't use. Never loaded by labwc. Colors and sizes are first guesses. |
+| `session/winxp-session` | Now also finds assets via `$WINXP_ASSETS` (see "Assets"). Never run. |
+| `tools/extract-assets` | Works on XP Pro SP3: all 41 assets. The user has already run it, so `extracted/share/` is populated. Gained `--to`. |
 | `dev/vm/xp.sh` (XP reference VM) | Works. XP is installed in `dev/vm/images/xp.qcow2`, and `xp.sh screenshot` works. |
-| `dev/nested.sh` | Untested. labwc isn't installed on the Ubuntu host. |
+| `dev/nested.sh` | Untested. Now runs `winxp-session` from `build/stage` inside `nix develop`. Nix's Mesa may not find WSLg's GPU, so expect to need `WLR_RENDERER=pixman`. |
 | `sounds/winxp/` | Theme definition only. Real sounds come from the extracted assets. Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Create the Arch test VM (`dev/vm/create.sh`, then `run.sh`), install with `makepkg -si`, and get the session on screen. Fix what breaks.
+1. Once Nix is on the host: `nix flake check`, then `dev/vm/run.sh`, and get the session on screen. Fix what breaks.
 2. Compare against XP (`dev/vm/xp.sh screenshot`) and tune the Luna theme and the shell's CSS.
 3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
+4. Consider a NixOS VM test (`pkgs.testers.runNixOSTest`) that boots the session headlessly and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 

@@ -9,6 +9,31 @@ export XDG_CURRENT_DESKTOP=winxp:wlroots
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=winxp
 
+# Our own data first (labwc theme, look-alike sound theme), so labwc and GTK find it however
+# the package was installed.
+export XDG_DATA_DIRS="$PREFIX_DIR/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+# Original XP assets from tools/extract-assets. They live outside the package (and the Nix
+# store), in a folder laid out like share/: winxp/wallpaper, fonts/winxp, sounds/winxp.
+# Searched before our own data, so they replace the look-alikes.
+ASSETS="${WINXP_ASSETS:-/var/lib/winxp-wayland/assets}"
+if [ -d "$ASSETS" ]; then
+    export XDG_DATA_DIRS="$ASSETS:$XDG_DATA_DIRS"
+    # fontconfig doesn't search XDG_DATA_DIRS; add the fonts folder to its config.
+    if [ -d "$ASSETS/fonts" ]; then
+        conf="${XDG_RUNTIME_DIR:-/tmp}/winxp-fonts.conf"
+        cat > "$conf" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}</include>
+  <dir>$ASSETS/fonts</dir>
+</fontconfig>
+EOF
+        export FONTCONFIG_FILE="$conf"
+    fi
+fi
+
 # Toolkit theming
 export GTK_THEME="${GTK_THEME:-Luna-Blue}"
 export QT_QPA_PLATFORM="wayland;xcb"
@@ -18,7 +43,7 @@ export XCURSOR_SIZE="${XCURSOR_SIZE:-32}"
 
 # Use the user's labwc config if present, otherwise the one shipped by winxp-wayland.
 if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/labwc/rc.xml" ]; then
-    exec labwc
+    exec labwc "$@"
 else
-    exec labwc --config-dir "$WINXP_SHARE/labwc"
+    exec labwc --config-dir "$WINXP_SHARE/labwc" "$@"
 fi

@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # Copy original Windows XP assets from YOUR OWN copy of Windows XP into extracted/share/ in
-# this repo (git-ignored; nothing extracted may be committed). `make install-data` and the
-# Arch package then install them, so pacman tracks and removes them like any other file.
+# this repo (git-ignored; nothing extracted may be committed), or into the folder given by --to.
+# They never go into the package or the Nix store: winxp-session reads them at runtime from
+# $WINXP_ASSETS (on NixOS, programs.winxp-wayland.assetsDir: /var/lib/winxp-wayland/assets).
 #
 #   tools/extract-assets --from-iso winxp.iso           # installation CD (tested with XP Pro SP3)
 #   tools/extract-assets --from-dir /mnt/xp/WINDOWS     # or an installed XP's WINDOWS folder
+#   ... --to /var/lib/winxp-wayland/assets              # write there instead (may need sudo)
 #
 # Writes (replacing any previous extraction):
-#   extracted/share/winxp/wallpaper/  Bliss and other wallpapers
-#   extracted/share/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
-#   extracted/share/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
+#   <dest>/winxp/wallpaper/  Bliss and other wallpapers
+#   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console
+#   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="$REPO/extracted/share"
-WALLPAPER_DIR="$DATA/winxp/wallpaper"
-FONT_DIR="$DATA/fonts/winxp"
-SOUND_DIR="$DATA/sounds/winxp"
 
 # freedesktop event id -> XP file name
 SOUNDS=(
@@ -46,7 +45,7 @@ WALLPAPERS=(
   "Tulips=tulips" "Vortec space=vortec" "Wind=wind"
 )
 
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -104,20 +103,32 @@ copy_wallpaper() { # "Installed name=cd name"
   fi
 }
 
-[[ "${1:-}" == -h || "${1:-}" == --help ]] && usage
-[[ $# -eq 2 ]] || usage 1
-case "$1" in
+MODE= INPUT=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --from-dir|--from-iso) [[ $# -ge 2 ]] || usage 1; MODE="$1" INPUT="$2"; shift 2 ;;
+    --to) [[ $# -ge 2 ]] || usage 1; DATA="$2"; shift 2 ;;
+    -h|--help) usage ;;
+    *) usage 1 ;;
+  esac
+done
+[[ -n "$MODE" ]] || usage 1
+WALLPAPER_DIR="$DATA/winxp/wallpaper"
+FONT_DIR="$DATA/fonts/winxp"
+SOUND_DIR="$DATA/sounds/winxp"
+
+case "$MODE" in
   --from-dir)
-    SRC="$2"
+    SRC="$INPUT"
     ;;
   --from-iso)
     for tool in 7z cabextract; do
-      command -v "$tool" >/dev/null || { echo "needs $tool (pacman -S p7zip cabextract)"; exit 1; }
+      command -v "$tool" >/dev/null || { echo "needs $tool (run inside nix develop)"; exit 1; }
     done
     SRC="$(mktemp -d)"
     trap 'rm -rf "$SRC"' EXIT
-    echo "Unpacking I386 from $2..."
-    7z x -y -bd -o"$SRC/iso" "$2" 'I386/*' >/dev/null
+    echo "Unpacking I386 from $INPUT..."
+    7z x -y -bd -o"$SRC/iso" "$INPUT" 'I386/*' >/dev/null
     # Compressed setup files (FOO.WA_, FOO.TT_, ...) are single-file CABs that keep the original name.
     mkdir -p "$SRC/expanded"
     find "$SRC/iso" -type f -name '*_' -exec cabextract -q -d "$SRC/expanded" {} + 2>/dev/null || true
@@ -132,13 +143,12 @@ case "$1" in
       done < <(layout_renames "$layout")
     fi
     ;;
-  -h|--help) usage ;;
-  *) usage 1 ;;
 esac
 
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
-rm -rf "$DATA"
+# Only our own subfolders: --to may name a folder that holds other things.
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -162,4 +172,5 @@ for entry in "${SOUNDS[@]}"; do
   copy_one "${entry#*=}" "$SOUND_DIR/stereo/${entry%%=*}.wav"
 done
 
-echo "Done. Assets are in $DATA (git-ignored). Run make install-data or makepkg to install them."
+echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/nested.sh and"
+echo "dev/vm/run.sh use extracted/share. On NixOS, extract with --to /var/lib/winxp-wayland/assets."
