@@ -71,7 +71,7 @@
             qemu
             p7zip
             cabextract
-            python3
+            (python3.withPackages (ps: [ ps.pillow ])) # tools/screen-diff.py and friends
           ];
         };
       });

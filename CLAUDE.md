@@ -11,6 +11,14 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **Iterate with `dev/vm/ctl`:** `screenshot`, `click`, `key`, `type`, and `reload` (rebuild and restart the session in about 5 s). Check `reload`'s exit status: when the build fails, the old session keeps running and screenshots show stale code. Both VMs run at XP's 800×600, unscaled, so screenshots and windows compare 1:1. To wait for a VM to stop, wait on QEMU's PID from an anchored pattern, `pgrep -f '^/nix/store/[^ ]*/qemu-system-x86_64 '`: an unanchored `pgrep -f` also matches your own shell's command line.
 - **Real XP for reference:** `dev/vm/xp.sh` (`XP_DISPLAY=none` for no window). It's already installed, at 800×600. `dev/vm/xp.sh screenshot NAME` saves unscaled PNGs to `extracted/screenshots/`. Its pointer can't be driven, but `xp.sh key` and `xp.sh type` can, for example to make test shortcuts from a command prompt (`alt-f4` doesn't get through; close windows with `taskkill /im NAME.exe`). Undo such changes afterwards: keep XP a clean reference.
 
+## Working economically
+
+Tokens are the main cost of working here. Keep each session to one task: PLAN.md carries the state between sessions.
+
+- **Measure with numbers, look at images last.** `tools/screen-diff.py diff` counts the pixels that differ between XP's screenshot and ours, `screen-diff.py ink` gives text positions, `tools/fit-stretch.py` finds how XP stretched a bitmap, and `tools/text-width.py` gives the width GDI draws a string. View a screenshot only to decide what to measure, and then a small crop (`diff --zoom`), not the whole screen.
+- **Put reusable measurement in `tools/`,** not in one-off inline scripts.
+- **Keep command output short:** filter it with `grep` or `tail`, and don't re-read files already in context.
+
 ## Rules
 
 - **Never commit Microsoft assets.** That covers wallpapers, sounds, fonts, icons, cursors and screenshots of XP. They live only in the git-ignored `extracted/`. Anything committed must be original work, like the generated title-bar buttons.
@@ -32,4 +40,4 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **XP's icons are icon groups in `shell32.dll` and friends.** Don't pick one by eye: `tools/find-icon.py` finds the group and size XP drew at a spot of a screenshot, then add it to `ICONS` in `tools/extract-assets`.
 - **Nix builds can exhaust memory.** WSL has 8 GB, and Nix compiles with every core (`cargo -j 32`). After a `Cargo.lock` change, pass `--cores 4` to `nix build` or `nix flake check`, set `NIX_CONFIG='cores = 4'` for `dev/vm/run.sh`, and `CARGO_BUILD_JOBS=4` for `ctl reload`.
 - **labwc and Pango are patched** (`nix/labwc.nix`, `compositor/labwc/patches/`; `nix/pango.nix`, `nix/patches/`). Edit a patch against a copy of the pinned source (`nix build .#labwc.src`, `.#pango.src`), regenerate it with `git diff`, and `ctl reload` rebuilds labwc too. The Pango patch gives text GDI's widths (the fonts' `hdmx` table): measure text against XP, don't pad around it.
-- **Measure, don't guess, how XP scales a bitmap.** Compare its screenshot pixel by pixel with the source image: it drops or repeats specific rows. Use the `dev/vm/xp.sh` and `dev/vm/ctl` screenshots for that.
+- **Measure, don't guess, how XP scales a bitmap.** It drops or repeats specific rows: `tools/fit-stretch.py` compares each nearest-neighbour rule with XP's screenshot (`dev/vm/xp.sh screenshot`).

@@ -26,7 +26,7 @@ desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
 assets/                original look-alike artwork only (planned)
-tools/                 extract-assets (pulls originals from the user's own XP media), pe-bitmap.py, find-icon.py, generators
+tools/                 extract-assets (pulls originals from the user's own XP media), pe-bitmap.py, find-icon.py, generators; screen-diff.py, fit-stretch.py, text-width.py for measuring against XP
 flake.nix, nix/        shell.nix (Rust shell, crane), package.nix (data + wrappers), module.nix, vm.nix (test VM), labwc.nix and pango.nix (patched; patches/ for Pango)
 dev/                   nested-run script, NixOS test VM launcher, XP reference VM
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
