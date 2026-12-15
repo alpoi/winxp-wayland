@@ -14,6 +14,7 @@
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
+#   <dest>/icons/winxp/      an icon theme of XP's shell icons
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -52,7 +53,17 @@ USER_PICTURES=(
   kick liftoff palmtree pnkflowr redflowr skater snwflake soccer
 )
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+# "shell32.dll icon group=icon name". Each was matched pixel for pixel against XP's own Start menu
+# (16px in All Programs, 24px among the places), so these are the icons XP shows there.
+ICONS=(
+  "235=folder-documents" "21=document-open-recent" "236=folder-pictures" "237=folder-music"
+  "16=computer" "137=preferences-system" "138=printer" "24=help-browser" "23=system-search"
+  "25=system-run"
+  # A folder of programs, not a folder of files.
+  "20=winxp-program-group"
+)
+
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -125,6 +136,7 @@ FONT_DIR="$DATA/fonts/winxp"
 SOUND_DIR="$DATA/sounds/winxp"
 LUNA_DIR="$DATA/winxp/luna"
 PICTURE_DIR="$DATA/winxp/user-pictures"
+ICON_DIR="$DATA/icons/winxp"
 
 case "$MODE" in
   --from-dir)
@@ -157,7 +169,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 # Only our own subfolders: --to may name a folder that holds other things.
-rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR"
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$ICON_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -261,6 +273,34 @@ else
   else
     echo "  missing start-flag.png"
   fi
+fi
+
+echo "Icons -> $ICON_DIR"
+shell32="$(find_file shell32.dll)"
+if ! command -v python3 >/dev/null; then
+  echo "  skipped: needs python3 (run inside nix develop)"
+else
+  SIZES=(16 24 32 48)
+  for size in "${SIZES[@]}"; do mkdir -p "$ICON_DIR/${size}x$size"; done
+  for entry in "${ICONS[@]}"; do
+    group="${entry%%=*}" name="${entry#*=}" n=0
+    for size in "${SIZES[@]}"; do
+      if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" icon "$shell32" "$group" "$size" "$ICON_DIR/${size}x$size/$name.png" 2>/dev/null; then
+        n=$((n + 1))
+      fi
+    done
+    if [[ $n -gt 0 ]]; then echo "  ok      $name"; else echo "  missing $name"; fi
+  done
+  {
+    echo "[Icon Theme]"
+    echo "Name=Windows XP"
+    echo "Comment=XP's shell icons, extracted by winxp-wayland tools/extract-assets"
+    echo "Inherits=Adwaita,hicolor"
+    echo "Directories=$(for size in "${SIZES[@]}"; do printf '%sx%s,' "$size" "$size"; done | sed 's/,$//')"
+    for size in "${SIZES[@]}"; do
+      printf '\n[%sx%s]\nSize=%s\nType=Fixed\n' "$size" "$size" "$size"
+    done
+  } > "$ICON_DIR/index.theme"
 fi
 
 echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/nested.sh and"

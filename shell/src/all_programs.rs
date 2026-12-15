@@ -469,7 +469,9 @@ pub fn open(
     for entry in entries.iter() {
         let (button, opener, label): (gtk::Button, Option<Opener>, String) = match entry {
             Entry::Folder(name, children) => {
-                let button = item(Some(gio::ThemedIcon::new("folder").upcast()), name, true);
+                // XP's icon for a folder of programs, where there is one.
+                let icon = gio::ThemedIcon::from_names(&["winxp-program-group", "folder"]);
+                let button = item(Some(icon.upcast()), name, true);
                 let (app, monitor, done) = (app.clone(), monitor.clone(), done.clone());
                 let (children, weak_button, weak_window) =
                     (children.clone(), button.downgrade(), weak_window.clone());

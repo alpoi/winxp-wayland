@@ -29,4 +29,5 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 - **GTK's CSS `border-image` never draws a nine-slice's middle** (`fill` is ignored). For Luna bitmaps, `tools/extract-assets` fits them to their final height instead, and `shell/src/luna.rs` draws them as background layers.
 - **GTK clips a repeating background layer to the content box,** leaving the padding transparent. Put the padding on a child widget instead.
 - **Luna bitmaps live in `luna.msstyles` as BITMAP resources with names** (`BLUE_STARTBUTTON_BMP`); its INI text (`SizingMargins`, `ContentMargins`, fonts) is UTF-16 in the same file. Old p7zip can't open it; `tools/pe-bitmap.py` can. Its 32-bit bitmaps use straight alpha, not premultiplied.
+- **XP's icons are icon groups in `shell32.dll` and friends.** Don't pick one by eye: `tools/find-icon.py` finds the group and size XP drew at a spot of a screenshot, then add it to `ICONS` in `tools/extract-assets`.
 - **Measure, don't guess, how XP scales a bitmap.** Compare its screenshot pixel by pixel with the source image: it drops or repeats specific rows. Use the `dev/vm/xp.sh` and `dev/vm/ctl` screenshots for that.

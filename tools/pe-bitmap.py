@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Pull bitmap resources out of a Windows PE file (.exe, .dll, .msstyles) and save them as PNG,
-or convert a .bmp file to PNG (GTK reads PNG itself, BMP only with gdk-pixbuf's loaders).
+"""Pull bitmap and icon resources out of a Windows PE file (.exe, .dll, .msstyles) and save them
+as PNG, or convert a .bmp file to PNG (GTK reads PNG itself, BMP only with gdk-pixbuf's loaders).
 
 Used by tools/extract-assets to take theme images from the user's own copy of Windows XP.
 Standard library only.
@@ -8,6 +8,7 @@ Standard library only.
   pe-bitmap.py list FILE                          list resource types and names
   pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
                                              [--rows RANGES] [--cols RANGES]
+  pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
 
 TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BITMAP).
@@ -143,6 +144,44 @@ def decode_dib(data, file_header):
     return width, height, rows, has_alpha
 
 
+def decode_icon(data):
+    """Decode an ICON resource: a DIB of twice the height, the image then a 1-bit AND mask
+    (transparent where set), which 32-bit images with an alpha channel don't need."""
+    hsize, width, height2, _planes, bpp, _, _, _, _, ncolors = struct.unpack_from(
+        "<IiiHHIIiiI", data, 0
+    )
+    height = height2 // 2
+    image = data[:8] + struct.pack("<i", height) + data[12:]
+    width, height, rows, has_alpha = decode_dib(image, file_header=False)
+    if has_alpha:
+        return width, height, rows
+    colors = (ncolors or 1 << bpp) if bpp <= 8 else 0
+    pos = hsize + colors * 4 + (width * bpp + 31) // 32 * 4 * height
+    stride = (width + 31) // 32 * 4
+    for y in range(height):
+        mask = data[pos + (height - 1 - y) * stride :]
+        rows[y] = [
+            (0, 0, 0, 0) if mask[x // 8] >> (7 - x % 8) & 1 else p for x, p in enumerate(rows[y])
+        ]
+    return width, height, rows
+
+
+def save_icon(pe, name, size, out):
+    """Save the deepest SIZExSIZE image of icon group NAME. Returns False if it has none."""
+    group = pe.find(14, name)
+    count = struct.unpack_from("<H", group, 4)[0]
+    best = None
+    for i in range(count):
+        w, h, _, _, _, bpp, _, image = struct.unpack_from("<BBBBHHIH", group, 6 + i * 14)
+        if (w or 256) == size and (best is None or bpp > best[0]):
+            best = (bpp, image)
+    if best is None:
+        return False
+    width, height, rows = decode_icon(pe.find(3, best[1]))
+    write_png(out, width, height, rows)
+    return True
+
+
 def pick(items, spec):
     """Items selected by RANGES: comma-separated START:END, each optionally *COUNT."""
     out = []
@@ -175,6 +214,10 @@ def main(argv):
     if len(argv) >= 2 and argv[0] == "list":
         for t, n, data in Pe(argv[1]).resources():
             print(f"{t}\t{n}\t{len(data)}")
+        return
+    if len(argv) == 5 and argv[0] == "icon":
+        if not save_icon(Pe(argv[1]), argv[2], int(argv[3]), argv[4]):
+            sys.exit(f"icon {argv[2]} has no {argv[3]}px image")
         return
     if len(argv) == 3 and argv[0] == "bmp":
         with open(argv[1], "rb") as f:

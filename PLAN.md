@@ -26,7 +26,7 @@ desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
 assets/                original look-alike artwork only (planned)
-tools/                 extract-assets (pulls originals from the user's own XP media), pe-bitmap.py, generators
+tools/                 extract-assets (pulls originals from the user's own XP media), pe-bitmap.py, find-icon.py, generators
 flake.nix, nix/        package.nix, module.nix (NixOS module), vm.nix (test VM)
 dev/                   nested-run script, NixOS test VM launcher, XP reference VM
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
@@ -39,6 +39,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 - The repo ships **original recreations** (for example, the title-bar button SVGs from `tools/gen-titlebar-buttons.py`).
 - `tools/extract-assets` copies the real files from the user's own XP install or ISO into the git-ignored `extracted/share/`, or with `--to` into any folder.
 - That includes **Luna theme bitmaps** (`winxp/luna/`), read out of `luna.msstyles` and `explorer.exe` by `tools/pe-bitmap.py` and fitted to their final size as XP draws them. `shell/src/luna.rs` uses them when present; `shell/data/style.css` has CSS look-alikes.
+- And an **icon theme** (`icons/winxp/`) of `shell32.dll` icons, each matched to the one XP shows by `tools/find-icon.py`. The shell uses it when present, else Adwaita's icons.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS`, searching them before the look-alikes via `XDG_DATA_DIRS`, and adds their fonts to fontconfig. On NixOS this is `programs.winxp-wayland.assetsDir`, default `/var/lib/winxp-wayland/assets`. The test VM mounts `extracted/share` there.
 
 ## Status (2026-12-15)
@@ -48,21 +49,20 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP pixel for pixel** with extracted Luna bitmaps: bar, Start button and its states, flag, tray, clock position. Only the "start" glyphs differ (FreeType vs GDI). No task list or tray icons yet. |
-| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. Still missing: columns for menus taller than the screen, My Recent Documents, XP-like icons. |
+| Start menu (`shell/src/start_menu.rs`) | **Layout and Luna bitmaps match XP** at the pixel level: user pane, both columns, separators, All Programs and its hover, log-off bar. All Programs cascades like XP's (placement, 400 ms hover delay, frame and colors from Luna), with programs filed into XP-style folders by their desktop categories. The keyboard works as in XP: arrows, mnemonics and letters, Enter, Escape one level at a time; mnemonics underlined only when opened from the keyboard. The most-used list counts programs started from the shell (`$XDG_STATE_HOME/winxp-wayland/programs`) and shows six, topped up with default apps as XP's starter entries are. Without `~/.face`, the user picture is one of XP's account pictures, fixed per user name. With extracted icons, the places and All Programs folders show XP's, pixel for pixel. Still missing: columns for menus taller than the screen, My Recent Documents, look-alike icons for when nothing is extracted. |
 | Run and Turn Off dialogs | Work, but rough. |
 | Window frames (`themes/labwc/Luna-Blue/`) | Load and look roughly right. Colors and sizes are first guesses, never compared with XP. |
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
-| `tools/extract-assets` | Works on XP Pro SP3: 41 assets, the taskbar and Start panel bitmaps, and the account pictures. `extracted/share/` is populated. |
+| `tools/extract-assets` | Works on XP Pro SP3: 41 assets, the taskbar and Start panel bitmaps, the account pictures and the Start menu's icons. `extracted/share/` is populated. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Start menu: XP-like icons.
-2. Tall All Programs menus: give the test VM a few hundred fake programs (generated `.desktop` files, some folders deep and wide), then make a menu taller than the screen split into columns as XP's does, and check against XP with as many entries.
-3. Window frames: compare with XP and tune the labwc theme.
-4. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
-5. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-6. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+1. Tall All Programs menus: give the test VM a few hundred fake programs (generated `.desktop` files, some folders deep and wide), then make a menu taller than the screen split into columns as XP's does, and check against XP with as many entries.
+2. Window frames: compare with XP and tune the labwc theme.
+3. Taskbar task list via `zwlr_foreign_toplevel_management_v1`. See "Known gaps".
+4. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+5. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 

@@ -36,6 +36,7 @@ fn main() -> glib::ExitCode {
         let shell = shell.clone();
         move |app| {
             font_rendering();
+            icon_theme();
             load_css();
             let start_menu = Rc::new(start_menu::StartMenu::new(app));
             taskbar::build(app, start_menu.clone());
@@ -90,6 +91,17 @@ fn font_rendering() {
 }
 
 const HINT_STYLE: &str = "hintfull";
+
+/// Use XP's own icons when the user has extracted them (tools/extract-assets); the theme falls
+/// back to Adwaita for the rest.
+fn icon_theme() {
+    let extracted = std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
+        .any(|d| d.join("icons/winxp/index.theme").is_file());
+    if extracted && let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_icon_theme_name(Some("winxp"));
+    }
+}
 
 fn load_css() {
     let display = gdk::Display::default().expect("no display");
