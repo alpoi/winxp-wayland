@@ -56,6 +56,25 @@ pub fn task_frames() -> Option<TaskFrames> {
     })
 }
 
+/// A task group's menu ([TaskBandGroupMenu::Toolbar]): its frame, tiled by group_menu.rs, and
+/// its items' backgrounds, fitted to their 26 rows by extract-assets.
+pub struct GroupMenuFrames {
+    pub menu: gdk::Texture,
+    pub hot: gdk::Texture,
+    pub pressed: gdk::Texture,
+}
+
+pub fn group_menu_frames() -> Option<GroupMenuFrames> {
+    let dir = dir()?;
+    let load =
+        |name: &str| gdk::Texture::from_filename(dir.join(format!("task-group-{name}.png"))).ok();
+    Some(GroupMenuFrames {
+        menu: load("menu")?,
+        hot: load("hot")?,
+        pressed: load("pressed")?,
+    })
+}
+
 /// Style the taskbar and Start menu with the extracted bitmaps, over the look-alike styles.
 pub fn load_css(display: &gdk::Display) {
     let Some(dir) = dir() else {

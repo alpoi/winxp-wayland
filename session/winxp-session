@@ -33,7 +33,9 @@ fi
 
 # Render text as XP does: grayscale antialiasing with full hinting (the fonts' own TrueType
 # hints), whatever the system's defaults, then solid where the fonts' gasp tables say so. NixOS defaults to slight hinting, which draws XP's
-# fonts thinner and blurrier. The shell sets the same for GTK (shell/src/main.rs).
+# fonts thinner and blurrier. The shell sets the same for GTK (shell/src/main.rs). And without
+# kerning, which GDI's text calls don't do: Tahoma's pairs, such as "r.", would move glyphs off
+# XP's (Pango reads the features from fontconfig).
 conf="${XDG_RUNTIME_DIR:-/tmp}/winxp-fonts.conf"
 base="${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}"
 # Started from inside a session, don't include ourselves.
@@ -50,6 +52,7 @@ cat > "$conf" <<EOF
     <edit name="hintstyle" mode="assign"><const>hintfull</const></edit>
     <edit name="autohint" mode="assign"><bool>false</bool></edit>
     <edit name="rgba" mode="assign"><const>none</const></edit>
+    <edit name="fontfeatures" mode="append"><string>-kern</string></edit>
   </match>
   $gasp
 </fontconfig>

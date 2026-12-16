@@ -249,6 +249,13 @@ else
     "BLUE_TASKBANDBUTTON_BMP=task-pressed.png --transparent ff00ff --frame 2/6 --rows 0:17,16:19,18:28"
     "BLUE_TASKBANDBUTTON_BMP=task-checked.png --transparent ff00ff --frame 4/6 --rows 0:17,16:19,18:28"
     "BLUE_TASKBANDBUTTON_BMP=task-checked-hot.png --transparent ff00ff --frame 5/6 --rows 0:17,16:19,18:28"
+    # A group's menu ([TaskBandGroupMenu::Toolbar]): its frame, which the shell tiles within
+    # SizingMargins 3, 3, 3, 3, and its items' hot and pressed backgrounds, 23 rows that XP
+    # stretches to the item's 26 (sampling each row's centre: the 2 clear rows at each end stay
+    # 2, the uniform middle grows to 22). The shell stretches their middle columns.
+    "BLUE_TASKBANDBACKGROUND_BMP=task-group-menu.png"
+    "BLUE_TASKBANDHOVER_BMP=task-group-hot.png --transparent ff00ff --frame 1/3 --rows 0:2,2:3*22,21:23"
+    "BLUE_TASKBANDHOVER_BMP=task-group-pressed.png --transparent ff00ff --frame 2/3 --rows 0:2,2:3*22,21:23"
     # The Start panel is 380px wide, two 190px columns. Each background is fitted to that width
     # (its SizingMargins' middle column repeated) and split into rows the shell can tile.
     "BLUE_STARTUSERPANEL_BMP=start-user.png --transparent ff00ff --cols 0:59,59:60*261,60:120 --rows 0:62,62:63*2"

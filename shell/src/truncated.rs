@@ -2,7 +2,7 @@
 //! (DT_END_ELLIPSIS): the longest start of the text that fits with the dots after it. Pango
 //! ellipsizes with "…" instead, a different glyph.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use gtk::glib;
 use gtk::prelude::*;
@@ -14,6 +14,8 @@ mod imp {
     #[derive(Default)]
     pub struct Truncated {
         pub text: RefCell<String>,
+        /// Pixels the text may run past the widget's right edge before it is cut.
+        pub overhang: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -41,7 +43,8 @@ mod imp {
 
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
-            let text = fitted(&widget, &self.text.borrow(), widget.width());
+            let width = widget.width() + self.overhang.get();
+            let text = fitted(&widget, &self.text.borrow(), width);
             let layout = widget.create_pango_layout(Some(&text));
             snapshot.append_layout(&layout, &widget.color());
         }
@@ -57,6 +60,13 @@ glib::wrapper! {
 impl Truncated {
     pub fn new() -> Self {
         glib::Object::new()
+    }
+
+    /// Let the text run `pixels` past the right edge before cutting it, as XP's group menu
+    /// does.
+    pub fn set_overhang(&self, pixels: i32) {
+        self.imp().overhang.set(pixels);
+        self.queue_draw();
     }
 
     pub fn set_text(&self, text: &str) {
