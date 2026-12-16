@@ -30,7 +30,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 IMAGES = os.path.join(HERE, "images")
 MODE_FILE = os.path.join(IMAGES, "mode")
-QMP_SOCKET = os.path.join(IMAGES, "winxp-test.qmp")
+# dev/vm/xp.sh points this at the XP VM's socket to reuse the pointer commands.
+QMP_SOCKET = os.environ.get("CTL_QMP_SOCKET") or os.path.join(IMAGES, "winxp-test.qmp")
 SHOTS = os.path.join(REPO, "extracted", "screenshots")
 ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
 
@@ -38,7 +39,7 @@ ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
 class Qmp:
     def __init__(self):
         if not os.path.exists(QMP_SOCKET):
-            sys.exit("The VM isn't running (no images/winxp-test.qmp). Start it with dev/vm/run.sh.")
+            sys.exit(f"The VM isn't running (no {QMP_SOCKET}).")
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.settimeout(10)
         try:

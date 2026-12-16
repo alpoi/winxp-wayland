@@ -5,6 +5,10 @@
 #   dev/vm/xp.sh screenshot [NAME]    save the running VM's screen, unscaled, as a PNG
 #   dev/vm/xp.sh key COMBO...         press keys, QEMU's names: ctrl-esc, meta_l-r, ret, down
 #   dev/vm/xp.sh type TEXT            type text (US layout), e.g. into a command prompt
+#   dev/vm/xp.sh move X Y             move the pointer to screen pixel X,Y
+#   dev/vm/xp.sh click X Y [right|middle] [--double]
+#   dev/vm/xp.sh drag X1 Y1 X2 Y2
+#   dev/vm/xp.sh scroll X Y N         scroll N notches down (negative: up) at X,Y
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
 #
 # The ISO is the first *.iso in extracted/ (or set XP_ISO). The VM's disk is
@@ -20,9 +24,10 @@ REPO="$(cd "$HERE/../.." && pwd)"
 IMAGES="$HERE/images"
 DISK="${XP_DISK:-$IMAGES/xp.qcow2}"
 MONITOR="${DISK%.qcow2}.monitor.sock"
+QMP="${DISK%.qcow2}.qmp.sock"
 SHOTS="$REPO/extracted/screenshots"
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 find_iso() {
   if [[ -n "${XP_ISO:-}" ]]; then echo "$XP_ISO"; return; fi
@@ -59,8 +64,7 @@ print("\n".join(l for l in reply[1:] if not l.startswith("(qemu)")))
 PY
 }
 
-# Press keys through the monitor, which also works when XP's pointer can't be moved. `type`
-# turns text into key presses first.
+# Press keys through the monitor. `type` turns text into key presses first.
 keys() {
   [[ -S "$MONITOR" ]] || { echo "XP VM isn't running (no $MONITOR)." >&2; exit 1; }
   python3 -I - "$MONITOR" "$@" <<'PY'
@@ -126,6 +130,8 @@ boot() {
     -nic user,model=rtl8139,restrict=on
     -rtc base=localtime
     -monitor "unix:$MONITOR,server=on,wait=off"
+    # The pointer commands reuse dev/vm/ctl's, which send the USB tablet absolute positions.
+    -qmp "unix:$QMP,server=on,wait=off"
   )
 
   if [[ -S /mnt/wslg/PulseServer ]]; then
@@ -146,8 +152,8 @@ boot() {
   if pgrep -f "^qemu-system-i386 .*file=$DISK," > /dev/null; then
     echo "The XP VM is already running."; exit 1
   fi
-  rm -f "$MONITOR"
-  trap 'rm -f "$MONITOR"' EXIT
+  rm -f "$MONITOR" "$QMP"
+  trap 'rm -f "$MONITOR" "$QMP"' EXIT
   qemu-system-i386 "${args[@]}"
 }
 
@@ -155,6 +161,7 @@ case "${1:-}" in
   "") boot ;;
   screenshot) screenshot "${2:-}" ;;
   key|type) keys "$@" ;;
+  move|click|drag|scroll) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
   --fresh)
     if [[ -f "$DISK" ]]; then
       [[ -S "$MONITOR" ]] && { echo "Shut down the XP VM first."; exit 1; }

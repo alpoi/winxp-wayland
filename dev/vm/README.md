@@ -62,7 +62,8 @@ To compare against the real thing, run XP itself from your own ISO in `extracted
 ```sh
 dev/vm/xp.sh                       # first run creates the disk and starts XP setup
 dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
-dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names); XP's pointer can't be driven
+dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
+dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, scroll
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 ```
 
