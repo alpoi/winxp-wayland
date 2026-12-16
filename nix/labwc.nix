@@ -1,5 +1,6 @@
 # labwc with winxp-wayland's patches (compositor/labwc/patches/), which let a theme draw the
-# window frame from images as XP's visual styles do, and report windows that want attention.
+# window frame from images as XP's visual styles do, report windows that want attention, and
+# deactivate the window when the desktop or Start menu takes the keyboard.
 # The patches are written against this version: check them when nixpkgs updates labwc. It draws
 # text with the patched Pango (pango.nix), as wide as XP's.
 #
@@ -25,5 +26,6 @@ in
       ../compositor/labwc/patches/frame-images.patch
       ../compositor/labwc/patches/caption.patch
       ../compositor/labwc/patches/urgent.patch
+      ../compositor/labwc/patches/layer-focus.patch
     ];
   })

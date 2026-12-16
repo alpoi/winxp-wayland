@@ -1,0 +1,29 @@
+Deactivate the active window when a layer surface takes keyboard focus
+
+XP's title bar turns inactive when the desktop or the Start menu is clicked, as the task button
+does. labwc kept the window drawn active while a layer surface (the shell's desktop or Start
+menu) had the keyboard. Focus moving to an Xwayland unmanaged surface still leaves the window
+active; when the layer surface lets go, labwc focuses the topmost window again.
+
+Against labwc 0.20.2, after urgent.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/src/seat.c b/src/seat.c
+index fe85dc2..64b949c 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -617,10 +617,12 @@ handle_focus_change(struct wl_listener *listener, void *data)
+ 	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
+ 
+ 	/*
+-	 * Prevent focus switch to non-view surface (e.g. layer-shell
+-	 * or xwayland-unmanaged) from updating view state
++	 * Prevent focus switch to non-view surface (e.g. xwayland-unmanaged)
++	 * from updating view state. A layer surface taking focus deactivates
++	 * the active view, as a click on XP's desktop or Start menu does.
+ 	 */
+-	if (surface && !view) {
++	if (surface && !view
++			&& !wlr_layer_surface_v1_try_from_wlr_surface(surface)) {
+ 		return;
+ 	}
+ 
