@@ -42,7 +42,7 @@ popover.background > contents {
 }
 
 /* Menus: XP's flat menus (FlatMenu 1). A 1px border and 2px of padding; items 17px tall, their
- * text 17px in, shortcuts 20px from the right; separators 9px, the line 3px down. XP puts the
+ * text 1px down and 17px in, shortcuts 20px from the right; separators 9px, the line 3px down. XP puts the
  * shortcuts in a column 8px after the widest label; GTK puts each 8px after its own label, so a
  * menu whose widest label has no shortcut comes out narrower than XP's. */
 popover.menu > contents {
@@ -50,8 +50,8 @@ popover.menu > contents {
 }
 
 popover.menu modelbutton {
-  min-height: 17px;
-  padding: 0 20px 0 17px;
+  min-height: 13px;
+  padding: 1px 20px 3px 17px;
 }
 
 popover.menu modelbutton:selected {
@@ -83,8 +83,8 @@ menubar {
 }
 
 menubar > item {
-  min-height: 14px;
-  padding: 2px 6px 3px;
+  min-height: 13px;
+  padding: 2px 6px 4px;
 }
 
 menubar > item:selected {

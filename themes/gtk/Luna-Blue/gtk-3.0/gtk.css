@@ -39,8 +39,8 @@ menu,
 }
 
 menu menuitem {
-  min-height: 17px;
-  padding: 0 20px 0 0;
+  min-height: 13px;
+  padding: 1px 20px 3px 0;
 }
 
 /* GTK 3 keeps a column for check marks on every item, as wide as the check node: XP's 17px
@@ -77,8 +77,8 @@ menubar {
 }
 
 menubar > menuitem {
-  min-height: 14px;
-  padding: 2px 6px 3px;
+  min-height: 13px;
+  padding: 2px 6px 4px;
 }
 
 menubar > menuitem:hover {

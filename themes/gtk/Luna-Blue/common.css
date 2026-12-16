@@ -11,16 +11,16 @@ label:disabled {
   color: #aca899;
 }
 
-/* Text lines: GDI's Tahoma 8pt is 13px tall, Pango's 14px (its descent is a pixel more), so
- * paddings below text are a pixel less than XP's. */
+/* Text lines are 13px tall, as GDI's Tahoma 8pt: the patched Pango takes ascent and descent from
+ * the fonts' VDMX tables, as GDI does. */
 
 /* Push buttons, 75x23 in XP's dialogs. Luna's bitmap leaves its outer pixel to a faint shadow,
  * so the 1px border is a pixel in, with rounded corners; text centred, 5px down. The gradient
  * and edges are look-alikes of the bitmap's. */
 button {
   margin: 1px;
-  padding: 3px 3px 2px;
-  min-height: 14px;
+  padding: 3px;
+  min-height: 13px;
   min-width: 0;
   border: 1px solid #003c74;
   border-radius: 3px;
@@ -63,8 +63,8 @@ button:disabled {
 
 /* Edits, 20px tall in XP's dialogs: a 1px border, white; text 3px in from the edit's edge. */
 entry {
-  min-height: 14px;
-  padding: 2px;
+  min-height: 13px;
+  padding: 2px 2px 3px;
   border: 1px solid #7f9db9;
   border-radius: 0;
   background-color: #ffffff;
