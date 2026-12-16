@@ -249,6 +249,9 @@ else
     "BLUE_TASKBANDBUTTON_BMP=task-pressed.png --transparent ff00ff --frame 2/6 --rows 0:17,16:19,18:28"
     "BLUE_TASKBANDBUTTON_BMP=task-checked.png --transparent ff00ff --frame 4/6 --rows 0:17,16:19,18:28"
     "BLUE_TASKBANDBUTTON_BMP=task-checked-hot.png --transparent ff00ff --frame 5/6 --rows 0:17,16:19,18:28"
+    # A button that wants attention, lit by a flash ([TaskBand.FlashButton]): XP stretches it
+    # over the whole button within SizingMargins 4, 4, 4, 4, repeating rows 8 and 18.
+    "BLUE_TASKBANDFLASHBUTTON_BMP=task-flash.png --transparent ff00ff --rows 0:9,8:19,18:28"
     # A group's menu ([TaskBandGroupMenu::Toolbar]): its frame, which the shell tiles within
     # SizingMargins 3, 3, 3, 3, and its items' hot and pressed backgrounds, 23 rows that XP
     # stretches to the item's 26 (sampling each row's centre: the 2 clear rows at each end stay

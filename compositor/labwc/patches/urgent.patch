@@ -1,0 +1,257 @@
+Mark windows that want the user's attention, and report them to panels
+
+- A view is urgent when it asked for focus and was refused: an xdg-activation request without
+  a valid seat (no recent input), or one a window rule ignores; for Xwayland, also
+  _NET_WM_STATE_DEMANDS_ATTENTION and the ICCCM urgency hint. Focusing it clears the state.
+- wlr-foreign-toplevel-management reports it with the urgent state of
+  nix/patches/wlroots-foreign-toplevel-urgent.patch, which this patch needs.
+
+Against labwc 0.20.2, after caption.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/include/foreign-toplevel/wlr-foreign.h b/include/foreign-toplevel/wlr-foreign.h
+index 2da4475..19706d4 100644
+--- a/include/foreign-toplevel/wlr-foreign.h
++++ b/include/foreign-toplevel/wlr-foreign.h
+@@ -27,6 +27,7 @@ struct wlr_foreign_toplevel {
+ 		struct wl_listener minimized;
+ 		struct wl_listener fullscreened;
+ 		struct wl_listener activated;
++		struct wl_listener urgent;
+ 	} on_view;
+ };
+ 
+diff --git a/include/view.h b/include/view.h
+index 46943ab..dcd904b 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -190,6 +190,8 @@ struct view {
+ 	enum ssd_preference ssd_preference;
+ 	bool shaded;
+ 	bool minimized;
++	/* Wants the user's attention: it asked for focus and didn't get it */
++	bool urgent;
+ 	bool was_minimized_by_show_desktop_action;
+ 	enum view_axis maximized;
+ 	bool fullscreen;
+@@ -286,6 +288,7 @@ struct view {
+ 		struct wl_signal minimized;
+ 		struct wl_signal fullscreened;
+ 		struct wl_signal activated;     /* bool *activated */
++		struct wl_signal urgent;
+ 		struct wl_signal always_on_top;
+ 		/*
+ 		 * This is emitted when app_id, or icon set via xdg_toplevel_icon
+@@ -478,6 +481,8 @@ void view_toggle_keybinds(struct view *view);
+ bool view_inhibits_actions(struct view *view, struct wl_list *actions);
+ 
+ void view_set_activated(struct view *view, bool activated);
++/* Mark a view as wanting attention, or not; the active view never does */
++void view_set_urgent(struct view *view, bool urgent);
+ void view_set_output(struct view *view, struct output *output);
+ void view_close(struct view *view);
+ 
+diff --git a/include/xwayland.h b/include/xwayland.h
+index 379a2e8..f90ff41 100644
+--- a/include/xwayland.h
++++ b/include/xwayland.h
+@@ -55,10 +55,11 @@ struct xwayland_view {
+ 	struct wl_listener set_window_type;
+ 	struct wl_listener set_icon;
+ 	struct wl_listener focus_in;
++	struct wl_listener request_demands_attention;
++	struct wl_listener set_hints;
+ 
+ 	/* Not (yet) implemented */
+ /*	struct wl_listener set_role; */
+-/*	struct wl_listener set_hints; */
+ 
+ 	/* Events coming in from the view itself */
+ 	struct {
+diff --git a/src/foreign-toplevel/wlr-foreign.c b/src/foreign-toplevel/wlr-foreign.c
+index 3e589ef..b1fa1cf 100644
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -81,6 +81,7 @@ handle_handle_destroy(struct wl_listener *listener, void *data)
+ 	wl_list_remove(&wlr_toplevel->on_view.minimized.link);
+ 	wl_list_remove(&wlr_toplevel->on_view.fullscreened.link);
+ 	wl_list_remove(&wlr_toplevel->on_view.activated.link);
++	wl_list_remove(&wlr_toplevel->on_view.urgent.link);
+ 
+ 	wlr_toplevel->handle = NULL;
+ }
+@@ -179,6 +180,17 @@ handle_activated(struct wl_listener *listener, void *data)
+ 		*activated);
+ }
+ 
++static void
++handle_urgent(struct wl_listener *listener, void *data)
++{
++	struct wlr_foreign_toplevel *wlr_toplevel =
++		wl_container_of(listener, wlr_toplevel, on_view.urgent);
++	assert(wlr_toplevel->handle);
++
++	wlr_foreign_toplevel_handle_v1_set_urgent(wlr_toplevel->handle,
++		wlr_toplevel->view->urgent);
++}
++
+ /* Internal API */
+ void
+ wlr_foreign_toplevel_init(struct wlr_foreign_toplevel *wlr_toplevel,
+@@ -204,6 +216,7 @@ wlr_foreign_toplevel_init(struct wlr_foreign_toplevel *wlr_toplevel,
+ 	handle_fullscreened(&wlr_toplevel->on_view.fullscreened, NULL);
+ 	handle_activated(&wlr_toplevel->on_view.activated,
+ 		&(bool){view == server.active_view});
++	handle_urgent(&wlr_toplevel->on_view.urgent, NULL);
+ 
+ 	/* Client side requests */
+ 	CONNECT_SIGNAL(wlr_toplevel->handle, &wlr_toplevel->on, request_maximize);
+@@ -222,6 +235,7 @@ wlr_foreign_toplevel_init(struct wlr_foreign_toplevel *wlr_toplevel,
+ 	CONNECT_SIGNAL(view, &wlr_toplevel->on_view, minimized);
+ 	CONNECT_SIGNAL(view, &wlr_toplevel->on_view, fullscreened);
+ 	CONNECT_SIGNAL(view, &wlr_toplevel->on_view, activated);
++	CONNECT_SIGNAL(view, &wlr_toplevel->on_view, urgent);
+ }
+ 
+ void
+diff --git a/src/view.c b/src/view.c
+index 21005f2..1c5f5e6 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -469,6 +469,9 @@ view_set_activated(struct view *view, bool activated)
+ 	}
+ 
+ 	wl_signal_emit_mutable(&view->events.activated, &activated);
++	if (activated) {
++		view_set_urgent(view, false);
++	}
+ 
+ 	if (rc.kb_layout_per_window) {
+ 		if (!activated) {
+@@ -483,6 +486,20 @@ view_set_activated(struct view *view, bool activated)
+ 	output_set_has_fullscreen_view(view->output, view->fullscreen);
+ }
+ 
++void
++view_set_urgent(struct view *view, bool urgent)
++{
++	assert(view);
++	if (urgent && view == server.active_view) {
++		return;
++	}
++	if (view->urgent == urgent) {
++		return;
++	}
++	view->urgent = urgent;
++	wl_signal_emit_mutable(&view->events.urgent, NULL);
++}
++
+ void
+ view_set_output(struct view *view, struct output *output)
+ {
+@@ -2476,6 +2493,7 @@ view_init(struct view *view)
+ 	wl_signal_init(&view->events.minimized);
+ 	wl_signal_init(&view->events.fullscreened);
+ 	wl_signal_init(&view->events.activated);
++	wl_signal_init(&view->events.urgent);
+ 	wl_signal_init(&view->events.always_on_top);
+ 	wl_signal_init(&view->events.set_icon);
+ 	wl_signal_init(&view->events.destroy);
+@@ -2566,6 +2584,7 @@ view_destroy(struct view *view)
+ 	assert(wl_list_empty(&view->events.minimized.listener_list));
+ 	assert(wl_list_empty(&view->events.fullscreened.listener_list));
+ 	assert(wl_list_empty(&view->events.activated.listener_list));
++	assert(wl_list_empty(&view->events.urgent.listener_list));
+ 	assert(wl_list_empty(&view->events.always_on_top.listener_list));
+ 	assert(wl_list_empty(&view->events.set_icon.listener_list));
+ 	assert(wl_list_empty(&view->events.destroy.listener_list));
+diff --git a/src/xdg.c b/src/xdg.c
+index ccba0de..a3d6146 100644
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -975,6 +975,7 @@ handle_xdg_activation_request(struct wl_listener *listener, void *data)
+ 
+ 	if (!token_data->had_valid_seat) {
+ 		wlr_log(WLR_INFO, "Denying focus request, seat wasn't supplied");
++		view_set_urgent(view, true);
+ 		return;
+ 	}
+ 
+@@ -992,6 +993,7 @@ handle_xdg_activation_request(struct wl_listener *listener, void *data)
+ 
+ 	if (window_rules_get_property(view, "ignoreFocusRequest") == LAB_PROP_TRUE) {
+ 		wlr_log(WLR_INFO, "Ignoring focus request due to window rule configuration");
++		view_set_urgent(view, true);
+ 		return;
+ 	}
+ 
+diff --git a/src/xwayland.c b/src/xwayland.c
+index 9bca84e..4fc9254 100644
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -433,6 +433,8 @@ handle_destroy(struct wl_listener *listener, void *data)
+ 	wl_list_remove(&xwayland_view->set_decorations.link);
+ 	wl_list_remove(&xwayland_view->set_override_redirect.link);
+ 	wl_list_remove(&xwayland_view->set_strut_partial.link);
++	wl_list_remove(&xwayland_view->request_demands_attention.link);
++	wl_list_remove(&xwayland_view->set_hints.link);
+ 	wl_list_remove(&xwayland_view->set_window_type.link);
+ 	wl_list_remove(&xwayland_view->set_icon.link);
+ 	wl_list_remove(&xwayland_view->focus_in.link);
+@@ -521,12 +523,38 @@ handle_request_activate(struct wl_listener *listener, void *data)
+ 
+ 	if (window_rules_get_property(view, "ignoreFocusRequest") == LAB_PROP_TRUE) {
+ 		wlr_log(WLR_INFO, "Ignoring focus request due to window rule configuration");
++		view_set_urgent(view, true);
+ 		return;
+ 	}
+ 
+ 	desktop_focus_view(view, /*raise*/ true);
+ }
+ 
++static void
++update_urgent(struct xwayland_view *xwayland_view)
++{
++	struct wlr_xwayland_surface *xsurface = xwayland_view->xwayland_surface;
++	bool urgent = xsurface->demands_attention || (xsurface->hints
++		&& (xsurface->hints->flags & XCB_ICCCM_WM_HINT_X_URGENCY));
++	view_set_urgent(&xwayland_view->base, urgent);
++}
++
++static void
++handle_request_demands_attention(struct wl_listener *listener, void *data)
++{
++	struct xwayland_view *xwayland_view =
++		wl_container_of(listener, xwayland_view, request_demands_attention);
++	update_urgent(xwayland_view);
++}
++
++static void
++handle_set_hints(struct wl_listener *listener, void *data)
++{
++	struct xwayland_view *xwayland_view =
++		wl_container_of(listener, xwayland_view, set_hints);
++	update_urgent(xwayland_view);
++}
++
+ static void
+ handle_request_close(struct wl_listener *listener, void *data)
+ {
+@@ -923,6 +951,9 @@ xwayland_view_set_activated(struct view *view, bool activated)
+ 	}
+ 
+ 	wlr_xwayland_surface_activate(xwayland_surface, activated);
++	if (activated && xwayland_surface->demands_attention) {
++		wlr_xwayland_surface_set_demands_attention(xwayland_surface, false);
++	}
+ 	/*
+ 	 * Make sure that the X11-protocol messages (SetInputFocus etc.)
+ 	 * are sent immediately. This mitigates a race where the XWayland
+@@ -1030,6 +1061,8 @@ xwayland_view_create(struct wlr_xwayland_surface *xsurface, bool mapped)
+ 	CONNECT_SIGNAL(xsurface, xwayland_view, set_window_type);
+ 	CONNECT_SIGNAL(xsurface, xwayland_view, set_icon);
+ 	CONNECT_SIGNAL(xsurface, xwayland_view, focus_in);
++	CONNECT_SIGNAL(xsurface, xwayland_view, request_demands_attention);
++	CONNECT_SIGNAL(xsurface, xwayland_view, set_hints);
+ 
+ 	/* Events from the view itself */
+ 	CONNECT_SIGNAL(view, &xwayland_view->on_view, always_on_top);

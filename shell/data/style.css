@@ -80,6 +80,11 @@
   box-shadow: inset 0 0 0 1px #1E52B7, inset 1px 1px #8CB4F8;
 }
 .task.look-alike:hover .content { background: #5A9AF8; }
+/* Lit by a flash: [TaskBand.FlashButton]'s orange, with its light top-left and dark edges. */
+.task.look-alike.flashing .content {
+  background: #E37A08;
+  box-shadow: inset 0 0 0 1px #A35600, inset 1px 1px #FFC96A;
+}
 .task.look-alike.checked .content,
 .task.look-alike.open .content,
 .task.look-alike:active .content {

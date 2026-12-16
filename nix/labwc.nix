@@ -1,12 +1,29 @@
 # labwc with winxp-wayland's patches (compositor/labwc/patches/), which let a theme draw the
-# window frame from images as XP's visual styles do. The patches are written against this
-# version: check them when nixpkgs updates labwc. It draws text with the patched Pango
-# (pango.nix), as wide as XP's.
-{ labwc, pango }:
+# window frame from images as XP's visual styles do, and report windows that want attention.
+# The patches are written against this version: check them when nixpkgs updates labwc. It draws
+# text with the patched Pango (pango.nix), as wide as XP's.
+#
+# Its wlroots is patched too (patches/wlroots-foreign-toplevel-urgent.patch), only for labwc: an
+# urgent state in wlr-foreign-toplevel-management, which the shell shows as a flashing button.
+{
+  labwc,
+  pango,
+  wlroots_0_20,
+}:
 
-(labwc.override { inherit pango; }).overrideAttrs (old: {
-  patches = (old.patches or [ ]) ++ [
-    ../compositor/labwc/patches/frame-images.patch
-    ../compositor/labwc/patches/caption.patch
-  ];
-})
+let
+  wlroots = wlroots_0_20.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./patches/wlroots-foreign-toplevel-urgent.patch ];
+  });
+in
+(labwc.override {
+  inherit pango;
+  wlroots_0_20 = wlroots;
+}).overrideAttrs
+  (old: {
+    patches = (old.patches or [ ]) ++ [
+      ../compositor/labwc/patches/frame-images.patch
+      ../compositor/labwc/patches/caption.patch
+      ../compositor/labwc/patches/urgent.patch
+    ];
+  })

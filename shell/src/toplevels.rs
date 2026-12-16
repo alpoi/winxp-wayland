@@ -27,7 +27,13 @@ pub struct Info {
     pub activated: bool,
     pub minimized: bool,
     pub maximized: bool,
+    /// It wants the user's attention: it asked for focus and labwc refused.
+    pub urgent: bool,
 }
+
+/// The state value labwc's patched wlroots sends for an urgent window, one that wants attention
+/// (nix/patches/wlroots-foreign-toplevel-urgent.patch). The protocol itself has no such state.
+const STATE_URGENT: u32 = 0x5850;
 
 /// What changed, in the order labwc reported it.
 pub enum Change {
@@ -259,6 +265,7 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
                 window.pending.activated = has(zwlr_foreign_toplevel_handle_v1::State::Activated);
                 window.pending.minimized = has(zwlr_foreign_toplevel_handle_v1::State::Minimized);
                 window.pending.maximized = has(zwlr_foreign_toplevel_handle_v1::State::Maximized);
+                window.pending.urgent = states.contains(&STATE_URGENT);
             }
             Event::Done => {
                 window.announced = true;

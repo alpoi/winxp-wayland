@@ -10,10 +10,15 @@
 //! together, a new one after the others, and when the buttons would get narrower than
 //! [GROUP_BELOW] the program with the most windows gets a single button for them all: a count
 //! in bold, the program's name and an arrow, which opens a menu of the windows (group_menu.rs).
+//!
+//! A window that wants attention (labwc refused it focus) flashes its button, and its group's,
+//! as XP does when it refuses a program SetForegroundWindow: [FLASHES] times, then lit until
+//! the window is activated.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -36,6 +41,15 @@ const GROUP_BELOW: i32 = 100;
 /// unscaled.
 const SLICES: (i32, i32) = (17, 5);
 
+/// [TaskBand.FlashButton] SizingMargins: 4 columns on each side.
+const FLASH_SLICES: (i32, i32) = (4, 4);
+
+/// A flashing button is lit, then plain, this many times, and then stays lit. Measured against
+/// XP (ForegroundFlashCount's default of 3): lit for 690 ms, plain for 490 ms.
+const FLASHES: u32 = 3;
+const FLASH_LIT: Duration = Duration::from_millis(690);
+const FLASH_PLAIN: Duration = Duration::from_millis(490);
+
 /// What a window's button and a group's button share: the frame, the icon and the content box.
 struct Face {
     button: gtk::Button,
@@ -48,6 +62,8 @@ struct Task {
     face: Face,
     label: Truncated,
     info: Info,
+    /// Counts the flashes started and stopped, so a stale flash's timer stops.
+    flash: u32,
 }
 
 /// A program's windows. Windows without an app ID each have a group of their own, never shown.
@@ -210,7 +226,15 @@ fn apply(state: &Rc<RefCell<State>>, band: &gtk::Box, change: Change) {
                 join(state, &mut s, band, &id, key);
             }
             let task = s.tasks.get_mut(&id).expect("just added");
+            let was_urgent = task.info.urgent;
             update(task, info);
+            if task.info.urgent != was_urgent {
+                task.flash += 1;
+                set_class(&task.face, "flashing", task.info.urgent);
+                if task.info.urgent {
+                    next_flash(state, &id, 1, task.flash);
+                }
+            }
         }
         Change::Closed(id) => {
             leave(&mut s, band, &id);
@@ -329,13 +353,17 @@ fn new_face(frames: Option<Rc<luna::TaskFrames>>) -> Face {
         button.add_css_class("look-alike");
     }
     if let Some((frame, frames)) = frame {
+        let show = move |button: &gtk::Button| {
+            let (texture, (left, right)) = frames.pick(button);
+            frame.set_slices(left, right);
+            frame.set_texture(texture);
+        };
+        let show = Rc::new(show);
         button.connect_state_flags_changed({
-            let (frame, frames) = (frame.clone(), frames.clone());
-            move |button, _| frame.set_texture(frames.pick(button))
+            let show = show.clone();
+            move |button, _| show(button)
         });
-        button.connect_notify_local(Some("css-classes"), move |button, _| {
-            frame.set_texture(frames.pick(button));
-        });
+        button.connect_notify_local(Some("css-classes"), move |button, _| show(button));
     }
     Face {
         button,
@@ -388,6 +416,7 @@ fn new_task(state: &Rc<RefCell<State>>, id: &Id, frames: Option<Rc<luna::TaskFra
         face,
         label,
         info: Info::default(),
+        flash: 0,
     }
 }
 
@@ -603,12 +632,44 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     popup_menu::popup(button, x, y, entries);
 }
 
-fn set_checked(face: &Face, checked: bool) {
-    if checked {
-        face.button.add_css_class("checked");
+fn set_class(face: &Face, class: &str, on: bool) {
+    if on {
+        face.button.add_css_class(class);
     } else {
-        face.button.remove_css_class("checked");
+        face.button.remove_css_class(class);
     }
+}
+
+/// Step `step` of a window's flash (see [FLASHES]), after the time the last step lasts: even steps
+/// light the button, odd ones don't, and the last stays lit. Stops if the flash did.
+fn next_flash(state: &Rc<RefCell<State>>, id: &Id, step: u32, generation: u32) {
+    // Each step waits out the one before it.
+    let delay = if (step - 1).is_multiple_of(2) {
+        FLASH_LIT
+    } else {
+        FLASH_PLAIN
+    };
+    let state = Rc::downgrade(state);
+    let id = id.clone();
+    glib::timeout_add_local_once(delay, move || {
+        let Some(state) = state.upgrade() else {
+            return;
+        };
+        let mut s = state.borrow_mut();
+        let Some(task) = s.tasks.get_mut(&id) else {
+            return;
+        };
+        if task.flash != generation {
+            return;
+        }
+        set_class(&task.face, "flashing", step.is_multiple_of(2));
+        if step < FLASHES * 2 {
+            next_flash(&state, &id, step + 1, generation);
+        }
+        if let Some(i) = s.groups.iter().position(|g| g.members.contains(&id)) {
+            update_group(&s, i);
+        }
+    });
 }
 
 fn update(task: &mut Task, info: Info) {
@@ -617,11 +678,12 @@ fn update(task: &mut Task, info: Info) {
     }
     task.label.set_text(&info.title);
     task.face.button.set_tooltip_text(Some(&info.title));
-    set_checked(&task.face, info.activated && !info.minimized);
+    set_class(&task.face, "checked", info.activated && !info.minimized);
     task.info = info;
 }
 
-/// A group's button shows how many windows it has, and is checked when one of them is active.
+/// A group's button shows how many windows it has, is checked when one of them is active, and
+/// lit while one of them flashes.
 fn update_group(s: &State, i: usize) {
     let group = &s.groups[i];
     let Some(key) = &group.key else {
@@ -636,7 +698,12 @@ fn update_group(s: &State, i: usize) {
         let info = &s.tasks[m].info;
         info.activated && !info.minimized
     });
-    set_checked(&group.face, checked);
+    set_class(&group.face, "checked", checked);
+    let lit = group
+        .members
+        .iter()
+        .any(|m| s.tasks[m].face.button.has_css_class("flashing"));
+    set_class(&group.face, "flashing", lit);
 }
 
 fn desktop_entry(app_id: &str) -> Option<gio_unix::DesktopAppInfo> {
@@ -664,14 +731,18 @@ fn app_icon(app_id: &str) -> gio::Icon {
 }
 
 impl luna::TaskFrames {
-    /// The frame for a button's state: pressed, else checked (its window is active), hot or not.
-    /// A group's button with its menu open is drawn hot and checked, as XP draws it.
-    fn pick(&self, button: &gtk::Button) -> &gtk::gdk::Texture {
+    /// The frame for a button's state, and its slices: pressed, else lit by a flash, else checked
+    /// (its window is active), hot or not. A group's button with its menu open is drawn hot and
+    /// checked, as XP draws it.
+    fn pick(&self, button: &gtk::Button) -> (&gtk::gdk::Texture, (i32, i32)) {
         let flags = button.state_flags();
-        let hot = flags.contains(gtk::StateFlags::PRELIGHT) || button.has_css_class("open");
-        if flags.contains(gtk::StateFlags::ACTIVE) {
+        let open = button.has_css_class("open");
+        let hot = flags.contains(gtk::StateFlags::PRELIGHT) || open;
+        let frame = if flags.contains(gtk::StateFlags::ACTIVE) {
             &self.pressed
-        } else if button.has_css_class("checked") || button.has_css_class("open") {
+        } else if button.has_css_class("flashing") && !open {
+            return (&self.flash, FLASH_SLICES);
+        } else if button.has_css_class("checked") || open {
             if hot {
                 &self.checked_hot
             } else {
@@ -681,6 +752,7 @@ impl luna::TaskFrames {
             &self.hot
         } else {
             &self.normal
-        }
+        };
+        (frame, SLICES)
     }
 }

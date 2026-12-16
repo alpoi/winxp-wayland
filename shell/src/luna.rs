@@ -42,6 +42,8 @@ pub struct TaskFrames {
     /// The active window's button.
     pub checked: gdk::Texture,
     pub checked_hot: gdk::Texture,
+    /// A button that wants attention ([TaskBand.FlashButton]), lit by a flash.
+    pub flash: gdk::Texture,
 }
 
 pub fn task_frames() -> Option<TaskFrames> {
@@ -53,6 +55,7 @@ pub fn task_frames() -> Option<TaskFrames> {
         pressed: load("pressed")?,
         checked: load("checked")?,
         checked_hot: load("checked-hot")?,
+        flash: load("flash")?,
     })
 }
 
