@@ -1,0 +1,79 @@
+Draw a mnemonic's underline as Windows does when metrics are hinted
+
+Pango marks a markup accelerator with PANGO_UNDERLINE_LOW, drawn one underline thickness
+below the run's ink, with the thickness rounded up to whole pixels: under Tahoma Bold's 11px
+"P" that is two pixels thick, two below the baseline. Windows' DrawText instead draws the
+mnemonic's underline one pixel thick, one pixel below the baseline (at the font's ascent plus
+one), through any descenders, from the glyph's origin and as wide as its advance, whatever
+the font's own underline metrics say (measured in XP with dev/vm/xp.sh probe text, for
+Tahoma, Tahoma Bold, Trebuchet MS and Times New Roman from 8px to 40px). With hinted metrics,
+draw PANGO_UNDERLINE_LOW that way, and count it in the run's ink.
+
+Against Pango 1.58.2, after pango-hinted-advances.patch. Like Pango, this patch is licensed
+LGPL-2.1-or-later.
+
+diff --git a/pango/pango-layout.c b/pango/pango-layout.c
+index e604af4..96b0766 100644
+--- a/pango/pango-layout.c
++++ b/pango/pango-layout.c
+@@ -5715,7 +5715,10 @@ pango_layout_run_get_extents_and_height (PangoLayoutRun *run,
+           run_ink->height += underline_thickness;
+         }
+ 
+-      if (properties.uline_low)
++      if (properties.uline_low && pango_font_is_hinted (run->item->analysis.font))
++        /* Drawn one pixel thick, one pixel below the baseline: see add_underline (). */
++        run_ink->height = MAX (run_ink->height, 2 * PANGO_SCALE - run_ink->y);
++      else if (properties.uline_low)
+         run_ink->height += 2 * underline_thickness;
+       if (properties.uline_single)
+         run_ink->height = MAX (run_ink->height,
+diff --git a/pango/pango-renderer.c b/pango/pango-renderer.c
+index 5884478..95d07e2 100644
+--- a/pango/pango-renderer.c
++++ b/pango/pango-renderer.c
+@@ -25,6 +25,7 @@
+ #include "pango-renderer.h"
+ #include "pango-impl-utils.h"
+ #include "pango-layout-private.h"
++#include "pango-font-private.h"
+ 
+ #define N_RENDER_PARTS 5
+ 
+@@ -353,6 +354,7 @@ handle_line_state_change (PangoRenderer  *renderer,
+ static void
+ add_underline (PangoRenderer    *renderer,
+                LineState        *state,
++               PangoFont        *font,
+                PangoFontMetrics *metrics,
+                int               base_x,
+                int               base_y,
+@@ -381,7 +383,18 @@ add_underline (PangoRenderer    *renderer,
+       new_rect.y -= underline_position;
+       break;
+     case PANGO_UNDERLINE_LOW:
+-      new_rect.y += ink_rect->y + ink_rect->height + underline_thickness;
++      if (pango_font_is_hinted (font))
++        {
++          /* As Windows draws a mnemonic's underline (DrawText): one pixel thick, one pixel
++           * below the baseline, through any descenders, as wide as the glyphs' advances.
++           */
++          new_rect.x = base_x + logical_rect->x;
++          new_rect.width = logical_rect->width;
++          new_rect.y += PANGO_SCALE;
++          new_rect.height = PANGO_SCALE;
++        }
++      else
++        new_rect.y += ink_rect->y + ink_rect->height + underline_thickness;
+       break;
+     case PANGO_UNDERLINE_SINGLE_LINE:
+     case PANGO_UNDERLINE_DOUBLE_LINE:
+@@ -704,7 +717,7 @@ pango_renderer_draw_layout_line (PangoRenderer   *renderer,
+                                             run->item->analysis.language);
+ 
+           if (renderer->underline != PANGO_UNDERLINE_NONE)
+-            add_underline (renderer, &state, metrics,
++            add_underline (renderer, &state, run->item->analysis.font, metrics,
+                            x + x_off, y - y_off,
+                            ink, logical);
+ 
