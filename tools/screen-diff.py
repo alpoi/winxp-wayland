@@ -21,6 +21,13 @@ import sys
 from PIL import Image
 
 
+def pixel(image, x, y):
+    """A pixel of an RGB image."""
+    p = image.getpixel((x, y))
+    assert isinstance(p, tuple)
+    return p
+
+
 def box(args, i):
     return tuple(int(a) for a in args[i : i + 4])
 
@@ -55,7 +62,7 @@ def zoom(a, b, x, y, w, h, bx, by, out):
     both = Image.new("RGB", (w, 2 * h + 1))
     both.paste(a.crop((x, y, x + w, y + h)), (0, 0))
     both.paste(b.crop((bx, by, bx + w, by + h)), (0, h + 1))
-    both.resize((w * 8, (2 * h + 1) * 8), Image.NEAREST).save(out)
+    both.resize((w * 8, (2 * h + 1) * 8), Image.Resampling.NEAREST).save(out)
 
 
 def diff(args):
@@ -95,15 +102,19 @@ def grid(args):
     counts = {}
     for j in range(h):
         for i in range(w):
-            p = im.getpixel((x + i, y + j))
+            p = pixel(im, x + i, y + j)
             counts[p] = counts.get(p, 0) + 1
     # The commonest colour is ".", the next "#", and so on; rarer ones beyond the list are "?".
-    key = {p: chars[n] if n < len(chars) else "?" for n, (p, _) in
-           enumerate(sorted(counts.items(), key=lambda c: -c[1]))}
-    print(" " * 5 + "".join(str((x + i) // 10 % 10) if (x + i) % 10 == 0 else " " for i in range(w)))
+    key = {
+        p: chars[n] if n < len(chars) else "?"
+        for n, (p, _) in enumerate(sorted(counts.items(), key=lambda c: -c[1]))
+    }
+    print(
+        " " * 5 + "".join(str((x + i) // 10 % 10) if (x + i) % 10 == 0 else " " for i in range(w))
+    )
     for j in range(h):
-        print(f"{y + j:4} " + "".join(key[im.getpixel((x + i, y + j))] for i in range(w)))
-    print("  ".join(f"{c}={'#%02X%02X%02X' % p}" for p, c in key.items() if c != "?"))
+        print(f"{y + j:4} " + "".join(key[pixel(im, x + i, y + j)] for i in range(w)))
+    print("  ".join(f"{c}=#{p[0]:02X}{p[1]:02X}{p[2]:02X}" for p, c in key.items() if c != "?"))
 
 
 def main(args):

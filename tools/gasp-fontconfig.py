@@ -29,7 +29,10 @@ def gasp(path):
         tag, _, offset, _ = struct.unpack(">4sIII", data[12 + 16 * i : 28 + 16 * i])
         if tag == b"gasp":
             (n,) = struct.unpack(">H", data[offset + 2 : offset + 4])
-            return [struct.unpack(">HH", data[offset + 4 + 4 * j : offset + 8 + 4 * j]) for j in range(n)]
+            return [
+                struct.unpack(">HH", data[offset + 4 + 4 * j : offset + 8 + 4 * j])
+                for j in range(n)
+            ]
     return None
 
 
@@ -49,9 +52,13 @@ def rules(path):
         if edits:
             tests = [f'<test name="file" compare="contains"><string>{name}</string></test>']
             if low:
-                tests.append(f'<test name="pixelsize" compare="more_eq"><double>{low + 0.5}</double></test>')
+                tests.append(
+                    f'<test name="pixelsize" compare="more_eq"><double>{low + 0.5}</double></test>'
+                )
             if high < 0xFFFF:
-                tests.append(f'<test name="pixelsize" compare="less"><double>{high + 0.5}</double></test>')
+                tests.append(
+                    f'<test name="pixelsize" compare="less"><double>{high + 0.5}</double></test>'
+                )
             out.append(f"  <!-- {os.path.basename(path)}: ppem {low + 1} to {high} -->")
             out.append('  <match target="font">')
             out += ["    " + t for t in tests + edits]

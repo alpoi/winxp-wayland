@@ -5,6 +5,7 @@ These are drawn from scratch (no Microsoft artwork), so they can be committed.
 Usage: tools/gen-titlebar-buttons.py [OUTPUT_DIR]
 Default output: themes/labwc/Luna-Blue/labwc
 """
+
 import pathlib
 import sys
 

@@ -43,7 +43,7 @@ def load(path):
 def resample(x, rate, to):
     if rate == to:
         return x
-    n = int(round(len(x) * to / rate))
+    n = round(len(x) * to / rate)
     return np.interp(np.arange(n) * rate / to, np.arange(len(x)), x)
 
 
@@ -54,7 +54,7 @@ def ncc(capture, ref):
     dot = np.fft.irfft(np.fft.rfft(capture, size) * np.conj(np.fft.rfft(ref, size)), size)
     dot = dot[: len(capture) - len(ref) + 1]
     energy = np.concatenate(([0], np.cumsum(capture**2)))
-    local = energy[len(ref):] - energy[: len(capture) - len(ref) + 1]
+    local = energy[len(ref) :] - energy[: len(capture) - len(ref) + 1]
     norm = np.sqrt(np.maximum(local, 1e-12)) * np.linalg.norm(ref)
     return dot / norm, dot
 
@@ -91,7 +91,9 @@ def main(argv):
                 gains.append(20 * np.log10(max(dot[k], 1e-12) / np.dot(piece, piece)))
         if total and len(starts) >= minimum * total:
             name = os.path.splitext(os.path.basename(path))[0]
-            found.append((np.median(starts) / rate, name, f"{len(starts)}/{total}", np.median(gains)))
+            found.append(
+                (np.median(starts) / rate, name, f"{len(starts)}/{total}", np.median(gains))
+            )
     for t, name, s, g in sorted(found):
         print(f"{t:8.3f}s  {name}  found {s}  gain {g:+.1f} dB")
     if not found:

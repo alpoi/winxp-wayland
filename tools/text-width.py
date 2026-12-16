@@ -54,14 +54,17 @@ def glyph_index(data, cmap):
 def main(args):
     if len(args) < 3:
         sys.exit(__doc__.strip())
-    data = open(args[0], "rb").read()
+    with open(args[0], "rb") as f:
+        data = f.read()
     ppem = int(args[1])
     t = tables(data)
     if "hdmx" not in t:
         sys.exit("the font has no hdmx table: GDI computes its widths from the hinted outlines")
     hdmx = t["hdmx"]
     records, size = struct.unpack_from(">hI", data, hdmx + 2)
-    record = next((hdmx + 8 + i * size for i in range(records) if data[hdmx + 8 + i * size] == ppem), None)
+    record = next(
+        (hdmx + 8 + i * size for i in range(records) if data[hdmx + 8 + i * size] == ppem), None
+    )
     if record is None:
         sys.exit(f"no hdmx record for {ppem} pixels")
     glyph = glyph_index(data, t["cmap"])

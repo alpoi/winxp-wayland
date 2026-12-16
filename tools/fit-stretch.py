@@ -18,6 +18,13 @@ import sys
 from PIL import Image
 
 
+def pixel(image, x, y):
+    """A pixel of an RGB or RGBA image."""
+    p = image.getpixel((x, y))
+    assert isinstance(p, tuple)
+    return p
+
+
 def axis(n_src, n_dst, lo, hi, rule):
     mid_s, mid_d = n_src - lo - hi, n_dst - lo - hi
     pick = {
@@ -25,11 +32,13 @@ def axis(n_src, n_dst, lo, hi, rule):
         "centre": lambda i: ((2 * i + 1) * mid_s - 1) // (2 * mid_d),
         "ceil": lambda i: min(mid_s - 1, -(-i * mid_s // mid_d)),
     }[rule]
-    return list(range(lo)) + [lo + pick(i) for i in range(mid_d)] + [n_src - hi + j for j in range(hi)]
+    return (
+        list(range(lo)) + [lo + pick(i) for i in range(mid_d)] + [n_src - hi + j for j in range(hi)]
+    )
 
 
 def main(args):
-    if len(args) < 11:
+    if len(args) < 10:
         sys.exit(__doc__.strip())
     shot = Image.open(args[0]).convert("RGB")
     x, y, w, h = (int(a) for a in args[1:5])
@@ -51,9 +60,13 @@ def main(args):
                 for i in range(w):
                     if skip[0] <= i <= skip[1]:
                         continue
-                    p = src.getpixel((cols[i], rows[j]))
+                    p = pixel(src, cols[i], rows[j])
                     # Luna marks transparency with magenta when not saved with --transparent.
-                    if p[3] == 255 and p[:3] != (255, 0, 255) and shot.getpixel((x + i, y + j)) != p[:3]:
+                    if (
+                        p[3] == 255
+                        and p[:3] != (255, 0, 255)
+                        and pixel(shot, x + i, y + j) != p[:3]
+                    ):
                         bad += 1
             print(f"columns {rx:6} rows {ry:6}: {bad} differ")
 

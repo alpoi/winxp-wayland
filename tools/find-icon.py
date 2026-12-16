@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("pe_bitmap", Path(__file__).with_name("pe-bitmap.py"))
+assert spec and spec.loader
 pe_bitmap = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pe_bitmap)
 
@@ -37,7 +38,10 @@ def read_png(path):
     stride, raw = width * bpp, zlib.decompress(idat)
     rows, prev = [], bytearray(stride)
     for y in range(height):
-        kind, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)])
+        kind, line = (
+            raw[y * (stride + 1)],
+            bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)]),
+        )
         for x in range(stride):
             a = line[x - bpp] if x >= bpp else 0
             b, c = prev[x], prev[x - bpp] if x >= bpp else 0
@@ -69,7 +73,16 @@ def icons(path):
                 best[w] = (bpp, image)
         for size, (_, image) in best.items():
             w, h, rows = pe_bitmap.decode_icon(pe.find(3, image))
-            yield name, size, [(x, y, rows[y][x][:3]) for y in range(h) for x in range(w) if rows[y][x][3] == 255]
+            yield (
+                name,
+                size,
+                [
+                    (x, y, rows[y][x][:3])
+                    for y in range(h)
+                    for x in range(w)
+                    if rows[y][x][3] == 255
+                ],
+            )
 
 
 def main(argv):
@@ -85,7 +98,14 @@ def main(argv):
             sample = opaque[:: max(1, len(opaque) // 30)]
             placed = min(
                 (
-                    (sum(sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in sample), ox, oy)
+                    (
+                        sum(
+                            sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c))
+                            for x, y, c in sample
+                        ),
+                        ox,
+                        oy,
+                    )
                     for oy in range(max(0, y0 - 4), min(len(shot) - size, y0 + 5))
                     for ox in range(max(0, x0 - 4), min(len(shot[0]) - size, x0 + 5))
                 ),
@@ -94,7 +114,9 @@ def main(argv):
             if placed is None:  # too big to fit there, e.g. a 48px icon near the screen's edge
                 continue
             _, ox, oy = placed
-            err = sum(sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in opaque)
+            err = sum(
+                sum(abs(p - q) for p, q in zip(shot[oy + y][ox + x], c)) for x, y, c in opaque
+            )
             results.append((err / len(opaque), Path(path).name, name, size, ox, oy))
     for err, file, name, size, ox, oy in sorted(results)[:3]:
         print(f"{file} icon {name}, {size}px, at {ox},{oy}: error {err:.1f}")

@@ -177,7 +177,7 @@ def save_icon(pe, name, size, out):
     count = struct.unpack_from("<H", group, 4)[0]
     best = None
     for i in range(count):
-        w, h, _, _, _, bpp, _, image = struct.unpack_from("<BBBBHHIH", group, 6 + i * 14)
+        w, _, _, _, _, bpp, _, image = struct.unpack_from("<BBBBHHIH", group, 6 + i * 14)
         if (w or 256) == size and (best is None or bpp > best[0]):
             best = (bpp, image)
     if best is None:
