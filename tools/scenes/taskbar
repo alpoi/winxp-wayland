@@ -1,0 +1,6 @@
+# The idle taskbar with no windows open. XP's tray holds more (language band, icons), so the
+# boxes stop where its task band does.
+both move 400 300
+sleep 0.5
+diff start 0 570 99 30
+diff band 99 570 546 30

@@ -55,14 +55,14 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | Session, module, portals | Work: `winxp-session.target` brings up `graphical-session.target` for each session. |
 | `tools/extract-assets` | Works on XP Pro SP3: 41 assets, the fonts' `gasp.conf`, the taskbar, task group menu and Start panel bitmaps, the account pictures and the Start menu's icons. `extracted/share/` is populated. |
 | `dev/vm/xp.sh probe` | Works: XP's window tree and rects, system metrics, parameters, colors, and every theme property of a class, part and state , the items inside toolbars, list views and popup menus (task buttons, tray icons, Start menu entries, menu items), and GDI's text metrics, advances, ink and mnemonic underline for any font (`dev/vm/xp-probe/probe.c`, autorun from a CD image, answers over COM1). Its advances agree with `tools/text-width.py`. It shows XP's clock as 24-hour ("16:07"). |
+| `tools/compare` | Works: plays a scene (`tools/scenes/`) on both VMs and diffs its boxes. `taskbar`: the empty task band matches; the Start button differs in its glyphs and, by 1 level, the flag (x 10–35). `start-menu`: the log-off bar differs only in its two icons, mostly by 1 level; the other boxes hold each VM's own programs and user. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Tooling: `tools/compare SCENE`, which drives both VMs into the same state from a short script of `ctl` and `xp.sh` steps, screenshots both and diffs a region, so one command gives one number.
-2. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-3. Mnemonic underlines as GDI draws them (`xp.sh probe text menu '&All Programs'`: 1px, one row below the baseline, as wide as the glyph's advance): thickness and position from the font's metrics as XP rounds them.
-4. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+1. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+2. Mnemonic underlines as GDI draws them (`xp.sh probe text menu '&All Programs'`: 1px, one row below the baseline, as wide as the glyph's advance): thickness and position from the font's metrics as XP rounds them.
+3. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 

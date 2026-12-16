@@ -29,10 +29,8 @@ def option(args, name, default=None):
     return args[args.index(name) + 1] if name in args else default
 
 
-def diff(args):
-    a, b = (Image.open(p).convert("RGB") for p in args[:2])
-    x, y, w, h = box(args, 2)
-    bx, by = (int(v) for v in option(args, "--at", f"{x},{y}").split(","))
+def count(a, b, x, y, w, h, bx, by):
+    """A histogram of the largest channel difference over the pixels that differ."""
     hist = {}
     for j in range(h):
         for i in range(w):
@@ -40,19 +38,34 @@ def diff(args):
             if p != q:
                 d = max(abs(c - e) for c, e in zip(p, q))
                 hist[d] = hist.get(d, 0) + 1
+    return hist
+
+
+def summary(hist, w, h):
     total = sum(hist.values())
-    print(f"{total} of {w * h} pixels differ", end="")
+    line = f"{total} of {w * h} pixels differ"
     if total:
         big = sum(n for d, n in hist.items() if d > 64)
-        print(f"; {big} by more than 64; largest {max(hist)}; by size {dict(sorted(hist.items())[:8])}")
-    else:
-        print()
+        line += f"; {big} by more than 64; largest {max(hist)}; by size {dict(sorted(hist.items())[:8])}"
+    return line
+
+
+def zoom(a, b, x, y, w, h, bx, by, out):
+    """Save the two boxes one above the other, 8x."""
+    both = Image.new("RGB", (w, 2 * h + 1))
+    both.paste(a.crop((x, y, x + w, y + h)), (0, 0))
+    both.paste(b.crop((bx, by, bx + w, by + h)), (0, h + 1))
+    both.resize((w * 8, (2 * h + 1) * 8), Image.NEAREST).save(out)
+
+
+def diff(args):
+    a, b = (Image.open(p).convert("RGB") for p in args[:2])
+    x, y, w, h = box(args, 2)
+    bx, by = (int(v) for v in option(args, "--at", f"{x},{y}").split(","))
+    print(summary(count(a, b, x, y, w, h, bx, by), w, h))
     out = option(args, "--zoom")
     if out:
-        both = Image.new("RGB", (w, 2 * h + 1))
-        both.paste(a.crop((x, y, x + w, y + h)), (0, 0))
-        both.paste(b.crop((bx, by, bx + w, by + h)), (0, h + 1))
-        both.resize((w * 8, (2 * h + 1) * 8), Image.NEAREST).save(out)
+        zoom(a, b, x, y, w, h, bx, by, out)
         print(f"zoom: {out}")
 
 

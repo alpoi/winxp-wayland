@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Drive XP and our VM into the same state, screenshot both and diff regions: one number each.
+
+  tools/compare SCENE [--ours] [--zoom]
+
+SCENE is a file in tools/scenes/ (or a path): one step per line, # starts a comment.
+
+  xp|vm|both COMMAND...           run dev/vm/xp.sh COMMAND, dev/vm/ctl COMMAND, or both
+  sleep SECONDS                   pause, on each VM's run
+  diff NAME X Y W H [--at BX,BY]  a box to compare, XP's at X,Y and ours there or at BX,BY;
+                                  without any, the whole screen
+  undo xp|vm|both COMMAND...      after the screenshot, put the VM back (also when a step fails)
+
+Each VM runs the steps on its own, XP's first, so delays hold on each. The screenshots are
+extracted/screenshots/compare-SCENE.png (XP) and vm-compare-SCENE.png (ours). --ours runs only
+our VM and reuses XP's last screenshot, for iterating on our side. --zoom also saves each box,
+XP's above ours, 8x, as compare-SCENE-NAME.png.
+
+Prints one line per box: how many pixels differ, and by how much. Needs both VMs running, and
+Pillow, from nix develop (it enters it by itself when Pillow is missing).
+"""
+
+import importlib.util
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+SHOTS = os.path.join(REPO, "extracted", "screenshots")
+RUN = {"xp": [os.path.join(REPO, "dev", "vm", "xp.sh")], "vm": [os.path.join(REPO, "dev", "vm", "ctl")]}
+
+try:
+    from PIL import Image
+except ImportError:
+    if os.environ.get("IN_NIX_SHELL"):
+        sys.exit("Pillow is missing from nix develop's Python")
+    os.execvp("nix", ["nix", "develop", "--option", "warn-dirty", "false", REPO, "-c", "python3", *sys.argv])
+
+spec = importlib.util.spec_from_file_location("screen_diff", os.path.join(HERE, "screen-diff.py"))
+screen_diff = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(screen_diff)
+
+
+def parse(path):
+    steps, undo, boxes = [], [], []
+    with open(path) as f:
+        for n, line in enumerate(f, 1):
+            words = shlex.split(line, comments=True)
+            if not words:
+                continue
+            where = f"{path}:{n}"
+            kind, rest = words[0], words[1:]
+            if kind == "undo":
+                if not rest or rest[0] not in ("xp", "vm", "both") or len(rest) < 2:
+                    sys.exit(f"{where}: undo xp|vm|both COMMAND...")
+                undo.append((rest[0], rest[1:]))
+            elif kind in ("xp", "vm", "both"):
+                if not rest:
+                    sys.exit(f"{where}: {kind} needs a command")
+                steps.append((kind, rest))
+            elif kind == "sleep" and len(rest) == 1:
+                steps.append(("sleep", [float(rest[0])]))
+            elif kind == "diff" and len(rest) in (5, 7):
+                name, (x, y, w, h) = rest[0], map(int, rest[1:5])
+                at = (x, y)
+                if len(rest) == 7:
+                    if rest[5] != "--at":
+                        sys.exit(f"{where}: diff NAME X Y W H [--at BX,BY]")
+                    at = tuple(int(v) for v in rest[6].split(","))
+                boxes.append((name, (x, y, w, h), at))
+            else:
+                sys.exit(f"{where}: can't read {line.strip()!r}")
+    return steps, undo, boxes
+
+
+def run(target, command):
+    r = subprocess.run(RUN[target] + command, stdout=subprocess.DEVNULL)
+    if r.returncode:
+        raise RuntimeError(f"{target}: {shlex.join(command)} failed ({r.returncode})")
+
+
+def play(target, steps, undo, shot):
+    """Run the scene on one VM and screenshot it, then undo, whatever happened."""
+    try:
+        for kind, args in steps:
+            if kind == "sleep":
+                time.sleep(args[0])
+            elif kind in (target, "both"):
+                run(target, args)
+        run(target, ["screenshot", shot])
+    finally:
+        for kind, args in undo:
+            if kind in (target, "both"):
+                try:
+                    run(target, args)
+                except RuntimeError as e:
+                    print(f"undo: {e}", file=sys.stderr)
+
+
+def main(argv):
+    names = [a for a in argv if not a.startswith("--")]
+    if len(names) != 1 or set(argv) - set(names) - {"--ours", "--zoom"}:
+        sys.exit(__doc__.strip())
+    path = names[0] if os.sep in names[0] else os.path.join(HERE, "scenes", names[0])
+    if not os.path.isfile(path):
+        sys.exit(f"No scene {path}")
+    scene = os.path.basename(path)
+    steps, undo, boxes = parse(path)
+    xp_png = os.path.join(SHOTS, f"compare-{scene}.png")
+    vm_png = os.path.join(SHOTS, f"vm-compare-{scene}.png")
+
+    try:
+        if "--ours" not in argv:
+            play("xp", steps, undo, f"compare-{scene}")
+        elif not os.path.exists(xp_png):
+            sys.exit(f"No XP screenshot for {scene} yet: run it once without --ours")
+        play("vm", steps, undo, f"compare-{scene}")
+    except RuntimeError as e:
+        sys.exit(str(e))
+
+    a, b = (Image.open(p).convert("RGB") for p in (xp_png, vm_png))
+    if not boxes:
+        boxes = [("screen", (0, 0, *a.size), (0, 0))]
+    width = max(len(name) for name, _, _ in boxes)
+    for name, (x, y, w, h), (bx, by) in boxes:
+        hist = screen_diff.count(a, b, x, y, w, h, bx, by)
+        print(f"{name:{width}}  {screen_diff.summary(hist, w, h)}")
+        if "--zoom" in argv:
+            screen_diff.zoom(a, b, x, y, w, h, bx, by, os.path.join(SHOTS, f"compare-{scene}-{name}.png"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

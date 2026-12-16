@@ -1,0 +1,11 @@
+# The Start menu, opened with a click, the pointer then moved off it. Its entries depend on
+# each VM's programs, user name and picture, so only some boxes can match.
+both move 400 300
+both click 40 585
+both move 600 300
+sleep 1
+diff user 0 92 380 64
+diff programs 0 156 190 374
+diff places 190 156 190 374
+diff logoff 0 530 380 40
+undo both key esc
