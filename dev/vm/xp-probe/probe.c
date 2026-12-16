@@ -16,9 +16,18 @@
  *                              set (state, part, class or global), and the part's sizes.
  *                              CLASS may name an application, as luna.msstyles' sections do:
  *                              TaskBand::Toolbar, StartPanel or Start::Button.
+ *   text FONT TEXT             GDI's measure of TEXT: the font it got, its metrics, the
+ *                              extent and each character's advance, and where DrawText puts
+ *                              ink and a & mnemonic's underline, from DrawText's origin.
+ *                              FONT: caption, smcaption, menu, status, message or icon;
+ *                              theme CLASS PART STATE; or "FACE" HEIGHT WEIGHT ITALIC (a
+ *                              LOGFONT: HEIGHT -11 is 8pt Tahoma's). TEXT is the rest of the line.
+ *   items HWND                 the items inside a toolbar (ToolbarWindow32), list view
+ *                              (SysListView32) or popup menu (#32768): index, X,Y WxH, state,
+ *                              "text"
  *   quit                       exit
  *
- * It is freestanding: no C runtime, only kernel32, user32 and uxtheme, so it imports
+ * It is freestanding: no C runtime, only kernel32, user32, gdi32 and uxtheme, so it imports
  * nothing XP lacks. Copyright (C) 2026 winxp-wayland contributors. GPL-3.0-or-later.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -26,6 +35,7 @@
 #define WINVER 0x0501
 #include <stdarg.h>
 #include <windows.h>
+#include <commctrl.h>
 #include <uxtheme.h>
 #include <vssym32.h>
 
@@ -396,17 +406,357 @@ static void cmd_theme(int argc, WCHAR **argv) {
     CloseThemeData(t);
 }
 
+/* --- Text, as GDI measures and draws it --- */
+
+/* Fonts the system names, for `text NAME TEXT`. */
+static int system_font(const WCHAR *name, LOGFONTW *f) {
+    static NONCLIENTMETRICSW m;
+    static ICONMETRICSW im;
+    m.cbSize = sizeof m;
+    im.cbSize = sizeof im;
+    if (!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof m, &m, 0) ||
+        !SystemParametersInfoW(SPI_GETICONMETRICS, sizeof im, &im, 0))
+        return 0;
+    if (!lstrcmpW(name, L"caption")) *f = m.lfCaptionFont;
+    else if (!lstrcmpW(name, L"smcaption")) *f = m.lfSmCaptionFont;
+    else if (!lstrcmpW(name, L"menu")) *f = m.lfMenuFont;
+    else if (!lstrcmpW(name, L"status")) *f = m.lfStatusFont;
+    else if (!lstrcmpW(name, L"message")) *f = m.lfMessageFont;
+    else if (!lstrcmpW(name, L"icon")) *f = im.lfFont;
+    else return 0;
+    return 1;
+}
+
+/* Draw text black on white into a 32-bit top-down DIB, at (PAD, PAD). */
+#define PAD 8
+static DWORD *draw_text(HDC dc, const WCHAR *s, int w, int h, UINT flags) {
+    BITMAPINFO bi;
+    DWORD *bits;
+    HBITMAP bmp;
+    RECT r = {PAD, PAD, w, h};
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
+    if (!bmp) return NULL;
+    DeleteObject(SelectObject(dc, bmp));
+    PatBlt(dc, 0, 0, w, h, WHITENESS);
+    SetTextColor(dc, RGB(0, 0, 0));
+    SetBkMode(dc, TRANSPARENT);
+    DrawTextW(dc, s, -1, &r, DT_LEFT | DT_TOP | DT_SINGLELINE | flags);
+    GdiFlush();
+    return bits;
+}
+
+/* The box around pixels that differ from white (b NULL) or between a and b. */
+static void say_box(const WCHAR *name, const DWORD *a, const DWORD *b, int w, int h) {
+    int x, y, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            DWORD p = a[y * w + x] & 0xffffff;
+            if (b ? p == (b[y * w + x] & 0xffffff) : p == 0xffffff) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    if (x1 >= 0)
+        say(L"%s %d,%d %dx%d\n", name, x0 - PAD, y0 - PAD, x1 - x0 + 1, y1 - y0 + 1);
+}
+
+static void cmd_text(int argc, WCHAR **argv, WCHAR **rest) {
+    static LOGFONTW f;
+    static WCHAR plain[1024], face[LF_FACESIZE];
+    static char otm_buf[2048];
+    static int dx[1024];
+    OUTLINETEXTMETRICW *otm = (OUTLINETEXTMETRICW *)otm_buf;
+    TEXTMETRICW tm;
+    SIZE z;
+    HDC dc;
+    HFONT font, old;
+    HTHEME t;
+    int k, n, i, w, h, part, state, height, weight, italic;
+    const WCHAR *s;
+    WCHAR *q;
+
+    memset(&f, 0, sizeof f);
+    if (argc >= 3 && system_font(argv[1], &f)) {
+        k = 2;
+    } else if (argc >= 6 && !lstrcmpW(argv[1], L"theme") && parse_int(argv[3], &part) &&
+               parse_int(argv[4], &state)) {
+        t = open_theme(argv[2]);
+        if (!t || FAILED(GetThemeFont(t, NULL, part, state, TMT_FONT, &f))) {
+            if (t) CloseThemeData(t);
+            say(L"error: no theme font for %s %d %d\n", argv[2], part, state);
+            return;
+        }
+        CloseThemeData(t);
+        k = 5;
+    } else if (argc >= 6 && parse_int(argv[2], &height) && parse_int(argv[3], &weight) &&
+               parse_int(argv[4], &italic)) {
+        lstrcpynW(f.lfFaceName, argv[1], LF_FACESIZE);
+        f.lfHeight = height;
+        f.lfWeight = weight;
+        f.lfItalic = (BYTE)italic;
+        f.lfCharSet = DEFAULT_CHARSET;
+        k = 5;
+    } else {
+        say(L"error: usage: text FONT TEXT, FONT one of: caption smcaption menu status "
+            L"message icon; theme CLASS PART STATE; \"FACE\" HEIGHT WEIGHT ITALIC\n");
+        return;
+    }
+    s = rest[k];
+
+    /* The text without its mnemonic prefixes, as DrawText shows it. */
+    for (n = 0, q = (WCHAR *)s; *q && n < 1023; q++) {
+        if (*q == L'&' && q[1]) q++;
+        plain[n++] = *q;
+    }
+    plain[n] = 0;
+
+    dc = CreateCompatibleDC(NULL);
+    font = CreateFontIndirectW(&f);
+    old = SelectObject(dc, font);
+    GetTextFaceW(dc, LF_FACESIZE, face);
+    say(L"font \"%s\" height=%d weight=%d italic=%d\n", face, f.lfHeight, f.lfWeight,
+        f.lfItalic);
+    GetTextMetricsW(dc, &tm);
+    say(L"metrics height=%d ascent=%d descent=%d internal-leading=%d external-leading=%d "
+        L"ave-char-width=%d overhang=%d\n",
+        tm.tmHeight, tm.tmAscent, tm.tmDescent, tm.tmInternalLeading, tm.tmExternalLeading,
+        tm.tmAveCharWidth, tm.tmOverhang);
+    if (GetOutlineTextMetricsW(dc, sizeof otm_buf, otm))
+        say(L"outline underscore-size=%d underscore-position=%d strikeout-size=%u "
+            L"strikeout-position=%d em=%u\n",
+            otm->otmsUnderscoreSize, otm->otmsUnderscorePosition, otm->otmsStrikeoutSize,
+            otm->otmsStrikeoutPosition, otm->otmEMSquare);
+    GetTextExtentExPointW(dc, plain, n, 0, NULL, dx, &z);
+    say(L"extent %dx%d\nadvances", z.cx, z.cy);
+    for (i = 0; i < n; i++) say(L" %d", dx[i] - (i ? dx[i - 1] : 0));
+    say(L"\n");
+
+    /* Ink, from DrawText; the mnemonic's underline is what drawing the prefix adds. */
+    w = z.cx + 2 * PAD + tm.tmHeight;
+    h = tm.tmHeight + 2 * PAD;
+    if (w > 4096) w = 4096;
+    {
+        static DWORD *a;
+        DWORD *b;
+        HDC dc2 = CreateCompatibleDC(NULL);
+        HFONT old2 = SelectObject(dc2, font);
+        a = draw_text(dc, s, w, h, DT_HIDEPREFIX);
+        b = draw_text(dc2, s, w, h, 0);
+        if (a) say_box(L"ink", a, NULL, w, h);
+        if (a && b) say_box(L"underline", b, a, w, h);
+        SelectObject(dc2, old2);
+        DeleteDC(dc2);
+    }
+    SelectObject(dc, old);
+    DeleteObject(font);
+    DeleteDC(dc);
+}
+
+/* --- Items inside a window: toolbar buttons, list-view items, menu items --- */
+
+#ifndef MN_GETHMENU
+#define MN_GETHMENU 0x01E1
+#endif
+
+static LRESULT send(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    DWORD_PTR r = 0;
+    if (!SendMessageTimeoutW(w, msg, wp, lp, SMTO_ABORTIFHUNG, 2000, &r)) return -1;
+    return (LRESULT)r;
+}
+
+/* Memory in the window's process, for messages that return data through a pointer. */
+struct remote {
+    HANDLE proc;
+    char *mem;
+};
+#define REMOTE_SIZE 4096
+#define REMOTE_TEXT 1024 /* offset of a text buffer of 1024 characters */
+
+static int remote_open(struct remote *r, HWND w) {
+    DWORD pid;
+    GetWindowThreadProcessId(w, &pid);
+    r->proc = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, FALSE, pid);
+    if (!r->proc) return 0;
+    r->mem = VirtualAllocEx(r->proc, NULL, REMOTE_SIZE, MEM_COMMIT, PAGE_READWRITE);
+    if (r->mem) return 1;
+    CloseHandle(r->proc);
+    return 0;
+}
+
+static void remote_close(struct remote *r) {
+    VirtualFreeEx(r->proc, r->mem, 0, MEM_RELEASE);
+    CloseHandle(r->proc);
+}
+
+static void remote_get(struct remote *r, int off, void *buf, SIZE_T n) {
+    SIZE_T done;
+    if (!ReadProcessMemory(r->proc, r->mem + off, buf, n, &done)) memset(buf, 0, n);
+}
+
+static void remote_put(struct remote *r, int off, const void *buf, SIZE_T n) {
+    SIZE_T done;
+    WriteProcessMemory(r->proc, r->mem + off, buf, n, &done);
+}
+
+static void item_rect(HWND w, RECT *rc) {
+    MapWindowPoints(w, NULL, (POINT *)rc, 2);
+    say(L"%d,%d %dx%d", rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top);
+}
+
+static WCHAR text[1024];
+
+static void toolbar_items(HWND w, struct remote *r) {
+    int i, n = (int)send(w, TB_BUTTONCOUNT, 0, 0);
+    TBBUTTON b;
+    RECT rc;
+    for (i = 0; i < n; i++) {
+        if (!send(w, TB_GETBUTTON, i, (LPARAM)r->mem)) continue;
+        remote_get(r, 0, &b, sizeof b);
+        say(L"%d ", i);
+        if (send(w, TB_GETITEMRECT, i, (LPARAM)r->mem)) {
+            remote_get(r, 0, &rc, sizeof rc);
+            item_rect(w, &rc);
+        } else {
+            say(L"-");
+        }
+        say(L" id=%d image=%d", b.idCommand, b.iBitmap);
+        if (b.fsState & TBSTATE_HIDDEN) say(L" hidden");
+        if (!(b.fsState & TBSTATE_ENABLED)) say(L" disabled");
+        if (b.fsState & TBSTATE_CHECKED) say(L" checked");
+        if (b.fsState & TBSTATE_PRESSED) say(L" pressed");
+        if (b.fsStyle & BTNS_SEP) say(L" separator");
+        if (send(w, TB_GETBUTTONTEXTW, b.idCommand, (LPARAM)(r->mem + REMOTE_TEXT)) > 0) {
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+            text[1023] = 0;
+            say(L" \"%s\"", text);
+        }
+        say(L"\n");
+    }
+    if ((int)send(w, TB_GETHOTITEM, 0, 0) >= 0) say(L"hot %d\n", (int)send(w, TB_GETHOTITEM, 0, 0));
+}
+
+static void listview_items(HWND w, struct remote *r) {
+    int i, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0);
+    LVITEMW it;
+    RECT rc;
+    UINT st;
+    for (i = 0; i < n; i++) {
+        say(L"%d ", i);
+        rc.left = LVIR_BOUNDS;
+        remote_put(r, 0, &rc, sizeof rc);
+        if (send(w, LVM_GETITEMRECT, i, (LPARAM)r->mem)) {
+            remote_get(r, 0, &rc, sizeof rc);
+            item_rect(w, &rc);
+        } else {
+            say(L"-");
+        }
+        st = (UINT)send(w, LVM_GETITEMSTATE, i, LVIS_SELECTED | LVIS_FOCUSED);
+        if (st & LVIS_SELECTED) say(L" selected");
+        if (st & LVIS_FOCUSED) say(L" focused");
+        memset(&it, 0, sizeof it);
+        it.iSubItem = 0;
+        it.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
+        it.cchTextMax = 1024;
+        remote_put(r, 0, &it, sizeof it);
+        if (send(w, LVM_GETITEMTEXTW, i, (LPARAM)r->mem) > 0) {
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+            text[1023] = 0;
+            say(L" \"%s\"", text);
+        }
+        say(L"\n");
+    }
+}
+
+static void menu_items(HWND w) {
+    HMENU m = (HMENU)send(w, MN_GETHMENU, 0, 0);
+    int i, n;
+    RECT rc;
+    UINT st;
+    if (!m || m == (HMENU)-1) {
+        say(L"error: no menu in this window\n");
+        return;
+    }
+    n = GetMenuItemCount(m);
+    for (i = 0; i < n; i++) {
+        say(L"%d ", i);
+        if (GetMenuItemRect(NULL, m, i, &rc))
+            say(L"%d,%d %dx%d", rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
+        else
+            say(L"-");
+        st = GetMenuState(m, i, MF_BYPOSITION);
+        /* A submenu's item count is in the high byte, where MF_SEPARATOR would be. */
+        if (st & MF_POPUP) st &= 0xff;
+        if (st & MF_SEPARATOR) st = MF_SEPARATOR;
+        if (st & MF_SEPARATOR) say(L" separator");
+        if (st & MF_GRAYED) say(L" grayed");
+        else if (st & MF_DISABLED) say(L" disabled");
+        if (st & MF_CHECKED) say(L" checked");
+        if (st & MF_HILITE) say(L" hilite");
+        if (st & MF_POPUP) say(L" submenu");
+        if (st & MF_OWNERDRAW) say(L" ownerdraw");
+        if (GetMenuStringW(m, i, text, 1024, MF_BYPOSITION) > 0) say(L" \"%s\"", text);
+        say(L"\n");
+    }
+}
+
+static void cmd_items(int argc, WCHAR **argv) {
+    static WCHAR cls[64];
+    struct remote r;
+    HWND w;
+    int h;
+    if (argc < 2 || !parse_int(argv[1], &h) || !IsWindow((HWND)(UINT_PTR)h)) {
+        say(L"error: usage: items HWND\n");
+        return;
+    }
+    w = (HWND)(UINT_PTR)h;
+    GetClassNameW(w, cls, 64);
+    if (!lstrcmpW(cls, L"#32768")) {
+        menu_items(w);
+        return;
+    }
+    if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32")) {
+        say(L"error: items reads ToolbarWindow32, SysListView32 and menus (#32768), not %s\n",
+            cls);
+        return;
+    }
+    if (!remote_open(&r, w)) {
+        say(L"error: can't open the window's process\n");
+        return;
+    }
+    if (cls[0] == L'T') toolbar_items(w, &r);
+    else listview_items(w, &r);
+    remote_close(&r);
+}
+
 /* --- Main loop --- */
 
+/* Split a line into words; "quoted words" may hold spaces. rest[i] is the line as sent from
+ * word i on, for commands whose last argument is free text. */
 static void run(WCHAR *line) {
-    WCHAR *argv[8];
+    static WCHAR copy[1024];
+    WCHAR *argv[16], *rest[16];
     int argc = 0;
     WCHAR *p = line;
-    while (*p && argc < 8) {
+    lstrcpynW(copy, line, 1024);
+    while (*p && argc < 16) {
         while (*p == L' ') *p++ = 0;
         if (!*p) break;
-        argv[argc++] = p;
-        while (*p && *p != L' ') p++;
+        rest[argc] = copy + (p - line);
+        if (*p == L'"') {
+            argv[argc++] = ++p;
+            while (*p && *p != L'"') p++;
+            if (*p) *p++ = 0;
+        } else {
+            argv[argc++] = p;
+            while (*p && *p != L' ') p++;
+        }
     }
     if (!argc) return;
     if (!lstrcmpW(argv[0], L"ping"))
@@ -417,6 +767,8 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"params")) cmd_params();
     else if (!lstrcmpW(argv[0], L"colors")) cmd_colors();
     else if (!lstrcmpW(argv[0], L"theme")) cmd_theme(argc, argv);
+    else if (!lstrcmpW(argv[0], L"text")) cmd_text(argc, argv, rest);
+    else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");
         flush();
