@@ -68,7 +68,22 @@ dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/scr
 dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
 dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, scroll
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
+dev/vm/xp.sh probe windows         # XP's own numbers, see below
 ```
+
+`xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Its commands:
+
+```sh
+dev/vm/xp.sh probe windows [HWND]          # visible top-level windows, or HWND's tree: HWND Class X,Y WxH [client ...] "title"
+dev/vm/xp.sh probe at X Y                  # the window at a pixel and its ancestors
+dev/vm/xp.sh probe metrics                 # GetSystemMetrics
+dev/vm/xp.sh probe params                  # non-client metrics and fonts, work area, menu and effect settings
+dev/vm/xp.sh probe colors                  # system colors
+dev/vm/xp.sh probe theme Window 1 1        # every theme property of a class, part and state, and where it's set
+dev/vm/xp.sh probe theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
+```
+
+Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 

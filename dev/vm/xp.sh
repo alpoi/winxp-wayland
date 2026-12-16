@@ -9,12 +9,17 @@
 #   dev/vm/xp.sh click X Y [right|middle] [--double]
 #   dev/vm/xp.sh drag X1 Y1 X2 Y2
 #   dev/vm/xp.sh scroll X Y N         scroll N notches down (negative: up) at X,Y
+#   dev/vm/xp.sh probe COMMAND...     ask XP for its own numbers: windows [HWND], at X Y,
+#                                     metrics, params, colors, theme CLASS [PART [STATE]]
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
 #
 # The ISO is the first *.iso in extracted/ (or set XP_ISO). The VM's disk is
 # dev/vm/images/xp.qcow2 (or XP_DISK), created on first run at XP_DISK_SIZE (default 10G).
 # Screenshots go to extracted/screenshots/: they show Microsoft's artwork, so they are
 # git-ignored like everything else in extracted/.
+#
+# probe builds xpprobe.exe (dev/vm/xp-probe/), loads it as a CD that starts it by autorun,
+# and talks to it over XP's COM1. See dev/vm/xp-probe/probe.c for its commands.
 #
 # The VM has no network access: unpatched XP should never be online.
 # Env: XP_MEM (default 1G), XP_DISPLAY (default gtk; "none" runs headless)
@@ -25,9 +30,11 @@ IMAGES="$HERE/images"
 DISK="${XP_DISK:-$IMAGES/xp.qcow2}"
 MONITOR="${DISK%.qcow2}.monitor.sock"
 QMP="${DISK%.qcow2}.qmp.sock"
+SERIAL="${DISK%.qcow2}.serial.sock"
+PROBE_LOADED="${DISK%.qcow2}.probe"  # the probe ISO in the VM's third CD drive
 SHOTS="$REPO/extracted/screenshots"
 
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 find_iso() {
   if [[ -n "${XP_ISO:-}" ]]; then echo "$XP_ISO"; return; fi
@@ -100,6 +107,63 @@ screenshot() {
   if [[ -s "$out" ]]; then echo "$out"; else echo "screenshot failed: $reply" >&2; exit 1; fi
 }
 
+# Send one line to xpprobe over COM1 and print its reply. Fails if no reply comes in time.
+probe_send() {
+  [[ -S "$SERIAL" ]] || { echo "XP VM isn't running with a serial socket (no $SERIAL)." >&2; exit 1; }
+  python3 -I - "$SERIAL" "$1" "${2:-3}" <<'PY'
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+s.settimeout(float(sys.argv[3]))
+s.sendall(sys.argv[2].encode() + b"\n")
+out = b""
+try:
+    while not (out == b".\n" or out.endswith(b"\n.\n")):
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        out += chunk
+except socket.timeout:
+    sys.exit(1)
+sys.stdout.write(out[:-2].decode(errors="replace"))
+PY
+}
+
+# Load xpprobe's CD into the VM's third drive: XP's autorun starts it.
+probe_load() {
+  local iso=$1
+  monitor "eject -f probecd" > /dev/null
+  sleep 1
+  monitor "change probecd $iso raw" > /dev/null
+  echo "$iso" > "$PROBE_LOADED"
+  for _ in $(seq 30); do
+    if probe_send ping 1 > /dev/null; then return; fi
+  done
+  echo "xpprobe didn't start. Is CD autorun on, and the user logged in?" >&2
+  exit 1
+}
+
+probe() {
+  [[ $# -gt 0 ]] || usage 1
+  local iso loaded
+  loaded="$(cat "$PROBE_LOADED" 2>/dev/null || true)"
+  # Rebuild only when its sources changed since the CD was loaded.
+  if [[ -z "$loaded" || -n "$(find "$HERE/xp-probe" "$REPO/nix/xp-probe.nix" -newer "$PROBE_LOADED")" ]]; then
+    iso="$(nix build "$REPO#xp-probe" --no-link --print-out-paths)/xpprobe.iso"
+    if [[ "$iso" != "$loaded" ]]; then
+      if [[ -n "$loaded" ]]; then probe_send quit 1 > /dev/null || true; fi
+      probe_load "$iso"
+    else
+      touch "$PROBE_LOADED"
+    fi
+  fi
+  # Start it again if it isn't answering.
+  if ! probe_send "$*" 10; then
+    probe_load "$(cat "$PROBE_LOADED")"
+    probe_send "$*" 10
+  fi
+}
+
 boot() {
   local iso
   iso="$(find_iso)"
@@ -123,6 +187,8 @@ boot() {
     -enable-kvm -machine pc -cpu host -m "${XP_MEM:-1G}"
     -drive "file=$DISK,if=ide,format=qcow2"
     -drive "file=$iso,if=ide,media=cdrom,readonly=on"
+    # Empty until `probe` loads xpprobe's CD into it.
+    -drive "if=ide,index=2,media=cdrom,id=probecd"
     -boot "$boot"
     # Hardware with drivers built into XP: Cirrus graphics, Sound Blaster 16, RTL8139.
     -vga cirrus
@@ -132,6 +198,8 @@ boot() {
     -monitor "unix:$MONITOR,server=on,wait=off"
     # The pointer commands reuse dev/vm/ctl's, which send the USB tablet absolute positions.
     -qmp "unix:$QMP,server=on,wait=off"
+    # COM1, where xpprobe answers.
+    -serial "unix:$SERIAL,server=on,wait=off"
   )
 
   if [[ -S /mnt/wslg/PulseServer ]]; then
@@ -152,8 +220,8 @@ boot() {
   if pgrep -f "^qemu-system-i386 .*file=$DISK," > /dev/null; then
     echo "The XP VM is already running."; exit 1
   fi
-  rm -f "$MONITOR" "$QMP"
-  trap 'rm -f "$MONITOR" "$QMP"' EXIT
+  rm -f "$MONITOR" "$QMP" "$SERIAL" "$PROBE_LOADED"
+  trap 'rm -f "$MONITOR" "$QMP" "$SERIAL" "$PROBE_LOADED"' EXIT
   qemu-system-i386 "${args[@]}"
 }
 
@@ -161,6 +229,7 @@ case "${1:-}" in
   "") boot ;;
   screenshot) screenshot "${2:-}" ;;
   key|type) keys "$@" ;;
+  probe) shift; probe "$@" ;;
   move|click|drag|scroll) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
   --fresh)
     if [[ -f "$DISK" ]]; then

@@ -29,6 +29,8 @@
           inherit pango;
         };
         winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc winxp-shell; };
+        # The reference XP VM's probe (dev/vm/xp.sh probe).
+        xp-probe = pkgs.pkgsCross.mingw-msvcrt-i686.callPackage ./nix/xp-probe.nix { };
         default = winxp-wayland;
       });
 
@@ -84,6 +86,7 @@
         in
         {
           package = packages.default;
+          inherit (packages) xp-probe;
           inherit (packages.winxp-shell.checks) clippy fmt;
         }
         // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {

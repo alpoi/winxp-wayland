@@ -1,0 +1,35 @@
+# xpprobe.exe, a Win32 agent that reports Windows XP's own metrics over a serial port, and a CD
+# image holding it that starts it by autorun. Built with MinGW, without a C runtime, for the
+# reference XP VM (dev/vm/xp.sh probe). Callable from pkgsCross.mingw-msvcrt-i686.
+{
+  lib,
+  stdenv,
+  xorriso,
+}:
+stdenv.mkDerivation {
+  pname = "xp-probe";
+  version = "1";
+  src = lib.fileset.toSource {
+    root = ../dev/vm/xp-probe;
+    fileset = ../dev/vm/xp-probe;
+  };
+  nativeBuildInputs = [ xorriso ];
+  hardeningDisable = [ "all" ];
+  buildPhase = ''
+    runHook preBuild
+    $CC -Os -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -mno-stack-arg-probe \
+      -fno-asynchronous-unwind-tables -nostdlib -s -o xpprobe.exe probe.c \
+      -Wl,-e,_entry -Wl,--subsystem,windows:5.01 \
+      -Wl,--major-os-version,5,--minor-os-version,1 \
+      -lkernel32 -luser32 -luxtheme
+    mkdir cd
+    cp xpprobe.exe autorun.inf cd/
+    xorriso -as mkisofs -quiet -V XPPROBE -J -o xpprobe.iso cd
+    runHook postBuild
+  '';
+  installPhase = ''
+    runHook preInstall
+    install -Dm644 -t $out xpprobe.exe xpprobe.iso
+    runHook postInstall
+  '';
+}
