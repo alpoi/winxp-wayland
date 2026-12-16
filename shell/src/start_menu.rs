@@ -291,6 +291,10 @@ impl StartMenu {
         self.window.set_visible(true);
     }
 
+    pub fn close(&self) {
+        self.window.set_visible(false);
+    }
+
     /// Call `f` with the new state whenever the menu opens or closes.
     pub fn connect_visible(&self, f: impl Fn(bool) + 'static) {
         self.window

@@ -6,6 +6,7 @@
 mod all_programs;
 mod clock;
 mod columns;
+mod desktop;
 mod dialogs;
 mod group_menu;
 mod luna;
@@ -47,6 +48,7 @@ fn main() -> glib::ExitCode {
             font_rendering();
             icon_theme();
             load_css();
+            desktop::build(app);
             let start_menu = Rc::new(start_menu::StartMenu::new(app));
             taskbar::build(app, start_menu.clone());
             let _ = shell.set(Shell { start_menu });

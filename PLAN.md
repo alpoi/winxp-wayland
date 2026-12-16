@@ -22,7 +22,7 @@ compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for la
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
 themes/{qt,cursors}/   (planned)
-shell/                 Rust GTK4 app: taskbar, Start menu, tray, clock, Run/Turn Off dialogs
+shell/                 Rust GTK4 app: taskbar, Start menu, desktop surface, tray, clock, Run/Turn Off dialogs
 desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
@@ -47,7 +47,7 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 | Piece | State |
 |---|---|
 | Taskbar (`shell/`) | **Matches XP:** bar, Start button, tray, clock (locale's format), task buttons in every state, grouping below 109px with the group's button and menu, window and group right-click menus, flashing for windows that want attention (labwc and wlroots patched to report it). **Differs:** "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances); Move, Size, Cascade and Tile disabled (labwc gives clients no way); groups split as soon as there's room, which XP doesn't (its rule unmeasured); the tray's background stretched over less width than XP's. **Unchecked against XP:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales. **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch. The look-alike group menu (no assets) is untested. |
-| Start menu | **Matches XP:** both panes, All Programs (placement, hover delay, columns for tall menus), keyboard and mnemonic underlines, most-used list, account picture, XP's icons when extracted. **Missing:** My Recent Documents; look-alike icons without assets. |
+| Start menu | **Matches XP:** both panes, All Programs (placement, hover delay, columns for tall menus), keyboard and mnemonic underlines, most-used list, account picture, XP's icons when extracted; it closes on a press outside it, on the desktop, the taskbar or a window (the shell's transparent desktop surface, `desktop.rs`, takes focus when pressed, as XP's desktop does). **Missing:** My Recent Documents; look-alike icons without assets. |
 | Window frames (`themes/labwc/Luna-Blue/`) | **Match XP** active, inactive and maximized, title text and shadow included. **Differs:** 1-level rounding on semi-transparent button and icon edges; no pressed caption button (labwc has none). **Unchecked:** hovered buttons. Without assets labwc draws gradients. |
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |

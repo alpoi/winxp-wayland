@@ -25,7 +25,8 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
 
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
 
-    bar.append(&start_button(start_menu));
+    let start = start_button(start_menu.clone());
+    bar.append(&start);
 
     let quick_launch = gtk::Box::builder().css_classes(["quick-launch"]).build();
     bar.append(&quick_launch);
@@ -37,7 +38,31 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     bar.append(&tray_background(tray));
 
     window.set_child(Some(&bar));
+    close_on_press(&window, &start, start_menu);
     window.present();
+}
+
+/// A press anywhere on the taskbar but the Start button closes the Start menu, as in XP. The
+/// taskbar takes no keyboard focus, so the menu doesn't lose focus and close by itself.
+fn close_on_press(window: &gtk::ApplicationWindow, start: &gtk::Button, start_menu: Rc<StartMenu>) {
+    let gesture = gtk::GestureClick::builder()
+        .button(0)
+        .propagation_phase(gtk::PropagationPhase::Capture)
+        .build();
+    let window_ref = window.downgrade();
+    let start = start.downgrade();
+    gesture.connect_pressed(move |_, _, x, y| {
+        let (Some(window), Some(start)) = (window_ref.upgrade(), start.upgrade()) else {
+            return;
+        };
+        let on_start = window
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_some_and(|w| w == start || w.is_ancestor(&start));
+        if !on_start {
+            start_menu.close();
+        }
+    });
+    window.add_controller(gesture);
 }
 
 /// With the Luna bitmaps, the tray's middle is stretched between its ends (SizingMargins 34 and

@@ -5,6 +5,11 @@
   font-size: 8pt;
 }
 
+/* The desktop's surface (desktop.rs) lets the wallpaper show through. */
+.desktop {
+  background: none;
+}
+
 /* Taskbar. Layout and fonts follow luna.msstyles. The backgrounds here are look-alikes: when the
    user has extracted the original Luna bitmaps, luna.rs draws those over them. */
 .taskbar {
