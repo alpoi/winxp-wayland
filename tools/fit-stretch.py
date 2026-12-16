@@ -8,7 +8,8 @@ BITMAP.png is the source image (tools/pe-bitmap.py save);
 LEFT RIGHT TOP BOTTOM are its SizingMargins, kept unscaled; --frame picks one of N stacked
 states. The box X Y W H is where XP drew it. Transparent and magenta pixels and the columns --skip X0-X1
 (relative to the box: text, icons) aren't compared. For each axis, "floor", "centre" and "ceil"
-sample the middle part as nearest neighbour does; XP's taskbar bitmaps fit "centre".
+sample the middle part as nearest neighbour does; XP's taskbar bitmaps fit "centre", which takes
+the row or column under each pixel's centre, the lower one when the centre falls on an edge.
 Needs Pillow (nix develop).
 """
 
@@ -21,7 +22,7 @@ def axis(n_src, n_dst, lo, hi, rule):
     mid_s, mid_d = n_src - lo - hi, n_dst - lo - hi
     pick = {
         "floor": lambda i: i * mid_s // mid_d,
-        "centre": lambda i: int((i + 0.5) * mid_s / mid_d),
+        "centre": lambda i: ((2 * i + 1) * mid_s - 1) // (2 * mid_d),
         "ceil": lambda i: min(mid_s - 1, -(-i * mid_s // mid_d)),
     }[rule]
     return list(range(lo)) + [lo + pick(i) for i in range(mid_d)] + [n_src - hi + j for j in range(hi)]
