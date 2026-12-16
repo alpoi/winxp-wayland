@@ -11,3 +11,4 @@ __pycache__/
 # nix build output links
 /result
 /result-*
+/tools/.venv/

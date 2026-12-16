@@ -1,0 +1,21 @@
+# The measuring and extraction tools' Python: their dependencies, and ruff and ty to check them.
+# `nix develop` syncs tools/.venv from uv.lock and puts it on PATH (flake.nix).
+[project]
+name = "winxp-wayland-tools"
+version = "0"
+description = "Asset extraction and measurement against Windows XP for winxp-wayland"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.14"
+dependencies = [
+  "numpy", # match-sound.py
+  "pillow", # screen-diff.py and friends
+]
+
+[dependency-groups]
+dev = ["ruff", "ty"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
