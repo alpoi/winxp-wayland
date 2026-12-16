@@ -113,3 +113,4 @@ To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors
 - **Session logs.** `dev/vm/ssh.sh journalctl -b` for the system, `dev/vm/ssh.sh journalctl --user -b` for the session.
 - **Shared folders fail to mount.** NixOS VMs share folders with virtiofsd, which runs as your user on the host. Check its errors in `run.sh`'s output.
 - **No sound.** Check that the host has `/mnt/wslg/PulseServer`, and that `pactl info` in the guest shows a sink.
+- **Sound plays in short bursts, far slower than real time.** WSLg's PulseAudio has jammed on its way to Windows: its sink latency (`pactl list sinks` on the host, with `PULSE_SERVER=unix:/mnt/wslg/PulseServer`) is over a second. Run `wsl --shutdown` from Windows. A guest microphone likely set it off: it overran WSLg's `rdp-source` (see `/mnt/wslg/pulseaudio.log`), so the VM's sound card is output-only.

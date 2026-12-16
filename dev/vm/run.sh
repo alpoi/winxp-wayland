@@ -57,7 +57,9 @@ if [[ -S /mnt/wslg/PulseServer ]]; then
 else
   QEMU_OPTS+=" -audiodev pa,id=snd"
 fi
-QEMU_OPTS+=" -device intel-hda -device hda-duplex,audiodev=snd"
+# Output only: a duplex codec keeps a capture stream open on WSLg's RDP microphone, which
+# overruns and stalls WSLg's whole PulseAudio server, so playback crawls in bursts.
+QEMU_OPTS+=" -device intel-hda -device hda-output,audiodev=snd"
 export QEMU_OPTS
 
 "$IMAGES/result/bin/run-winxp-test-vm" 2>&1 | tee "$IMAGES/console.log"
