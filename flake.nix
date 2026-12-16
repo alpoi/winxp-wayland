@@ -73,7 +73,7 @@
             qemu
             p7zip
             cabextract
-            (python3.withPackages (ps: [ ps.pillow ])) # tools/screen-diff.py and friends
+            (python3.withPackages (ps: [ ps.pillow ps.numpy ])) # tools/screen-diff.py and friends; numpy for match-sound.py
           ];
         };
       });

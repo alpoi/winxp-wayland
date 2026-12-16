@@ -12,6 +12,7 @@
   dev/vm/ctl reload                   rebuild into build/stage on the host, restart the session
   dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
+  dev/vm/ctl record PATH|stop         record the guest's sound output to a WAV, until stop
   dev/vm/ctl status                   print the VM's run state
   dev/vm/ctl poweroff                 shut the guest down
 
@@ -256,6 +257,23 @@ def main(argv):
                 return
             time.sleep(1)
         sys.exit("timed out waiting for the session (labwc not running). Try: dev/vm/ssh.sh journalctl -b")
+
+    elif cmd == "record":
+        # QEMU's wavcapture taps the sound card's mixed output, whatever the audio backend.
+        # Both VMs name their audiodev "snd"; the file's header is written on stop.
+        if len(args) != 1:
+            usage()
+        qmp = Qmp()
+        hmp = lambda line: qmp.cmd("human-monitor-command", **{"command-line": line})
+        if args[0] == "stop":
+            for line in hmp("info capture").splitlines():
+                if line.startswith("["):
+                    hmp(f"stopcapture {line[1:line.index(']')]}")
+        else:
+            # QEMU 10.2 deprecates wavcapture, with no replacement yet; ignore its warning.
+            out = hmp(f"wavcapture {os.path.abspath(args[0])} snd 44100 16 2")
+            if "[" not in hmp("info capture"):
+                sys.exit(out.strip() or "wavcapture failed")
 
     elif cmd == "status":
         print(Qmp().cmd("query-status")["status"])

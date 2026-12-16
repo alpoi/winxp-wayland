@@ -46,6 +46,7 @@ dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth
+dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
 dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
 dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
@@ -69,7 +70,10 @@ dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
 dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, scroll
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 dev/vm/xp.sh probe windows         # XP's own numbers, see below
+dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop`, as dev/vm/ctl record
 ```
+
+`record` uses QEMU's `wavcapture`, which records only while the guest plays, and drops bits now and then: `tools/match-sound.py x.wav extracted/share/sounds/winxp/stereo/*.wav` tells which sounds play, in order.
 
 `xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Its commands:
 
@@ -91,7 +95,7 @@ dev/vm/xp.sh probe text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a L
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 
-The VM uses hardware that XP has drivers for out of the box (Cirrus graphics, Sound Blaster 16), and it has no network access. Screenshots show Microsoft's artwork, so they stay in the git-ignored `extracted/`.
+The VM uses hardware that XP has drivers for (Cirrus graphics, Sound Blaster 16), and it has no network access. XP doesn't detect the Sound Blaster, an ISA card: after installing, add it with the Add Hardware wizard (`hdwwiz.cpl`: already connected, Add a new hardware device, select from a list, Sound, video and game controllers, Creative Technology Ltd., Sound Blaster 16 or AWE32 or compatible (WDM)). Screenshots show Microsoft's artwork, so they stay in the git-ignored `extracted/`.
 
 To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors, shut the VM down and run:
 
