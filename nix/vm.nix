@@ -14,6 +14,9 @@ let
   # from the shared repo instead of the packaged one, with the labwc it built into build/labwc
   # (the guest shares the host's /nix/store). Delete build/stage to test the package.
   vmSession = pkgs.writeShellScript "winxp-vm-session" ''
+    # Draw the pointer into the frame, not on a cursor plane, so QEMU's screendumps
+    # (dev/vm/ctl screenshot) show it, as XP's do.
+    export WLR_NO_HARDWARE_CURSORS=1
     staged=/mnt/winxp/build/stage/usr/bin/winxp-session
     if [ -x "$staged" ]; then
       export WINXP_ASSETS=${config.programs.winxp-wayland.assetsDir}

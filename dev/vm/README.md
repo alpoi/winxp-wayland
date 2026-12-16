@@ -57,7 +57,7 @@ dev/vm/ctl poweroff
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
 
-Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix.
+Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix. Both VMs' screenshots include the pointer (ours draws it in software for that), so keep it out of the boxes you compare; `tools/cursor-diff.py` compares a cursor itself with XP's.
 
 ## Windows XP reference VM
 

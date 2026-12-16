@@ -25,7 +25,7 @@ shell/                 Rust GTK4 app: taskbar, Start menu, tray, clock, Run/Turn
 desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
-tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound)
+tools/                 a uv project: extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
 dev/                   nested-run script, NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
@@ -36,7 +36,7 @@ extracted/             git-ignored: the user's XP ISO, extracted assets, referen
 The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft copyright.
 
 - The repo ships only **original work**: look-alike CSS, generated title-bar buttons (`tools/gen-titlebar-buttons.py`).
-- `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, frame images, shell icons, account pictures.
+- `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, frame images, shell icons, account pictures, cursors.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS` (`programs.winxp-wayland.assetsDir`), ahead of the look-alikes on `XDG_DATA_DIRS`.
 
 ## Status (2026-12-16)
@@ -50,7 +50,8 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 | Window frames (`themes/labwc/Luna-Blue/`) | **Match XP** active, inactive and maximized, title text and shadow included. **Differs:** 1-level rounding on semi-transparent button and icon edges; no pressed caption button (labwc has none). **Unchecked:** hovered buttons. Without assets labwc draws gradients. |
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
-| Toolkit themes | Nothing yet. `winxp-session` sets `GTK_THEME=Luna-Blue` and `XCURSOR_THEME=winxp`, but neither theme exists; apps get Adwaita. |
+| Cursors | **Match XP** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors checked in labwc and GTK 4 (`tools/cursor-diff.py`). `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 8). **Unchecked:** the cross's shadow (none, by the I-beam's rule). **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow. No look-alike cursors without assets. |
+| Toolkit themes | Nothing yet. `winxp-session` sets `GTK_THEME=Luna-Blue`, but the theme doesn't exist; apps get Adwaita. |
 | Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's GTK 3 settings (`session/xdg/`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it. |
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
@@ -58,19 +59,19 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
 **Next steps, in order:**
-1. **Cursors.** Convert XP's `.cur` and `.ani` files to an Xcursor theme named `winxp` in `tools/extract-assets`, and check their hotspots and sizes against XP.
-2. **GTK theme, first pass.** A Luna-Blue GTK3 and GTK4 theme from luna.msstyles' colors, fonts and metrics: windows, buttons, entries, menus, and XP's yellow tooltips (the shell's too). Compare a test app with an XP dialog of the same controls.
-3. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
-4. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
-5. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
-6. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-7. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-8. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+1. **GTK theme, first pass.** A Luna-Blue GTK3 and GTK4 theme from luna.msstyles' colors, fonts and metrics: windows, buttons, entries, menus, and XP's yellow tooltips (the shell's too). Compare a test app with an XP dialog of the same controls.
+2. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
+3. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
+4. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
+5. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
+6. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+7. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+8. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
 9. **Qt theme**, matching the GTK one.
 
 ## Phases
 
-1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper and fonts work; GTK and Qt themes, cursors and the startup sound don't.
+1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors and the startup sound work; GTK and Qt themes don't.
 2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: tray (StatusNotifierItem), quick launch, the dialogs.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.

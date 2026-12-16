@@ -25,6 +25,8 @@ fonts_dir=
 gasp=
 if [ -d "$ASSETS" ]; then
     export XDG_DATA_DIRS="$ASSETS:$XDG_DATA_DIRS"
+    # XP's pointers (icons/winxp/cursors), for labwc and GTK, which search XCURSOR_PATH.
+    export XCURSOR_PATH="$ASSETS/icons${XCURSOR_PATH:+:$XCURSOR_PATH}"
     # fontconfig doesn't search XDG_DATA_DIRS; add the fonts folder to its config.
     if [ -d "$ASSETS/fonts" ]; then fonts_dir="<dir>$ASSETS/fonts</dir>"; fi
     # Where XP smooths each font (tools/gasp-fontconfig.py): 8pt Tahoma, for one, not at all.

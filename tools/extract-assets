@@ -17,7 +17,7 @@
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
-#   <dest>/icons/winxp/      an icon theme of XP's shell icons
+#   <dest>/icons/winxp/      an icon theme of XP's shell icons, and XP's pointers as cursors
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -64,6 +64,28 @@ ICONS=(
   "25=system-run"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
+)
+
+# "user32.dll cursor group=cursor name and its aliases". XP's default pointers (the "Windows
+# Default" scheme) are these monochrome cursors in user32.dll, not the files in WINDOWS\Cursors,
+# which belong to the other schemes. Names are CSS's, then X11's and other themes' for older
+# programs. XP has no cursors for CSS's other names (grab, copy, zoom-in ...), so they show the
+# arrow, as in XP's own programs, rather than the inherited Adwaita's.
+CURSORS=(
+  "100=default left_ptr arrow top_left_arrow context-menu cell vertical-text alias copy grab grabbing zoom-in zoom-out dnd-move dnd-copy dnd-link dnd-ask"
+  "101=text xterm ibeam"
+  "102=wait watch"
+  "103=crosshair cross tcross"
+  "104=up-arrow center_ptr sb_up_arrow"
+  "105=nwse-resize nw-resize se-resize size_fdiag top_left_corner bottom_right_corner"
+  "106=nesw-resize ne-resize sw-resize size_bdiag top_right_corner bottom_left_corner"
+  "107=ew-resize e-resize w-resize col-resize size_hor sb_h_double_arrow h_double_arrow left_side right_side"
+  "108=ns-resize n-resize s-resize row-resize size_ver sb_v_double_arrow v_double_arrow top_side bottom_side"
+  "109=move all-scroll fleur size_all"
+  "110=not-allowed no-drop dnd-none crossed_circle forbidden circle"
+  "111=progress left_ptr_watch half-busy"
+  "112=help question_arrow whats_this left_ptr_help"
+  "114=pointer hand hand1 hand2 pointing_hand"
 )
 
 usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -380,6 +402,21 @@ else
       printf '\n[%sx%s]\nSize=%s\nType=Fixed\n' "$size" "$size" "$size"
     done
   } > "$ICON_DIR/index.theme"
+
+  echo "Cursors -> $ICON_DIR/cursors"
+  user32="$(find_file user32.dll)"
+  mkdir -p "$ICON_DIR/cursors"
+  for entry in "${CURSORS[@]}"; do
+    group="${entry%%=*}" names="${entry#*=}"
+    name="${names%% *}"
+    if [[ -n "$user32" ]] && python3 -I "$REPO/tools/xcursor.py" convert "$user32:$group" "$ICON_DIR/cursors/$name" --shadow 2>/dev/null; then
+      # shellcheck disable=SC2086 # a list of names
+      for alias in ${names#"$name"}; do ln -s "$name" "$ICON_DIR/cursors/$alias"; done
+      echo "  ok      $name"
+    else
+      echo "  missing $name"
+    fi
+  done
 fi
 
 echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/nested.sh and"
