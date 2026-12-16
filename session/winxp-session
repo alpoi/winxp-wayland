@@ -66,6 +66,15 @@ export FONTCONFIG_FILE="$conf"
 # fall between pixels. v35 applies them, as XP's GDI does, which gives its crisp 1px and 2px stems.
 export FREETYPE_PROPERTIES="${FREETYPE_PROPERTIES:-truetype:interpreter-version=35}"
 
+# The session's desktop settings (session/dconf): XP's font and its rendering, cursors and
+# sounds, under the user's own. GTK 3 reads them itself; autostart passes the profile on to the
+# settings portal, through which GTK 4 and others read them.
+db="${XDG_RUNTIME_DIR:-/tmp}/winxp-dconf"
+dconf compile "$db" "$WINXP_SHARE/dconf"
+profile="${XDG_RUNTIME_DIR:-/tmp}/winxp-dconf-profile"
+printf 'user-db:user\nfile-db:%s\n' "$db" > "$profile"
+export DCONF_PROFILE="$profile"
+
 # Toolkit theming
 export GTK_THEME="${GTK_THEME:-Luna-Blue}"
 export QT_QPA_PLATFORM="wayland;xcb"

@@ -1,0 +1,156 @@
+/* Luna-Blue's rules for both GTKs, imported by gtk-3.0/gtk.css and gtk-4.0/gtk.css. Only
+ * properties both understand belong here. Colours are XP's system colours and luna.msstyles'
+ * (dev/vm/xp.sh probe colors, theme): the face #ece9d8, the selection #316ac5, grey text #aca899. */
+
+window.background {
+  background-color: #ece9d8;
+  color: #000000;
+}
+
+label:disabled {
+  color: #aca899;
+}
+
+/* Text lines: GDI's Tahoma 8pt is 13px tall, Pango's 14px (its descent is a pixel more), so
+ * paddings below text are a pixel less than XP's. */
+
+/* Push buttons, 75x23 in XP's dialogs. Luna's bitmap leaves its outer pixel to a faint shadow,
+ * so the 1px border is a pixel in, with rounded corners; text centred, 5px down. The gradient
+ * and edges are look-alikes of the bitmap's. */
+button {
+  margin: 1px;
+  padding: 3px 3px 2px;
+  min-height: 14px;
+  min-width: 0;
+  border: 1px solid #003c74;
+  border-radius: 3px;
+  background-image: linear-gradient(to bottom, #ffffff, #f0f0ea 85%, #d6d0c5);
+  box-shadow: inset -1px 0 #e2dfd6, 0 -1px #e0dcc9, 0 1px #f8f7f0;
+  color: #000000;
+}
+
+button:hover {
+  box-shadow: inset 0 2px #ffe8a7, inset 0 -2px #e5a01a, inset 2px 0 #fbd283,
+    inset -2px 0 #f5b746, 0 -1px #e0dcc9, 0 1px #f8f7f0;
+}
+
+/* XP's focused (and default) button: a blue edge inside, and the dotted focus rectangle 3px in
+ * from the button's rect. */
+button:focus-visible,
+button.default {
+  box-shadow: inset 0 2px #cee7ff, inset 0 -2px #6982ee, inset 2px 0 #bad3f5,
+    inset -2px 0 #89ade4, 0 -1px #e0dcc9, 0 1px #f8f7f0;
+}
+
+button:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: -3px;
+}
+
+button:active,
+button:checked {
+  background-image: linear-gradient(to bottom, #cdcac3, #e3e3db 15%, #f1f1eb);
+  box-shadow: 0 -1px #e0dcc9, 0 1px #f8f7f0;
+}
+
+button:disabled {
+  border-color: #c9c7ba;
+  background-image: none;
+  background-color: #f5f4ea;
+  box-shadow: none;
+  color: #a1a192;
+}
+
+/* Edits, 20px tall in XP's dialogs: a 1px border, white; text 3px in from the edit's edge. */
+entry {
+  min-height: 14px;
+  padding: 2px;
+  border: 1px solid #7f9db9;
+  border-radius: 0;
+  background-color: #ffffff;
+  color: #000000;
+}
+
+entry:disabled {
+  background-color: #ebebe4;
+  color: #a1a192;
+}
+
+/* Check boxes and radio buttons: 13px, a dark blue edge round a pale gradient, a green mark. */
+check,
+radio {
+  min-width: 11px;
+  min-height: 11px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #1c5180;
+  border-radius: 0;
+  background-image: linear-gradient(135deg, #dcdcd7, #ffffff);
+}
+
+radio {
+  border-color: #215481;
+  border-radius: 50%;
+}
+
+check:hover,
+radio:hover {
+  box-shadow: inset 0 0 0 2px #f8b636;
+}
+
+check:active,
+radio:active {
+  background-image: linear-gradient(135deg, #b0b0a7, #e3e1d4);
+}
+
+check:checked {
+  -gtk-icon-source: url("assets/check.svg");
+}
+
+radio:checked {
+  -gtk-icon-source: url("assets/radio.svg");
+}
+
+check:disabled,
+radio:disabled {
+  border-color: #cac8bb;
+  background-image: none;
+  background-color: #ffffff;
+}
+
+/* Group boxes (GtkFrame). XP draws the outline 6px down from the box's top, through the
+ * middle of the label, with a 1px chamfer at each corner, and the label from 7px in, on a patch
+ * of the dialog's colour with 3px either side. Neither GTK can draw that as a border (GTK 4
+ * clips the label to the inside of it, GTK 3 leaves the top out), so the outline is background
+ * layers: top, bottom, left and right lines, then the corner pixels. */
+frame {
+  padding: 0;
+  border: none;
+  background-image: image(#d0d0bf), image(#d0d0bf), image(#d0d0bf), image(#d0d0bf),
+    image(#d0d0bf), image(#d0d0bf), image(#d0d0bf), image(#d0d0bf);
+  background-repeat: no-repeat;
+  background-size: calc(100% - 4px) 1px, calc(100% - 4px) 1px, 1px calc(100% - 10px),
+    1px calc(100% - 10px), 1px 1px, 1px 1px, 1px 1px, 1px 1px;
+  background-position: 2px 6px, 2px 100%, 0 8px, 100% 8px, 1px 7px, calc(100% - 1px) 7px,
+    1px calc(100% - 1px), calc(100% - 1px) calc(100% - 1px);
+}
+
+frame > label {
+  margin-left: 6px;
+  padding: 0 3px;
+  background-color: #ece9d8;
+  color: #0046d5;
+}
+
+/* Tooltips. */
+tooltip {
+  border: 1px solid #000000;
+  border-radius: 0;
+  color: #000000;
+}
+
+/* Framed scrolled windows, as XP's bordered edit and list controls (Notepad's edit): the edit's
+ * 1px border. */
+scrolledwindow.frame {
+  border: 1px solid #7f9db9;
+}

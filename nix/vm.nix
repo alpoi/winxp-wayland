@@ -27,6 +27,26 @@ let
     fi
     exec winxp-session
   '';
+
+  # dev/vm/gtk-test.py, run from the shared repo, so editing it rebuilds nothing: Python with
+  # PyGObject, and the typelibs of both GTKs.
+  gtkTest = pkgs.stdenv.mkDerivation {
+    name = "gtk-test";
+    dontUnpack = true;
+    nativeBuildInputs = with pkgs; [
+      wrapGAppsHook3
+      gobject-introspection
+      makeWrapper
+    ];
+    buildInputs = with pkgs; [
+      gtk3
+      gtk4
+    ];
+    installPhase = ''
+      makeWrapper ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 $out/bin/gtk-test \
+        --add-flags /mnt/winxp/dev/vm/gtk-test.py
+    '';
+  };
 in
 {
   imports = [ "${modulesPath}/virtualisation/qemu-vm.nix" ];
@@ -68,10 +88,12 @@ in
     # Apps to test with.
     foot
     thunar
+    gtkTest
     # What a staged build (build/stage) runs, which the package otherwise brings on its own PATH.
     config.programs.winxp-wayland.package.labwc
     swaybg
     libcanberra-gtk3
+    dconf
   ];
 
   virtualisation = {

@@ -1,0 +1,9 @@
+# The taskbar clock's tooltip, the long date. The clocks show different times, so the box
+# covers only the tooltip's frame and the date (both VMs keep the same date). XP places it a
+# pixel left of ours. XP sometimes stops showing it for a while (no tooltip in its box): then
+# rerun with --ours against a screenshot that has one.
+both move 400 300
+sleep 0.3
+both move 770 585
+sleep 2
+diff tooltip 703 553 96 17 --at 704,553

@@ -1,0 +1,139 @@
+/* Luna-Blue for GTK 3: the GTK 4 theme's port (../gtk-4.0/gtk.css explains the numbers), checked
+ * against XP in the same scenes (tools/scenes/gtk3-*). Rules both share are in ../common.css. */
+
+@import url("../common.css");
+
+/* Check boxes and radio buttons: the label 4px after the 13px box. */
+check,
+radio {
+  margin-right: 4px;
+}
+
+entry selection,
+textview text selection {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+/* Group boxes: ../common.css draws them, not GTK 3's own border with its gap. */
+frame > border {
+  border: none;
+}
+
+/* Menus: XP's flat menus. See the GTK 4 theme. GTK 3 draws shortcuts inside each item's label,
+ * flush right, out of CSS's reach: its menus come out wider than XP's (Notepad's File menu by
+ * 9px). */
+menu,
+.menu,
+.context-menu {
+  /* GTK 3 draws the border inside the padding: 1px of border, 2px of padding. */
+  padding: 3px;
+  border: 1px solid #aca899;
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.csd.popup decoration {
+  border-radius: 0;
+  box-shadow: 4px 4px 4px -2px rgba(0, 0, 0, 0.45);
+}
+
+menu menuitem {
+  min-height: 17px;
+  padding: 0 20px 0 0;
+}
+
+/* GTK 3 keeps a column for check marks on every item, as wide as the check node: XP's 17px
+ * before the text. */
+menu menuitem check,
+menu menuitem radio {
+  min-width: 13px;
+  min-height: 13px;
+  margin: 0 4px 0 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+menu menuitem:hover {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+menu menuitem:disabled {
+  color: #aca899;
+}
+
+menu separator {
+  min-height: 1px;
+  margin: 3px 1px 5px;
+  background-color: #aca899;
+}
+
+menubar {
+  padding-bottom: 1px;
+  box-shadow: inset 0 -1px #ffffff;
+  background-color: #ece9d8;
+}
+
+menubar > menuitem {
+  min-height: 14px;
+  padding: 2px 6px 3px;
+}
+
+menubar > menuitem:hover {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+menubar > menuitem:disabled {
+  color: #aca899;
+}
+
+/* Scroll bars: always shown, 17px wide. */
+scrollbar {
+  background-color: #f7f7f3;
+}
+
+scrollbar slider {
+  min-width: 13px;
+  min-height: 8px;
+  margin: 1px;
+  border: 1px solid #b6caf8;
+  border-radius: 2px;
+  background-color: #c4d4fc;
+}
+
+scrollbar slider:hover {
+  background-color: #d6e2fe;
+}
+
+scrollbar slider:active {
+  background-color: #a9c1f9;
+}
+
+/* Views. */
+.view,
+textview text {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.view:selected,
+row:selected {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+/* Tooltips. See the GTK 4 theme. */
+tooltip.background {
+  background-color: #ffffe1;
+}
+
+tooltip {
+  padding: 1px 2px 0;
+}
+
+tooltip decoration {
+  box-shadow: none;
+}

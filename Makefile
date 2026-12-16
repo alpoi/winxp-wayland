@@ -29,9 +29,10 @@ install-data:
 	install -m644 compositor/labwc/rc.xml compositor/labwc/menu.xml \
 		compositor/labwc/autostart compositor/labwc/shutdown compositor/labwc/environment \
 		$(SHARE)/winxp/labwc/
-	cp -r themes/labwc/. $(SHARE)/themes/
+	cp -r themes/labwc/. themes/gtk/. $(SHARE)/themes/
 	cp -r sounds/winxp $(SHARE)/sounds/
 	cp -r session/xdg $(SHARE)/winxp/
+	install -Dm644 session/dconf/winxp $(SHARE)/winxp/dconf/winxp
 
 # Install a debug build into build/stage for nested testing (dev/nested.sh).
 # Extracted XP assets are never installed: winxp-session reads them from $$WINXP_ASSETS.

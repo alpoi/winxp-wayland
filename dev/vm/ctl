@@ -9,6 +9,8 @@
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
   dev/vm/ctl type TEXT                type text (US layout)
   dev/vm/ctl tree                     print the shell's mapped widgets: type.classes X,Y WxH, by depth
+  dev/vm/ctl run COMMAND...           start a program in the session, with labwc's environment
+  dev/vm/ctl kill PATTERN             stop the programs whose command line matches (pkill -f)
   dev/vm/ctl reload                   rebuild into build/stage on the host, restart the session
   dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
@@ -22,6 +24,7 @@ extracted/ they are git-ignored and must never be committed.
 
 import json
 import os
+import shlex
 import socket
 import subprocess
 import sys
@@ -216,6 +219,19 @@ def main(argv):
                " DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus")
         r = ssh(f"export {env}; s={shell}; [ -x $s ] || s=winxp-shell; $s --tree", check=False)
         sys.exit(r.returncode)
+
+    elif cmd == "run":
+        if not args:
+            usage()
+        # labwc's own environment (GTK_THEME, FONTCONFIG_FILE, XDG_DATA_DIRS ...), which an ssh
+        # login lacks. setsid -f detaches the program, so ssh returns.
+        env = "while IFS= read -r -d '' kv; do export \"$kv\"; done < /proc/$(pgrep -xo labwc)/environ"
+        ssh(f"{env}; setsid -f {shlex.join(args)} >/dev/null 2>&1 </dev/null")
+
+    elif cmd == "kill":
+        if len(args) != 1:
+            usage()
+        ssh(f"pkill -f {shlex.quote(args[0])}", check=False)
 
     elif cmd == "reload":
         # An incremental debug build, visible to the guest at once through the shared repo, and

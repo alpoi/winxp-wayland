@@ -5,7 +5,12 @@
 # the last session was killed, its shutdown script never ran, and services bound to it would
 # still be talking to a dead compositor. Stop graphical-session.target itself: stopping only our
 # target and starting it straight away leaves the old graphical session (and portals) running.
-{ systemctl --user stop graphical-session.target; systemctl --user start winxp-session.target; } &
+# Pass on the session's settings (winxp-session's DCONF_PROFILE) first, for the settings portal.
+{
+    dbus-update-activation-environment --systemd DCONF_PROFILE
+    systemctl --user stop graphical-session.target
+    systemctl --user start winxp-session.target
+} &
 
 # Wallpaper: Bliss if it was extracted (.bmp from an installed XP, .jpg from the CD), otherwise
 # the XP default blue. winxp-session puts the extracted assets folder on XDG_DATA_DIRS.

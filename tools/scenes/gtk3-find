@@ -1,0 +1,26 @@
+# Notepad's Find dialog, opened with Ctrl+F on "Hello", against the same controls in GTK 3
+# (dev/vm/gtk-test.py --gtk 3 find), which labwc centres: its client area at 223,247, XP's at 74,227.
+xp move 400 300
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+sleep 2
+xp type Hello
+xp key ctrl-f
+vm run gtk-test --gtk 3 find
+both move 600 500
+sleep 2
+diff client 74 227 354 101 --at 223,247
+diff label 80 240 63 13 --at 229,260
+diff edit 145 238 192 20 --at 294,258
+diff check 80 295 96 20 --at 229,315
+diff group 235 269 102 46 --at 384,289
+diff up 241 289 38 20 --at 390,309
+diff down 281 289 53 20 --at 430,309
+diff findnext 347 235 75 23 --at 496,255
+diff cancel 347 264 75 23 --at 496,284
+undo xp key esc
+# File, Exit, and No to saving "Hello".
+undo xp key alt-f x n
+undo vm kill gtk-test

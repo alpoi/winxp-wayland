@@ -17,10 +17,11 @@ A Wayland desktop environment that looks, sounds and feels like Windows XP.
 Folders marked *(planned)* don't exist yet; create them when their phase starts.
 
 ```
-session/               winxp.desktop (wayland-sessions entry) + winxp-session launcher
+session/               winxp.desktop (wayland-sessions entry) + winxp-session launcher; dconf/ and xdg/: the session's desktop and GTK settings
 compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for labwc (nix/labwc.nix)
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
-themes/{gtk,qt,cursors}/   (planned)
+themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
+themes/{qt,cursors}/   (planned)
 shell/                 Rust GTK4 app: taskbar, Start menu, tray, clock, Run/Turn Off dialogs
 desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
@@ -45,21 +46,21 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 
 | Piece | State |
 |---|---|
-| Taskbar (`shell/`) | **Matches XP:** bar, Start button, tray, clock (locale's format), task buttons in every state, grouping below 109px with the group's button and menu, window and group right-click menus, flashing for windows that want attention (labwc and wlroots patched to report it). **Differs:** "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances); Move, Size, Cascade and Tile disabled (labwc gives clients no way); groups split as soon as there's room, which XP doesn't (its rule unmeasured); the tray's background stretched over less width than XP's. **Unchecked against XP:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales. **Missing:** tray icons; XP's yellow tooltips (GTK's dark ones show); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch. The look-alike group menu (no assets) is untested. |
+| Taskbar (`shell/`) | **Matches XP:** bar, Start button, tray, clock (locale's format), task buttons in every state, grouping below 109px with the group's button and menu, window and group right-click menus, flashing for windows that want attention (labwc and wlroots patched to report it). **Differs:** "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances); Move, Size, Cascade and Tile disabled (labwc gives clients no way); groups split as soon as there's room, which XP doesn't (its rule unmeasured); the tray's background stretched over less width than XP's. **Unchecked against XP:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales. **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch. The look-alike group menu (no assets) is untested. |
 | Start menu | **Matches XP:** both panes, All Programs (placement, hover delay, columns for tall menus), keyboard and mnemonic underlines, most-used list, account picture, XP's icons when extracted. **Missing:** My Recent Documents; look-alike icons without assets. |
 | Window frames (`themes/labwc/Luna-Blue/`) | **Match XP** active, inactive and maximized, title text and shadow included. **Differs:** 1-level rounding on semi-transparent button and icon edges; no pressed caption button (labwc has none). **Unchecked:** hovered buttons. Without assets labwc draws gradients. |
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Cursors | **Match XP** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors checked in labwc and GTK 4 (`tools/cursor-diff.py`). `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 8). **Unchecked:** the cross's shadow (none, by the I-beam's rule). **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow. No look-alike cursors without assets. |
-| Toolkit themes | Nothing yet. `winxp-session` sets `GTK_THEME=Luna-Blue`, but the theme doesn't exist; apps get Adwaita. |
-| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's GTK 3 settings (`session/xdg/`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it. |
+| GTK theme (`themes/gtk/Luna-Blue/`) | First pass, look-alikes for both GTKs, from XP's colours and metrics. The session's settings (`session/dconf`, a dconf profile the settings portal serves) give apps Tahoma 8pt rendered as XP's, XP's cursors and classic scroll bars. Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's (scenes `gtk3-find`, `gtk4-find`, `gtk3-menu`, `gtk4-menu`, `tooltip`). **Matches XP:** tooltips, pixel for pixel (the shell's included); every control's place and size in the Find dialog; edits; the group box's outline; menu and menu bar metrics (item and separator rows, text 17px in, borders). **Differs:** apps' text, whose glyphs stock Pango draws narrower and a row shorter than GDI (the shell and labwc have the patched Pango); buttons, check boxes and radios are gradient look-alikes (next step); menus' widths, as each GTK places shortcuts its own way: GTK 4 starts the shortcut column after the widest label that has a shortcut, XP after the widest of all labels, so a GTK 4 menu whose widest label has none is narrower than XP's (Notepad's File menu: 130px, XP's 150px); GTK 3 draws shortcuts inside each item's label, flush right, out of CSS's reach, so its menus come out wider (Notepad's File menu by 9px, its shortcuts 7px right of XP's); GTK 3's menu shadow shows 2px above the menu; disabled buttons don't underline access keys. **Unchecked:** hover and pressed states, scroll bars, lists, notebooks, combo boxes, and every widget not in those scenes. Qt: nothing yet. |
+| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's settings (`session/dconf`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it. |
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). Baselines from `tools/compare`: `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
 **Next steps, in order:**
-1. **GTK theme, first pass.** A Luna-Blue GTK3 and GTK4 theme from luna.msstyles' colors, fonts and metrics: windows, buttons, entries, menus, and XP's yellow tooltips (the shell's too). Compare a test app with an XP dialog of the same controls.
+1. **Decide: patched Pango for every app?** Apps' text uses stock Pango, whose glyphs differ from GDI's (see Known gaps); only the shell and labwc link the patched one. Choose between `system.replaceDependencies` in the module (swaps Pango system-wide, no rebuild) and an overlay (a mass rebuild), or keep stock Pango for apps. Then compare `gtk4-find`'s text again.
 2. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
 3. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
 4. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
@@ -71,7 +72,7 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 
 ## Phases
 
-1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors and the startup sound work; GTK and Qt themes don't.
+1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
 2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: tray (StatusNotifierItem), quick launch, the dialogs.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.
@@ -81,4 +82,5 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 
 - **Patched labwc, wlroots and Pango.** Our patches are written against labwc 0.20.2 and Pango 1.58.2. Check them, and port them if needed, whenever nixpkgs updates any of them.
 - **libadwaita apps** ignore GTK themes. Prefer non-libadwaita defaults.
+- **Apps' text uses stock Pango,** so its glyphs differ from GDI's (narrower, a row shorter in places), and the theme can't fix that. Giving the session's apps the patched Pango is open: nixpkgs' typelibs and RUNPATHs name Pango by store path, so it would take `system.replaceDependencies` or an overlay (a mass rebuild).
 - **Balloon tips** need precise positioning relative to tray icons, so the shell should own notifications rather than using mako.

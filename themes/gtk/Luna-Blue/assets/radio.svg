@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 11 11">
+  <!-- Luna's radio dot, a look-alike: a green bead, lit from the top left. -->
+  <defs>
+    <radialGradient id="g" cx="0.35" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#55d551"/>
+      <stop offset="1" stop-color="#139210"/>
+    </radialGradient>
+  </defs>
+  <circle cx="5.5" cy="5.5" r="3" fill="url(#g)"/>
+</svg>

@@ -10,6 +10,7 @@
   winxp-shell,
   wrapGAppsHook4,
   makeWrapper,
+  dconf,
   gtk4,
   gtk4-layer-shell,
   labwc,
@@ -67,6 +68,7 @@ stdenv.mkDerivation {
           swaybg
           libcanberra-gtk3
           fontconfig
+          dconf
         ]
       }:$out/bin
   '';

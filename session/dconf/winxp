@@ -1,0 +1,18 @@
+# The winxp session's desktop settings: a dconf keyfile, which winxp-session compiles at logon
+# and puts under the user's own settings (DCONF_PROFILE), so GTK 3 reads it,
+# and GTK 4, Firefox and others through the settings portal. Without it they get GNOME's.
+
+[org/gnome/desktop/interface]
+# XP's message font: Tahoma, -11px (dev/vm/xp.sh probe params).
+font-name='Tahoma 8'
+# As winxp-session sets fontconfig: grayscale, with the fonts' own hints, and GTK 4 with them.
+font-antialiasing='grayscale'
+font-hinting='full'
+font-rendering='manual'
+# XP's scroll bars are always there.
+overlay-scrolling=false
+cursor-theme='winxp'
+cursor-size=32
+
+[org/gnome/desktop/sound]
+theme-name='winxp'

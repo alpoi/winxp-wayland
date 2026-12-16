@@ -1,0 +1,151 @@
+/* Luna-Blue for GTK 4: Windows XP's default theme, drawn with look-alikes.
+ *
+ * Colours and metrics are XP's own (dev/vm/xp.sh probe theme, colors, params), and each control
+ * is checked against XP's in the same state: Notepad's Find dialog and its menus, laid out by
+ * dev/vm/gtk-test.py (tools/scenes/gtk4-*). The font, Tahoma 8pt, comes from the session's
+ * settings (session/dconf). Rules GTK 3 shares are in ../common.css. */
+
+@import url("../common.css");
+
+/* Check boxes and radio buttons: the label 4px after the 13px box, as XP's text. */
+checkbutton {
+  border-spacing: 4px;
+}
+
+check,
+radio {
+  -gtk-icon-size: 11px;
+}
+
+/* Entries: XP's text starts 3px in from the edit's edge, both ways. */
+entry > text > selection {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+/* Popovers in general: flat, as XP's menus. */
+popover.background {
+  background-color: transparent;
+  /* Not the colour of what opened it, such as a selected menu bar item's white. */
+  color: #000000;
+}
+
+popover.background > contents,
+popover.background > arrow {
+  background-color: #ffffff;
+  border: 1px solid #aca899;
+}
+
+popover.background > contents {
+  padding: 2px;
+  box-shadow: 4px 4px 4px -2px rgba(0, 0, 0, 0.45);
+}
+
+/* Menus: XP's flat menus (FlatMenu 1). A 1px border and 2px of padding; items 17px tall, their
+ * text 17px in, shortcuts 20px from the right; separators 9px, the line 3px down. XP puts the
+ * shortcuts in a column 8px after the widest label; GTK puts each 8px after its own label, so a
+ * menu whose widest label has no shortcut comes out narrower than XP's. */
+popover.menu > contents {
+  padding: 2px;
+}
+
+popover.menu modelbutton {
+  min-height: 17px;
+  padding: 0 20px 0 17px;
+}
+
+popover.menu modelbutton:selected {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+popover.menu modelbutton:disabled {
+  color: #aca899;
+}
+
+popover.menu modelbutton accelerator {
+  margin-left: 8px;
+}
+
+popover.menu separator {
+  min-height: 1px;
+  margin: 3px 1px 5px;
+  background-color: #aca899;
+}
+
+/* The menu bar: items 19px tall, the text 2px down and 6px in from each side, then a white
+ * line, which an open menu covers. Open or under the pointer, an item is the selection's
+ * colour. */
+menubar {
+  padding-bottom: 1px;
+  box-shadow: inset 0 -1px #ffffff;
+  background-color: #ece9d8;
+}
+
+menubar > item {
+  min-height: 14px;
+  padding: 2px 6px 3px;
+}
+
+menubar > item:selected {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+menubar > item:disabled {
+  color: #aca899;
+}
+
+/* Scroll bars: always shown, 17px wide, as XP's (SM_CXVSCROLL). */
+scrollbar {
+  background-color: #f7f7f3;
+}
+
+scrollbar.vertical > range > trough > slider {
+  min-width: 15px;
+  min-height: 8px;
+}
+
+scrollbar.horizontal > range > trough > slider {
+  min-width: 8px;
+  min-height: 15px;
+}
+
+scrollbar slider {
+  margin: 1px;
+  border: 1px solid #b6caf8;
+  border-radius: 2px;
+  background-color: #c4d4fc;
+}
+
+scrollbar slider:hover {
+  background-color: #d6e2fe;
+}
+
+scrollbar slider:active {
+  background-color: #a9c1f9;
+}
+
+/* Views. */
+textview > text,
+.view {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+textview > text > selection,
+.view:selected,
+row:selected {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+/* Tooltips: plain ones in XP, black on pale yellow (COLOR_INFOBK) with a black border, text 2px
+ * from it each way: the taskbar clock's is 17px tall, without a shadow. */
+tooltip.background {
+  background-color: #ffffe1;
+}
+
+tooltip {
+  padding: 1px 2px 0;
+}

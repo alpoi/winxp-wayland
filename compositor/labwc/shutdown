@@ -2,3 +2,5 @@
 
 # Stop graphical-session.target, and with it the services bound to this session.
 systemctl --user stop winxp-session.target
+# And leave other sessions their own settings.
+systemctl --user unset-environment DCONF_PROFILE

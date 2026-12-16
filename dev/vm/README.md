@@ -46,6 +46,8 @@ dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth
+dev/vm/ctl run gtk-test find      # start a program in the session, with its environment
+dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
 dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
 dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
@@ -54,6 +56,8 @@ dev/vm/ctl poweroff
 ```
 
 `ctl reload` makes an incremental debug build into `build/stage/` (`make stage`) and builds the patched labwc into `build/labwc`; the guest sees both at once, runs them in preference to the packaged session, and its greetd is restarted to log straight in again. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+
+`gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session.
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
 

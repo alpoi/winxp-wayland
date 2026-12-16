@@ -1,0 +1,19 @@
+# Notepad's File menu, opened with a click, the pointer then moved off it, against the same menu
+# in GTK 4 (dev/vm/gtk-test.py notepad). labwc centres the window: its menu bar at 104,113,
+# XP's at 26,59, so ours is 78,54 further.
+xp move 400 300
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 2
+xp click 39 68
+vm click 117 122
+both move 600 500
+sleep 1
+diff menubar 26 59 160 20 --at 104,113
+diff menu 26 78 156 149 --at 104,132
+undo both key esc
+undo xp key alt-f x
+undo vm kill gtk-test
