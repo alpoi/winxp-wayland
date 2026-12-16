@@ -30,9 +30,6 @@ Tokens are the main cost of working here. Keep each session to one task: PLAN.md
 ## Pitfalls already solved
 
 - **labwc's config and theme keys change between versions.** Check them against the docs for the version in the pinned nixpkgs (`nix eval --raw .#nixosConfigurations.vm.pkgs.labwc.version`), at `https://raw.githubusercontent.com/labwc/labwc/<version>/docs/`.
-- **The XP install CD stores files under 8.3 names** (`XPLOGON.WA_`), compressed as single-file CABs. `I386/LAYOUT.INF` maps them to installed names (field 11, often a `%key%` from `[Strings]`). `tools/extract-assets` handles this.
-- **QEMU for XP needs `-machine pc` with an IDE disk.** XP has no driver for q35's AHCI. Use Cirrus graphics and a Sound Blaster 16, which XP has drivers for.
-- **fontconfig doesn't search `XDG_DATA_DIRS`.** To use extracted fonts, `session/winxp-session` points `FONTCONFIG_FILE` at a config that adds the folder.
 - **Scripts run under `set -e`,** so use `if …; then …; fi`, not `[[ … ]] && …`, as the last command in a loop.
 - **GTK's CSS `border-image` never draws a nine-slice's middle** (`fill` is ignored). For Luna bitmaps, `tools/extract-assets` fits them to their final height instead, and `shell/src/luna.rs` draws them as background layers.
 - **GTK clips a repeating background layer to the content box,** leaving the padding transparent. Put the padding on a child widget instead.

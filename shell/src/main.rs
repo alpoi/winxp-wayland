@@ -86,7 +86,7 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
-/// Render text the way XP does: grayscale antialiasing with strong hinting, whatever the
+/// Render text the way XP does: grayscale antialiasing with full hinting, whatever the
 /// desktop's font settings say.
 fn font_rendering() {
     let Some(settings) = gtk::Settings::default() else {

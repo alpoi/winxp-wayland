@@ -13,7 +13,7 @@
 #   <dest>/fonts/winxp/      Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console, and
 #                            gasp.conf: where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
-#   <dest>/winxp/luna/       Luna theme bitmaps (taskbar, Start button) and the Start flag
+#   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -303,7 +303,8 @@ else
   # active and inactive frames, stacked. XP fits them to a 4px border and a 30px caption by
   # their SizingMargins, as measured against its screen: the caption (top 9, bottom 17) repeats
   # row 10; the sides (left 2, right 2) and the bottom (top 2, bottom 2) drop their middle
-  # column or row. Maximized windows have a caption of their own, with no border. labwc stretches the middle pieces as XP does, so they stay this size.
+  # column or row. Maximized windows have a caption of their own, with no border. labwc
+  # stretches the middle pieces as XP does, so they stay this size.
   mkdir -p "$FRAME_DIR"
   for state in active inactive; do
     if [[ $state == active ]]; then frame=0/2; else frame=1/2; fi

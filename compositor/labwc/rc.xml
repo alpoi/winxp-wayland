@@ -63,7 +63,7 @@
 
   <mouse>
     <default />
-    <!-- Right-clicking the desktop is handled by the desktop-icons layer, not labwc's root menu -->
+    <!-- XP's desktop has no root menu; its right-click menu will come with the desktop icons layer -->
     <context name="Root">
       <mousebind button="Right" action="Press"><action name="None" /></mousebind>
       <mousebind button="Left" action="Press"><action name="None" /></mousebind>

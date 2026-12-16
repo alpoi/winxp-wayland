@@ -52,7 +52,7 @@ dev/vm/fake-apps                  # a few hundred fake programs, for tall menus 
 dev/vm/ctl poweroff
 ```
 
-`ctl reload` runs `make stage` inside `nix develop`, an incremental debug build into `build/stage/`, and builds the patched labwc (`nix/labwc.nix`) into `build/labwc`, which the staged session runs. The guest sees it at once through the shared repo, and its login script runs `build/stage/usr/bin/winxp-session` in preference to the packaged session. Then it deletes `/run/greetd.run` (greetd's record that the autologin already ran this boot) and restarts greetd. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+`ctl reload` makes an incremental debug build into `build/stage/` (`make stage`) and builds the patched labwc into `build/labwc`; the guest sees both at once, runs them in preference to the packaged session, and its greetd is restarted to log straight in again. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
 

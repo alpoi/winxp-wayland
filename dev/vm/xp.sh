@@ -9,8 +9,7 @@
 #   dev/vm/xp.sh click X Y [right|middle] [--double]
 #   dev/vm/xp.sh drag X1 Y1 X2 Y2
 #   dev/vm/xp.sh scroll X Y N         scroll N notches down (negative: up) at X,Y
-#   dev/vm/xp.sh probe COMMAND...     ask XP for its own numbers: windows [HWND], at X Y,
-#                                     metrics, params, colors, theme CLASS [PART [STATE]]
+#   dev/vm/xp.sh probe COMMAND...     ask XP for its own numbers (commands: dev/vm/README.md)
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
 #
 # The ISO is the first *.iso in extracted/ (or set XP_ISO). The VM's disk is
@@ -19,7 +18,7 @@
 # git-ignored like everything else in extracted/.
 #
 # probe builds xpprobe.exe (dev/vm/xp-probe/), loads it as a CD that starts it by autorun,
-# and talks to it over XP's COM1. See dev/vm/xp-probe/probe.c for its commands.
+# and talks to it over XP's COM1.
 #
 # The VM has no network access: unpatched XP should never be online.
 # Env: XP_MEM (default 1G), XP_DISPLAY (default gtk; "none" runs headless)
