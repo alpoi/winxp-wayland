@@ -219,7 +219,7 @@ boot() {
   # A second QEMU would fail on the disk's lock, and its cleanup would delete the running one's
   # monitor socket, leaving that VM unreachable.
   if pgrep -f "^qemu-system-i386 .*file=$DISK," > /dev/null; then
-    echo "The XP VM is already running."; exit 1
+    echo "The XP VM is already running."; exit 0
   fi
   rm -f "$MONITOR" "$QMP" "$SERIAL" "$PROBE_LOADED"
   trap 'rm -f "$MONITOR" "$QMP" "$SERIAL" "$PROBE_LOADED"' EXIT

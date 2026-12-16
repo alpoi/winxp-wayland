@@ -31,7 +31,7 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   exit 1
 fi
 if pgrep -f -- "file=$IMAGES/winxp-test.qcow2" >/dev/null; then
-  echo "The VM is already running. Close its window, or run dev/vm/ctl poweroff."; exit 1
+  echo "The VM is already running. Close its window, or run dev/vm/ctl poweroff."; exit 0
 fi
 
 mkdir -p "$IMAGES" "$REPO/extracted/share"
