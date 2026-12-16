@@ -22,8 +22,7 @@ compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for la
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
 themes/{qt,cursors}/   (planned)
-shell/                 Rust GTK4 app: taskbar, Start menu, desktop surface, tray, clock, Run/Turn Off dialogs
-desktop/               desktop icons layer (planned)
+shell/                 Rust GTK4 app: taskbar, Start menu, desktop surface and its icons, tray, clock, Run/Turn Off dialogs
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
 tools/                 a uv project: extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
@@ -64,16 +63,17 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 2. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
 3. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
 4. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
-5. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-6. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-7. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-8. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-9. **Qt theme**, matching the GTK one.
+5. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
+6. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
+7. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+8. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+9. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+10. **Qt theme**, matching the GTK one.
 
 ## Phases
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
-2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: tray (StatusNotifierItem), quick launch, the dialogs.
+2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch, the dialogs.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.
