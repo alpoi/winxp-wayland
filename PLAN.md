@@ -58,9 +58,11 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 | `sounds/winxp/` | Nothing selects the theme yet: set `gtk-sound-theme-name`. |
 
 **Next steps, in order:**
-1. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
-2. Mnemonic underlines as GDI draws them: thickness and position from the font's metrics as XP rounds them.
-3. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
+1. Tooling: `xp.sh probe`, an original Win32 program cross-compiled with MinGW from nixpkgs that prints XP's own numbers: window and client rects, `GetSystemMetrics`, `NONCLIENTMETRICS`, and uxtheme's `GetThemeMetric`, `GetThemeMargins` and `GetThemeFont` for a class, part and state. It replaces measuring XP's screenshots, as `ctl tree` does ours. It needs a way to get files into the XP VM, such as a FAT image attached as a drive.
+2. Tooling: `tools/compare SCENE`, which drives both VMs into the same state from a short script of `ctl` and `xp.sh` steps, screenshots both and diffs a region, so one command gives one number.
+3. Clock format from the locale (XP follows it; ours is hard-coded 12-hour).
+4. Mnemonic underlines as GDI draws them: thickness and position from the font's metrics as XP rounds them.
+5. A NixOS VM test that boots the session and takes a screenshot, so `nix flake check` catches a session that doesn't start.
 
 ## Phases
 
