@@ -26,5 +26,6 @@ fi
 # Taskbar + Start menu
 winxp-shell &
 
-# Logon sound
-canberra-gtk-play -i desktop-login -d "winxp" >/dev/null 2>&1 &
+# XP plays its Startup sound ("Start Windows") at every logon, not its Logon sound, which is for
+# Switch User (recorded with dev/vm/xp.sh record). The theme comes from gtk-sound-theme-name.
+canberra-gtk-play -i system-bootup -d "Start Windows" >/dev/null 2>&1 &

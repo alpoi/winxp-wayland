@@ -6,6 +6,8 @@ PREFIX_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 export WINXP_SHARE="${WINXP_SHARE:-$PREFIX_DIR/share/winxp}"
 # Our own binaries first, so autostart runs the winxp-shell that came with this script.
 export PATH="$PREFIX_DIR/bin:$PATH"
+# Our GTK settings (the sound theme), for this session only, under the user's own.
+export XDG_CONFIG_DIRS="$WINXP_SHARE/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 
 export XDG_CURRENT_DESKTOP=winxp:wlroots
 export XDG_SESSION_TYPE=wayland

@@ -25,7 +25,7 @@ shell/                 Rust GTK4 app: taskbar, Start menu, tray, clock, Run/Turn
 desktop/               desktop icons layer (planned)
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
-tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width)
+tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
 dev/                   nested-run script, NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
@@ -51,23 +51,22 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Toolkit themes | Nothing yet. `winxp-session` sets `GTK_THEME=Luna-Blue` and `XCURSOR_THEME=winxp`, but neither theme exists; apps get Adwaita. |
-| Sounds | The logon sound's theme isn't selected: set `gtk-sound-theme-name`. |
+| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's GTK settings (`session/xdg/`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. **Unchecked:** systems where GTK apps can see the `gsettings-desktop-schemas` package (the test VM's can't): GTK 3 on Wayland then takes the sound theme from its `org.gnome.desktop.sound` key, default `freedesktop`, over `settings.ini`. |
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
-| Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. Baselines from `tools/compare`: `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
+| Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). Baselines from `tools/compare`: `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
 **Next steps, in order:**
-1. **Sound theme.** Select `winxp` so the logon sound plays from the extracted sounds, and check it against XP's.
-2. **Cursors.** Convert XP's `.cur` and `.ani` files to an Xcursor theme named `winxp` in `tools/extract-assets`, and check their hotspots and sizes against XP.
-3. **GTK theme, first pass.** A Luna-Blue GTK3 and GTK4 theme from luna.msstyles' colors, fonts and metrics: windows, buttons, entries, menus, and XP's yellow tooltips (the shell's too). Compare a test app with an XP dialog of the same controls.
-4. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
-5. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
-6. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
-7. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-8. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-9. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-10. **Qt theme**, matching the GTK one.
+1. **Cursors.** Convert XP's `.cur` and `.ani` files to an Xcursor theme named `winxp` in `tools/extract-assets`, and check their hotspots and sizes against XP.
+2. **GTK theme, first pass.** A Luna-Blue GTK3 and GTK4 theme from luna.msstyles' colors, fonts and metrics: windows, buttons, entries, menus, and XP's yellow tooltips (the shell's too). Compare a test app with an XP dialog of the same controls.
+3. **GTK theme, Luna bitmaps.** Draw buttons, check boxes, radio buttons, scroll bars and progress bars from the extracted bitmaps, as the shell draws its own.
+4. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
+5. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
+6. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
+7. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+8. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+9. **Qt theme**, matching the GTK one.
 
 ## Phases
 

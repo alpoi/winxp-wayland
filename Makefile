@@ -31,6 +31,7 @@ install-data:
 		$(SHARE)/winxp/labwc/
 	cp -r themes/labwc/. $(SHARE)/themes/
 	cp -r sounds/winxp $(SHARE)/sounds/
+	cp -r session/xdg $(SHARE)/winxp/
 
 # Install a debug build into build/stage for nested testing (dev/nested.sh).
 # Extracted XP assets are never installed: winxp-session reads them from $$WINXP_ASSETS.
