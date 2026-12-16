@@ -30,6 +30,8 @@ in
 
   system.stateVersion = "26.11";
   networking.hostName = "winxp-test";
+  # The reference XP's locale (English, United Kingdom), so the clock and dates compare.
+  i18n.defaultLocale = "en_GB.UTF-8";
 
   programs.winxp-wayland.enable = true;
 

@@ -1,0 +1,5 @@
+# The tray clock, in XP's en-GB short time ("17:56"; the test VM runs en_GB.UTF-8). Both
+# VMs keep the host's time, so they show the same minute when played together.
+both move 400 300
+sleep 0.5
+diff clock 753 570 47 30

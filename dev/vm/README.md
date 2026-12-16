@@ -79,6 +79,7 @@ dev/vm/xp.sh probe at X Y                  # the window at a pixel and its ances
 dev/vm/xp.sh probe metrics                 # GetSystemMetrics
 dev/vm/xp.sh probe params                  # non-client metrics and fonts, work area, menu and effect settings
 dev/vm/xp.sh probe colors                  # system colors
+dev/vm/xp.sh probe locale                  # the user's locale and formats, and the clock's time and long date
 dev/vm/xp.sh probe theme Window 1 1        # every theme property of a class, part and state, and where it's set
 dev/vm/xp.sh probe theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
 dev/vm/xp.sh probe items HWND              # the buttons, items or menu items inside a toolbar, list view or popup menu

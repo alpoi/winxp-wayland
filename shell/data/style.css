@@ -137,10 +137,11 @@
   box-shadow: inset 1px 0 #0A2E52, inset 2px 0 #22BCE6;
 }
 
-/* [TrayNotify::Clock]: Tahoma 8, white. XP leaves 16px between the clock and the screen edge. */
+/* [TrayNotify::Clock]: Tahoma 8, white. XP's clock window is its text plus 6px on each side
+   (40px for "18:03", 28px wide), ending at the tray's content margin. */
 .clock {
   color: #fff;
-  margin-right: 7px;
+  padding: 0 6px;
 }
 
 /* Start menu: [StartPanel*] in luna.msstyles. Positions are measured from XP's 380px-wide menu.

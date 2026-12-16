@@ -1,16 +1,23 @@
-//! Notification-area clock ("3:07 PM"), with the long date as its tooltip.
+//! Notification-area clock, with the long date as its tooltip. Like XP's, it follows the
+//! locale: the time is its short format without seconds ("3:07 PM" in en_US, "15:07" in
+//! en_GB), from glibc's `T_FMT`.
+
+use std::ffi::CStr;
 
 use gtk::glib;
 use gtk::prelude::*;
 
 pub fn new() -> gtk::Label {
     let label = gtk::Label::builder().css_classes(["clock"]).build();
-    update(&label);
+    // GTK has called setlocale by now, so nl_langinfo answers for the session's LC_TIME.
+    let time = time_format(&langinfo(libc::T_FMT), &langinfo(libc::T_FMT_AMPM));
+    let date = long_date_format(&langinfo(libc::D_FMT));
+    update(&label, &time, &date);
     glib::timeout_add_seconds_local(1, {
         let label = label.downgrade();
         move || match label.upgrade() {
             Some(label) => {
-                update(&label);
+                update(&label, &time, &date);
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -19,14 +26,127 @@ pub fn new() -> gtk::Label {
     label
 }
 
-fn update(label: &gtk::Label) {
+fn update(label: &gtk::Label, time: &str, date: &str) {
     let Ok(now) = glib::DateTime::now_local() else {
         return;
     };
-    if let Ok(time) = now.format("%-I:%M %p") {
-        label.set_text(&time);
+    if let Ok(text) = now.format(time) {
+        label.set_text(&text);
     }
-    if let Ok(date) = now.format("%A, %B %d, %Y") {
-        label.set_tooltip_text(Some(&date));
+    if let Ok(text) = now.format(date) {
+        label.set_tooltip_text(Some(&text));
+    }
+}
+
+fn langinfo(item: libc::nl_item) -> String {
+    // SAFETY: nl_langinfo returns a NUL-terminated string that stays valid until the next
+    // setlocale, and we copy it at once.
+    unsafe { CStr::from_ptr(libc::nl_langinfo(item)) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A strftime format split into conversions ("%H", "%-I") and the literal text between them.
+fn tokens(format: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            let mut conv = String::from('%');
+            for c in chars.by_ref() {
+                conv.push(c);
+                if (c.is_ascii_alphabetic() && c != 'E' && c != 'O') || c == '%' {
+                    break;
+                }
+            }
+            out.push(conv);
+        } else {
+            match out.last_mut() {
+                Some(lit) if !lit.starts_with('%') => lit.push(c),
+                _ => out.push(c.to_string()),
+            }
+        }
+    }
+    out
+}
+
+fn conversion(token: &str) -> Option<char> {
+    token.strip_prefix('%').and_then(|c| c.chars().last())
+}
+
+/// XP's clock format (GetTimeFormat with TIME_NOSECONDS): the locale's time format without
+/// its seconds and their separator. XP's 12-hour formats don't pad the hour ("h:mm tt").
+fn time_format(t_fmt: &str, t_fmt_ampm: &str) -> String {
+    let expanded = tokens(t_fmt)
+        .into_iter()
+        .flat_map(|t| match conversion(&t) {
+            Some('T') => tokens("%H:%M:%S"),
+            Some('r') => tokens(t_fmt_ampm),
+            _ => vec![t],
+        })
+        .collect::<Vec<_>>();
+    let mut out = expanded.clone();
+    if let Some(i) = expanded.iter().position(|t| conversion(t) == Some('S')) {
+        let separator = |t: &String| !t.starts_with('%') && !t.chars().any(char::is_alphanumeric);
+        if i > 0 && separator(&expanded[i - 1]) {
+            // "%H:%M:%S" → "%H:%M"; "%I:%M:%S %p" → "%I:%M %p"
+            out.drain(i - 1..=i);
+        } else if expanded.get(i + 1).is_some_and(|t| !t.starts_with('%')) {
+            // "%H時%M分%S秒" → "%H時%M分"
+            out.drain(i..=i + 1);
+        } else {
+            out.remove(i);
+        }
+    }
+    out.into_iter()
+        .map(|t| match conversion(&t) {
+            Some('I' | 'l') => "%-I".to_string(),
+            _ => t,
+        })
+        .collect()
+}
+
+/// The tooltip's long date. glibc has no long date format, so it's built from the order of
+/// the short one, as English locales write it in XP: day first is en-GB's "dd MMMM yyyy",
+/// month first en-US's "dddd, MMMM dd, yyyy". Other orders show the short date.
+fn long_date_format(d_fmt: &str) -> String {
+    let order: String = tokens(d_fmt)
+        .iter()
+        .flat_map(|t| match conversion(t) {
+            Some('D') => vec!['m', 'd', 'y'],
+            Some('F') => vec!['y', 'm', 'd'],
+            Some('d' | 'e') => vec!['d'],
+            Some('m' | 'b' | 'B' | 'h') => vec!['m'],
+            Some('y' | 'Y') => vec!['y'],
+            _ => vec![],
+        })
+        .collect();
+    match order.as_str() {
+        "dmy" => "%d %B %Y".to_string(),
+        "mdy" => "%A, %B %d, %Y".to_string(),
+        _ => d_fmt.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times() {
+        let ampm = "%I:%M:%S %p";
+        assert_eq!(time_format("%r", ampm), "%-I:%M %p"); // en_US
+        assert_eq!(time_format("%T", ampm), "%H:%M"); // en_GB, de_DE, C
+        assert_eq!(time_format("%H.%M.%S", ampm), "%H.%M"); // fi_FI
+        assert_eq!(time_format("%H時%M分%S秒", ampm), "%H時%M分"); // ja_JP
+        assert_eq!(time_format("%l:%M:%S %p %Z", ampm), "%-I:%M %p %Z");
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(long_date_format("%d/%m/%y"), "%d %B %Y"); // en_GB
+        assert_eq!(long_date_format("%m/%d/%Y"), "%A, %B %d, %Y"); // en_US
+        assert_eq!(long_date_format("%D"), "%A, %B %d, %Y");
+        assert_eq!(long_date_format("%Y-%m-%d"), "%Y-%m-%d");
     }
 }
