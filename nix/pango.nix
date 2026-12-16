@@ -3,8 +3,9 @@
 # mnemonic underlines where DrawText draws them (patches/pango-mnemonic-underline.patch). The
 # patches are written against this version: check them when nixpkgs updates Pango.
 #
-# Only labwc and the shell link it. GTK keeps nixpkgs' Pango, but the shell's binary links this
-# one directly, so the loader picks it (by soname) for GTK too.
+# labwc and the shell link it at build time; the shell's binary links it directly, so the loader
+# picks it (by soname) for GTK too. The NixOS module swaps it in for every other app
+# (system.replaceDependencies).
 { pango }:
 
 pango.overrideAttrs (old: {

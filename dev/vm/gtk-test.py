@@ -69,10 +69,29 @@ def radio(text, group=None):
     return widget
 
 
+def font(win, css):
+    """Give a window's text another font, as a program sets its own."""
+    provider = Gtk.CssProvider()
+    rule = f".gtk-test, .gtk-test * {{ {css} }}"
+    if GTK4:
+        win.add_css_class("gtk-test")
+        provider.load_from_string(rule)
+        add = Gtk.StyleContext.add_provider_for_display
+        add(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    else:
+        win.get_style_context().add_class("gtk-test")
+        provider.load_from_data(rule.encode())
+        add = Gtk.StyleContext.add_provider_for_screen
+        add(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
 def find():
     # XP: #32770 "Find" 71,198 360x133, client 74,227 354x101. Find Next, the default button,
     # is disabled while the text is empty.
     win = window("Find", 354, 101)
+    # comdlg32's dialogs use "MS Shell Dlg", Microsoft Sans Serif, not the Tahoma of the
+    # message font: its advances (tools/text-width.py) match XP's dialog, Tahoma's don't.
+    font(win, 'font-family: "Microsoft Sans Serif";')
     entry = Gtk.Entry()
     what = label("Fi_nd what:")
     what.set_mnemonic_widget(entry)

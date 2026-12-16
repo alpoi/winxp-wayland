@@ -40,6 +40,17 @@ in
     # winxp-session.target, which the session starts to bring up graphical-session.target.
     systemd.packages = [ cfg.package ];
     environment.sessionVariables.WINXP_ASSETS = cfg.assetsDir;
+
+    # Every app's text as wide and placed as XP's: swap in the patched Pango (pango.nix)
+    # system-wide. It rewrites the store paths that depend on Pango rather than rebuilding them,
+    # as an overlay would. Built from the system's own Pango, so the two stay ABI-compatible.
+    # `out`, the libraries and typelibs: Pango's default output is `bin`.
+    system.replaceDependencies.replacements = [
+      {
+        oldDependency = pkgs.pango.out;
+        newDependency = (pkgs.callPackage ./pango.nix { }).out;
+      }
+    ];
     systemd.tmpfiles.rules = [ "d ${cfg.assetsDir} 0755 root root -" ];
 
     # What a wlroots session expects from the system.
