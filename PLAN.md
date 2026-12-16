@@ -44,7 +44,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 ## Status (2026-12-16)
 
-**Phase 1, in progress.** The session runs in the test VM. Work on the desktop with `dev/vm/run.sh` and `dev/vm/ctl` (screenshots, input, `reload`); see dev/vm/README.md.
+**Phase 1, in progress.** The session runs in the test VM. Work on the desktop with `dev/vm/run.sh` and `dev/vm/ctl` (screenshots, input, `reload`, and `tree` for the shell's widget geometry); see dev/vm/README.md.
 
 | Piece | State |
 |---|---|

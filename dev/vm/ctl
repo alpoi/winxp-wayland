@@ -8,6 +8,7 @@
   dev/vm/ctl scroll X Y N             scroll N notches down (negative: up) at X,Y
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
   dev/vm/ctl type TEXT                type text (US layout)
+  dev/vm/ctl tree                     print the shell's mapped widgets: type.classes X,Y WxH, by depth
   dev/vm/ctl reload                   rebuild into build/stage on the host, restart the session
   dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
@@ -206,6 +207,14 @@ def main(argv):
         for ch in " ".join(args):
             code, shift = qcode_for(ch)
             send_keys(qmp, ["shift", code] if shift else [code])
+
+    elif cmd == "tree":
+        # Forwarded over D-Bus to the running shell (winxp-shell --tree), which prints back here.
+        shell = "/mnt/winxp/build/stage/usr/bin/winxp-shell"
+        env = ("XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0"
+               " DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus")
+        r = ssh(f"export {env}; s={shell}; [ -x $s ] || s=winxp-shell; $s --tree", check=False)
+        sys.exit(r.returncode)
 
     elif cmd == "reload":
         # An incremental debug build, visible to the guest at once through the shared repo, and

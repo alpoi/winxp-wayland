@@ -45,6 +45,7 @@ dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
 dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
+dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
 dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
 dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
@@ -52,6 +53,8 @@ dev/vm/ctl poweroff
 ```
 
 `ctl reload` runs `make stage` inside `nix develop`, an incremental debug build into `build/stage/`, and builds the patched labwc (`nix/labwc.nix`) into `build/labwc`, which the staged session runs. The guest sees it at once through the shared repo, and its login script runs `build/stage/usr/bin/winxp-session` in preference to the packaged session. Then it deletes `/run/greetd.run` (greetd's record that the autologin already ran this boot) and restarts greetd. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+
+`ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
 
 Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix.
 

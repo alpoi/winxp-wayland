@@ -16,6 +16,7 @@ mod taskbar;
 mod tasks;
 mod tiled;
 mod toplevels;
+mod tree;
 mod truncated;
 mod usage;
 
@@ -69,6 +70,8 @@ fn main() -> glib::ExitCode {
             Some("--run") => dialogs::run_dialog(app),
             Some("--turn-off") => dialogs::turn_off_dialog(app),
             Some("--explore") => launch_uri(&home_uri()),
+            // For dev/vm/ctl tree: prints to the invoking process's stdout.
+            Some("--tree") => cmdline.print_literal(&tree::dump()),
             Some("--lock" | "--task-manager") => {
                 eprintln!("winxp-shell: {} is not implemented yet", args[0]);
             }

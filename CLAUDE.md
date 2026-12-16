@@ -15,7 +15,7 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 
 Tokens are the main cost of working here. Keep each session to one task: PLAN.md carries the state between sessions.
 
-- **Measure with numbers, look at images last.** `tools/screen-diff.py diff` counts the pixels that differ between XP's screenshot and ours, `screen-diff.py ink` gives text positions, `screen-diff.py grid` maps a small box's pixels (borders, padding, glyphs), `tools/fit-stretch.py` finds how XP stretched a bitmap, and `tools/text-width.py` gives the width GDI draws a string. View a screenshot only to decide what to measure, and then a small crop (`diff --zoom`), not the whole screen.
+- **Measure with numbers, look at images last.** `dev/vm/ctl tree` gives every shell widget's screen position and size, so ours needs no measuring. `tools/screen-diff.py diff` counts the pixels that differ between XP's screenshot and ours, `screen-diff.py ink` gives text positions, `screen-diff.py grid` maps a small box's pixels (borders, padding, glyphs), `tools/fit-stretch.py` finds how XP stretched a bitmap, and `tools/text-width.py` gives the width GDI draws a string. View a screenshot only to decide what to measure, and then a small crop (`diff --zoom`), not the whole screen.
 - **Put reusable measurement in `tools/`,** not in one-off inline scripts.
 - **Keep command output short:** filter it with `grep` or `tail`, and don't re-read files already in context.
 
