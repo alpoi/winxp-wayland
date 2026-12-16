@@ -33,9 +33,10 @@ use crate::truncated::Truncated;
 /// XP's widest task button.
 const MAX_WIDTH: i32 = 160;
 
-/// Buttons narrower than this get grouped. Measured: XP groups at 95.8px (575px of band for 6
-/// buttons) and not at 110px (550px for 5); where in between is unknown.
-const GROUP_BELOW: i32 = 100;
+/// Buttons narrower than this get grouped. Measured with `xp.sh probe items` on XP's task
+/// band, four windows on a band narrowed a pixel at a time: grouped at 435px (108.75 each), not
+/// at 436px (109).
+const GROUP_BELOW: i32 = 109;
 
 /// [TaskBand::Toolbar.Button] SizingMargins: 17 columns on the left and 5 on the right stay
 /// unscaled.
