@@ -21,6 +21,7 @@ Tokens are the main cost of working here. Keep each session to one task: PLAN.md
 
 ## Rules
 
+- **Be opinionated.** Use the best current tool for each job (Wayland, GTK4, PipeWire, systemd, the pinned nixpkgs) and target only that. Don't add fallbacks, compatibility shims or options for old or unusual setups.
 - **Never commit Microsoft assets.** That covers wallpapers, sounds, fonts, icons, cursors and screenshots of XP. They live only in the git-ignored `extracted/`. Anything committed must be original work, like the generated title-bar buttons.
 - **Never put Microsoft assets in the Nix store.** No Nix path literal, `builtins.path` or `fetchurl` may point at them. They are read at runtime from `$WINXP_ASSETS`.
 - **Commits:** use conventional commits (`feat:`, `fix(dev):`, `chore:` …). Never add AI attribution or a Claude `Co-Authored-By` trailer. Commit only when asked; don't push unless asked.

@@ -51,7 +51,7 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Toolkit themes | Nothing yet. `winxp-session` sets `GTK_THEME=Luna-Blue` and `XCURSOR_THEME=winxp`, but neither theme exists; apps get Adwaita. |
-| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's GTK settings (`session/xdg/`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. **Unchecked:** systems where GTK apps can see the `gsettings-desktop-schemas` package (the test VM's can't): GTK 3 on Wayland then takes the sound theme from its `org.gnome.desktop.sound` key, default `freedesktop`, over `settings.ini`. |
+| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's GTK 3 settings (`session/xdg/`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it. |
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). Baselines from `tools/compare`: `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
@@ -72,7 +72,7 @@ The session runs in the test VM, and with extracted assets the taskbar, Start me
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper and fonts work; GTK and Qt themes, cursors and the startup sound don't.
 2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: tray (StatusNotifierItem), quick launch, the dialogs.
-3. **Sound.** Sound theme plus an event daemon for logon, logoff, shutdown, device and battery events.
+3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.
 
