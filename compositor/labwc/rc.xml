@@ -30,7 +30,7 @@
 
   <!-- XP had no edge snapping/tiling -->
   <snapping>
-    <range>0</range>
+    <range inner="0" outer="0" />
     <topMaximize>no</topMaximize>
   </snapping>
 
