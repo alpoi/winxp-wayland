@@ -1,0 +1,8 @@
+# The Run dialog opened with a history whose newest command is "cmd", filled in and selected.
+# Give each VM that history first: in XP, run cmd from Run (and exit it); in ours, write
+# "cmd" as the first line of ~/.local/state/winxp-shell/run-history.
+both move 400 300
+both key meta_l-r
+sleep 3
+diff combo 60 469 275 21
+undo both key esc

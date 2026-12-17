@@ -15,7 +15,8 @@
 #                            where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
-#                            and gtk/: the GTK theme's buttons, check boxes and radios
+#                            and gtk/: the GTK theme's buttons, check boxes, radios, combo
+#                            boxes, scroll bars and progress bars
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -205,10 +206,12 @@ for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
 echo "Fonts -> $FONT_DIR"
 for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
 # Smooth each font only at the sizes its gasp table allows, as XP does (winxp-session reads it).
+# Not compgen: Nix's non-interactive bash, which nix develop puts on PATH, lacks it.
+ttfs=("$FONT_DIR"/*.ttf)
 if ! command -v python3 >/dev/null; then
   echo "  gasp.conf skipped: needs python3 (run inside nix develop)"
-elif compgen -G "$FONT_DIR/*.ttf" >/dev/null; then
-  python3 -I "$REPO/tools/gasp-fontconfig.py" "$FONT_DIR/gasp.conf" "$FONT_DIR"/*.ttf
+elif [[ -e "${ttfs[0]}" ]]; then
+  python3 -I "$REPO/tools/gasp-fontconfig.py" "$FONT_DIR/gasp.conf" "${ttfs[@]}"
 fi
 
 echo "Sounds -> $SOUND_DIR"
@@ -403,6 +406,15 @@ else
       fi
       frame=$((frame + 1))
     done
+  done
+  # Combo boxes' drop-down button ([Combobox.DropDownButton]): 4 frames of 15x16, normal, hot,
+  # pressed and disabled, stretched within SizingMargins 3 to the 17x19 XP gives it in a 21px
+  # combo box, by each pixel's centre, then the 10x7 glyph centred on it (measured on the Run
+  # dialog's).
+  frame=0
+  for state in normal hot pressed disabled; do
+    save_luna "$GTK_DIR" "BLUE_COMBOBUTTON_BMP=combo-$state.png --frame $frame/4 --rows 0:5,4:9,8:12,11:16 --cols 0:6,5:10,9:15 --fitted-glyph BLUE_COMBOBUTTONGLYPH_BMP"
+    frame=$((frame + 1))
   done
   # Scroll bars ([ScrollBar], measured on xp.sh probe controls). Arrow buttons: 16 frames of
   # 17x17, up, down, left and right in the states normal, hot, pressed and disabled, each with

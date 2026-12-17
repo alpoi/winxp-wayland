@@ -83,6 +83,50 @@ entry:disabled {
   color: #a1a192;
 }
 
+/* Combo boxes with an entry ([Combobox]), 21px tall in XP's dialogs: a 1px border round a white
+ * field, the edit's text 6px in and 3px down, and the drop-down button 17x19 inside the border at the right,
+ * its outer pixel white. GTK 3's boxes draw no border, so the entry and the button each draw
+ * their part of it. The button is a look-alike of Luna's: pale blue, a dark arrow. */
+combobox entry.combo {
+  min-height: 13px;
+  padding: 2px 0 4px 5px;
+  border: 1px solid #7f9db9;
+  border-right: none;
+}
+
+combobox button.combo {
+  min-width: 17px;
+  min-height: 19px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #7f9db9;
+  border-left: none;
+  border-radius: 0;
+  outline: none;
+  background-image: none;
+  background-color: #c8d6fb;
+  box-shadow: inset 0 0 0 1px #ffffff;
+  color: #4d6185;
+}
+
+combobox button.combo:hover {
+  background-color: #dfe9fe;
+  box-shadow: inset 0 0 0 1px #ffffff;
+}
+
+combobox button.combo:active,
+combobox button.combo:checked {
+  background-color: #a6bdf6;
+  box-shadow: inset 0 0 0 1px #ffffff;
+}
+
+combobox:disabled entry.combo,
+combobox:disabled button.combo {
+  border-color: #c9c7ba;
+  background-color: #f5f4ea;
+  color: #c9c7ba;
+}
+
 /* Check boxes and radio buttons: 13px, a dark blue edge round a pale gradient, a green mark. */
 check,
 radio {

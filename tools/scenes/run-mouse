@@ -1,0 +1,18 @@
+# The Run dialog opened from the Start menu with the mouse: XP hides the access keys'
+# underlines (shown when it's opened from the keyboard: tools/scenes/run).
+both move 400 300
+both click 40 585
+sleep 1.5
+# Our places column lacks some of XP's items, so Run sits higher.
+xp move 240 497
+vm move 240 341
+sleep 0.5
+xp click 240 497
+vm click 240 341
+sleep 2
+both move 400 300
+sleep 0.5
+diff open 17 472 36 16
+diff ok 99 523 75 23
+diff browse 261 523 75 23
+undo both key esc

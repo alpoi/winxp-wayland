@@ -448,9 +448,6 @@ popover.group-menu > contents {
 .group-menu button.item label { margin-top: 6px; }
 
 /* Dialogs */
-.xp-dialog {
-  background: #ECE9D8;
-}
-.xp-dialog > box {
+.turn-off-dialog > box {
   padding: 12px;
 }

@@ -1,0 +1,15 @@
+# The Run dialog, opened with Win+R, "notepad" typed over the history's newest (selected).
+both move 400 300
+both key meta_l-r
+sleep 3
+both type notepad
+sleep 1
+diff client 6 409 341 154
+diff icon 17 427 32 33
+diff prompt 60 427 273 29
+diff open 17 472 36 16
+diff combo 60 469 275 21
+diff ok 99 523 75 23
+diff cancel 180 523 75 23
+diff browse 261 523 75 23
+undo both key esc

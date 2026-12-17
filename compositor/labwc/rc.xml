@@ -71,4 +71,15 @@
     </context>
   </mouse>
 
+  <windowRules>
+    <!-- XP opens the Run dialog at the work area's bottom left: its client area 6px in and 7px
+         above the taskbar. Our frame's border is 4px, XP's dialog frame 3px. It has no taskbar
+         button. -->
+    <windowRule identifier="org.winxp_wayland.Shell" title="Run" skipTaskbar="yes">
+      <action name="MoveToEdge" direction="left" snapWindows="no" />
+      <action name="MoveToEdge" direction="down" snapWindows="no" />
+      <action name="MoveRelative" x="2" y="-3" />
+    </windowRule>
+  </windowRules>
+
 </labwc_config>

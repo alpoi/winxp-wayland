@@ -22,6 +22,39 @@ button:disabled {
   background-color: transparent;
 }
 
+/* Combo boxes' drop-down button ([Combobox.DropDownButton]): a 15x16 bitmap, its glyph centred
+ * on it once stretched, fitted to the button's 17x19 by tools/extract-assets. */
+combobox button.combo,
+combobox button.combo:hover,
+combobox button.combo:active,
+combobox button.combo:checked,
+combobox button.combo:disabled {
+  border-image: none;
+  box-shadow: none;
+  background-color: #ffffff;
+  background-image: url("luna/combo-normal.png");
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: auto;
+}
+
+combobox button.combo:hover {
+  background-image: url("luna/combo-hot.png");
+}
+
+combobox button.combo:active,
+combobox button.combo:checked {
+  background-image: url("luna/combo-pressed.png");
+}
+
+combobox button.combo:disabled {
+  background-image: url("luna/combo-disabled.png");
+}
+
+combobox button.combo arrow {
+  -gtk-icon-source: none;
+}
+
 /* Check boxes ([Button.CheckBox]) and radio buttons ([Button.RadioButton]): 13x13 bitmaps, one
  * for each state. Disabled comes last, over hot. */
 check,

@@ -83,6 +83,20 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 - **Unchecked:** hovered buttons.
 - **Without assets:** labwc draws gradients.
 
+### Run dialog (`shell/src/dialogs.rs`)
+
+Laid out as XP's, each control at its place and size (`xp.sh probe windows` gives each control's font too); labwc puts it at the work area's bottom left, without a taskbar button (`rc.xml`). Scenes: `run`, `run-mouse`, `run-history`.
+
+- **Matches:**
+  - The client area pixel for pixel, opened with Win+R and typed in, with a selected history entry, or opened from the Start menu with the mouse (no access-key underlines, as XP), but for the differences below.
+  - The icon, stretched to its 32x33 static as XP's (row 16 doubled).
+  - History, newest first and filled in, selected (`~/.local/state/winxp-shell/run-history`, 26 entries as RunMRU); Esc closes it; Browse fills in the chosen file, quoted when it has spaces.
+- **Differs:**
+  - The frame: labwc's, with the icon and Minimize and Maximize buttons, where XP's has no icon, a Help and a Close button, and a 3px border (ours 4px; the client area is placed as XP's).
+  - 1-level rounding on the icon's and buttons' translucent edges; up to 3 levels on 7 pixels of the combo box's glyph.
+  - A command that fails to start is still saved to the history, and gives no error message (XP's says it can't find it).
+- **Unchecked:** the open drop-down list (GTK's popover); the Browse dialog (GTK's, not XP's); what runs a URL or a document (`xdg-open`).
+
 ### Cursors
 
 `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`).
@@ -97,7 +111,7 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 
 Look-alikes for both GTKs, from XP's colours and metrics. With extracted assets, push buttons, check boxes, radios, scroll bars and progress bars are Luna's bitmaps (`luna.css`, each GTK's own `luna.css` for buttons; the session builds a theme folder that adds them to the look-alike, `winxp-session`). The session's settings (`session/dconf`, a dconf profile the settings portal serves) give apps Tahoma 8pt rendered as XP's, XP's cursors and classic scroll bars.
 
-Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's. Scenes: `gtk3-find`, `gtk4-find`, `gtk3-menu`, `gtk4-menu`, `tooltip`; `gtk3-find-states`, `gtk4-find-states`; `gtk3-controls`, `gtk4-controls`, `gtk3-controls-hot`, `gtk4-controls-hot`, `gtk3-controls-arrow` (against Win32 controls at the same values: `xp.sh probe controls`, `gtk-test controls`).
+Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's. Scenes: `gtk3-find`, `gtk4-find`, `gtk3-menu`, `gtk4-menu`, `tooltip`; `gtk3-find-states`, `gtk4-find-states`; `gtk3-controls`, `gtk4-controls`, `gtk3-controls-hot`, `gtk4-controls-hot`, `gtk3-controls-arrow` (against Win32 controls at the same values: `xp.sh probe controls`, `gtk-test controls`); `run` (the shell's Run dialog).
 
 - **Matches:**
   - **Buttons, check boxes, radios** (with assets): normal, hot, default, disabled and checked (`gtk3-find-states`, `gtk4-find-states`), but for the differences below.
@@ -105,6 +119,7 @@ Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's. Scenes: `
   - **Tooltips:** pixel for pixel, the shell's included.
   - **Find dialog:** every control's place and size; edits; the group box's outline.
   - **Menus and menu bars:** metrics (item and separator rows, text 17px in, borders).
+  - **Combo boxes with an entry** (GTK 4, with assets): border, field, text and drop-down button, in the Run dialog (`run`), but for the glyph's 3 levels on 7 pixels.
   - **Text:** GDI's advances. In the Find dialog, drawn in Microsoft Sans Serif as comdlg32's "MS Shell Dlg" is (gtk-test sets it), every glyph and row matches XP's: the label and edit pixel for pixel.
 - **Differs:**
   - **Buttons, check boxes, radios:**
@@ -131,8 +146,9 @@ Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's. Scenes: `
   - Pressed states (neither VM's tools can hold a button down); the shaft's hot and pressed states.
   - The size below which XP hides the gripper.
   - Focus on a button other than the default (XP takes the default look off the default button; ours keeps it).
-  - Lists, notebooks, combo boxes, and every widget not in those scenes.
-- **Without assets:** buttons, check boxes and radios are gradient look-alikes; scroll bars have no arrows; progress bars have no look-alike at all.
+  - GTK 3's combo boxes, combo boxes without an entry and their drop-down lists, the drop-down button's hot, pressed and disabled states.
+  - Lists, notebooks, and every widget not in those scenes.
+- **Without assets:** buttons, check boxes, radios and combo boxes' buttons are look-alikes; scroll bars have no arrows; progress bars have no look-alike at all.
 
 ### Sounds
 
@@ -146,7 +162,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 | Piece | State |
 |---|---|
-| Run and Turn Off dialogs | Work, but rough: not compared with XP. |
+| Turn Off dialog | Works, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Qt theme | Nothing yet. |
 | Session, module, portals | Work. |
@@ -157,7 +173,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
+1. **Turn Off dialog.** Match XP's, pixel for pixel, as the Run dialog does.
 2. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
 3. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
 4. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
@@ -169,7 +185,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 ## Phases
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
-2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch, the dialogs.
+2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch, the Turn Off dialog.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.

@@ -70,7 +70,7 @@ impl Slot {
         let app = Rc::new(RefCell::new(None::<gio_unix::DesktopAppInfo>));
         let button = button(&row, {
             let app = app.clone();
-            move || {
+            move |_| {
                 if let Some(app) = app.borrow().as_ref() {
                     usage::launch(app);
                 }
@@ -354,17 +354,21 @@ fn user_pane() -> gtk::Widget {
 }
 
 /// A button that hides the menu, then runs `action`.
-fn button(child: &impl IsA<gtk::Widget>, action: impl Fn() + 'static) -> gtk::Button {
+/// A Start menu item. `action` learns whether it was chosen from the keyboard, as the menu
+/// then shows its mnemonics: a dialog it opens shows its own.
+fn button(child: &impl IsA<gtk::Widget>, action: impl Fn(bool) + 'static) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(child)
         .focusable(false)
         .css_classes(["item"])
         .build();
     button.connect_clicked(move |b| {
+        let mut keyboard = false;
         if let Some(window) = b.root().and_downcast::<gtk::Window>() {
+            keyboard = window.is_mnemonics_visible();
             window.set_visible(false);
         }
-        action();
+        action(keyboard);
     });
     button
 }
@@ -377,7 +381,7 @@ fn item(
     label: &str,
     detail: Option<&str>,
     bold: bool,
-    action: impl Fn() + 'static,
+    action: impl Fn(bool) + 'static,
 ) -> gtk::Button {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let image = gtk::Image::from_gicon(icon);
@@ -419,7 +423,7 @@ fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<String>
         .as_ref()
         .and_then(|i| i.icon())
         .unwrap_or_else(|| themed(icon));
-    let button = item(&icon, 32, label, detail.as_deref(), true, move || {
+    let button = item(&icon, 32, label, detail.as_deref(), true, move |_| {
         if let Some(info) = &info {
             usage::launch(info);
         }
@@ -605,14 +609,14 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widge
     ];
     for (label, icon, dir) in places {
         let uri = special_dir_uri(dir);
-        let button = item(&themed(icon), 24, label, None, true, move || {
+        let button = item(&themed(icon), 24, label, None, true, move |_| {
             launch_uri(&uri)
         });
         add(button, label);
     }
     let label = "My Computer";
     add(
-        item(&themed("computer"), 24, label, None, true, || {
+        item(&themed("computer"), 24, label, None, true, |_| {
             launch_uri("file:///")
         }),
         label,
@@ -626,7 +630,7 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widge
             label,
             None,
             false,
-            || eprintln!("winxp-shell: Control Panel TODO"),
+            |_| eprintln!("winxp-shell: Control Panel TODO"),
         ),
         label,
     );
@@ -634,16 +638,21 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widge
     let a = app.clone();
     let label = "_Run...";
     add(
-        item(&themed("system-run"), 24, label, None, false, move || {
-            dialogs::run_dialog(&a)
-        }),
+        item(
+            &themed("system-run"),
+            24,
+            label,
+            None,
+            false,
+            move |keyboard| dialogs::run_dialog(&a, keyboard),
+        ),
         label,
     );
     column.upcast()
 }
 
 /// A [StartPanel.Logoff] button: its icon comes from the theme (see luna.rs), by `kind`.
-fn log_off_button(kind: &str, label: &str, action: impl Fn() + 'static) -> gtk::Button {
+fn log_off_button(kind: &str, label: &str, action: impl Fn(bool) + 'static) -> gtk::Button {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.append(&gtk::Box::builder().css_classes(["icon", kind]).build());
     row.append(
@@ -662,12 +671,12 @@ fn log_off_pane(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widget
         .hexpand(true)
         .build();
     let label = "_Log Off";
-    let log_off = log_off_button("log-off", label, || spawn("labwc --exit"));
+    let log_off = log_off_button("log-off", label, |_| spawn("labwc --exit"));
     buttons.append(&log_off);
     entries.push((log_off, label.into(), Pane::LogOff));
     let a = app.clone();
     let label = "T_urn Off Computer";
-    let turn_off = log_off_button("turn-off", label, move || dialogs::turn_off_dialog(&a));
+    let turn_off = log_off_button("turn-off", label, move |_| dialogs::turn_off_dialog(&a));
     buttons.append(&turn_off);
     entries.push((turn_off, label.into(), Pane::LogOff));
     pane.append(&buttons);
