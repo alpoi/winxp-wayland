@@ -1,0 +1,3 @@
+# The desktop's icons, none selected: their places, the labels' wrapping, "..." and shadow.
+include desktop
+diff icons 0 0 160 570

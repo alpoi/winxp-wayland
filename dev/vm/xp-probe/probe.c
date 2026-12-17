@@ -25,7 +25,8 @@
  *                              LOGFONT: HEIGHT -11 is 8pt Tahoma's). TEXT is the rest of the line.
  *   items HWND                 the items inside a toolbar (ToolbarWindow32), list view
  *                              (SysListView32) or popup menu (#32768): index, X,Y WxH, state,
- *                              "text"
+ *                              "text"; a list view's items also give their icon and label
+ *                              rects, after a line on the view (spacing, origin, colours)
  *   controls [close]           open (or close) a window of scroll bars and progress bars at
  *                              fixed values, and print its tree as windows HWND does
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
@@ -689,20 +690,44 @@ static void toolbar_items(HWND w, struct remote *r) {
     if ((int)send(w, TB_GETHOTITEM, 0, 0) >= 0) say(L"hot %d\n", (int)send(w, TB_GETHOTITEM, 0, 0));
 }
 
+static void say_named_color(const WCHAR *name, COLORREF c) {
+    say(L" %s ", name);
+    if (c == CLR_NONE) say(L"none");
+    else say_color(c);
+}
+
 static void listview_items(HWND w, struct remote *r) {
-    int i, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0);
+    static const int parts[] = {LVIR_BOUNDS, LVIR_ICON, LVIR_LABEL};
+    static const WCHAR *names[] = {L"", L" icon ", L" label "};
+    int i, j, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0);
+    DWORD sp = (DWORD)send(w, LVM_GETITEMSPACING, FALSE, 0);
     LVITEMW it;
     RECT rc;
     UINT st;
+    POINT o;
+    /* The view: its large-icon spacing, scroll origin, colours and styles. */
+    say(L"view %d spacing %dx%d", (int)send(w, LVM_GETVIEW, 0, 0), LOWORD(sp), HIWORD(sp));
+    if (send(w, LVM_GETORIGIN, 0, (LPARAM)r->mem)) {
+        remote_get(r, 0, &o, sizeof o);
+        say(L" origin %d,%d", o.x, o.y);
+    }
+    say_named_color(L"bk", (COLORREF)send(w, LVM_GETBKCOLOR, 0, 0));
+    say_named_color(L"text", (COLORREF)send(w, LVM_GETTEXTCOLOR, 0, 0));
+    say_named_color(L"textbk", (COLORREF)send(w, LVM_GETTEXTBKCOLOR, 0, 0));
+    say(L" style %08x exstyle %08x\n", (UINT)GetWindowLongW(w, GWL_STYLE),
+        (UINT)send(w, LVM_GETEXTENDEDLISTVIEWSTYLE, 0, 0));
     for (i = 0; i < n; i++) {
         say(L"%d ", i);
-        rc.left = LVIR_BOUNDS;
-        remote_put(r, 0, &rc, sizeof rc);
-        if (send(w, LVM_GETITEMRECT, i, (LPARAM)r->mem)) {
-            remote_get(r, 0, &rc, sizeof rc);
-            item_rect(w, &rc);
-        } else {
-            say(L"-");
+        for (j = 0; j < 3; j++) {
+            say(L"%s", names[j]);
+            rc.left = parts[j];
+            remote_put(r, 0, &rc, sizeof rc);
+            if (send(w, LVM_GETITEMRECT, i, (LPARAM)r->mem)) {
+                remote_get(r, 0, &rc, sizeof rc);
+                item_rect(w, &rc);
+            } else {
+                say(L"-");
+            }
         }
         st = (UINT)send(w, LVM_GETITEMSTATE, i, LVIS_SELECTED | LVIS_FOCUSED);
         if (st & LVIS_SELECTED) say(L" selected");

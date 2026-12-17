@@ -45,7 +45,7 @@ dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
 dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
-dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth
+dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
 dev/vm/ctl run gtk-test find      # start a program in the session, with its environment
 dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
 dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
@@ -97,7 +97,7 @@ dev/vm/xp.sh probe controls [close]         # open (or close) a window of scroll
 dev/vm/xp.sh probe foreground SciCalc       # ask a window (HWND, or the backmost of a class) forward: XP refuses, flashing its button
 ```
 
-`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns (list views) and its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
+`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns and the desktop's icons (list views: each item's icon and label rects too, and the view's spacing and colours), its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 

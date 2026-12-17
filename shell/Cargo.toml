@@ -16,5 +16,6 @@ glib-unix = "0.22"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16", "gio_v2_80"] }
 gtk4-layer-shell = "0.9"
 libc = "0.2"
+pangocairo = "0.22"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

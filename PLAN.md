@@ -71,6 +71,27 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 - **Missing:** My Recent Documents.
 - **Without assets:** no look-alike icons.
 
+### Desktop icons (`shell/src/desktop.rs`, `desktop_icon.rs`)
+
+My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'s files and folders (`.desktop` files by their name and icon), drawn on the desktop's surface. Scenes: `desktop-icons`, `desktop-icons-selected` (both include `desktop`, which sets up the same icons on each VM and removes them after).
+
+- **Matches:**
+  - Every icon's and label's rect (`ctl tree` and `xp.sh probe items` agree): the 80x81 grid, filled down each column; folders before files, by name, digits by value.
+  - Labels: wrapped at 75px, at most two lines with "..." after the last, a too-wide word cut with "..."; selected, the whole text, a too-wide word broken; each line centred in the widest.
+  - The shadow's shape and levels (black, by how many text pixels lie in a 4x5 box), within 1 level.
+  - Selected: the label on the highlight, without shadow, over the icon below; the icon tinted (half the highlight where it's more than half opaque), within 1 level. Hidden while the desktop doesn't have the focus, as XP.
+  - Click and the icon's hit area (8px either side of it, down to the label); double-click or Enter opens; arrow keys move the selection.
+- **Differs:**
+  - The shadow by 1 level in about half its pixels: XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it.
+  - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
+  - XP shows only the Recycle Bin by default; ours shows My Documents and My Computer too (XP's Customize Desktop).
+  - File names keep their extensions (XP hides known types').
+  - A new file re-sorts the icons; XP puts it in the first free cell.
+  - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
+- **Unchecked:** which icon XP's arrow keys go to from a column's ends; the dotted focus rectangle once the keyboard is used; Adwaita's icons for file types XP lacks.
+- **Missing:** see next step 1.
+- **Without assets:** Adwaita's icons, untested.
+
 ### Window frames (`themes/labwc/Luna-Blue/`)
 
 - **Matches:**
@@ -189,7 +210,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
+1. **Desktop icons, continued.** Rubber-band and multiple selection (Ctrl, Shift), drag to move (positions kept, as XP's), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, new files in the first free cell, info tips. Measure each with `xp.sh probe items` and add scenes that include `desktop`.
 2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
@@ -199,7 +220,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 ## Phases
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
-2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch.
+2. **Shell.** *Mostly done:* taskbar, Start menu, clock and desktop icons match XP. Left: the desktop icons' editing (moving, renaming, menus), tray (StatusNotifierItem), quick launch.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, the grayscale fade behind the Turn Off dialog.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.

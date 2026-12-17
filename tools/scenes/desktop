@@ -1,0 +1,56 @@
+# Not a scene of its own: the desktop that the desktop-icons scenes include. My Documents,
+# My Computer and the Recycle Bin, then folders whose names test the labels: two lines cut
+# with "...", a word too wide for a line, lines of 75px (the most) and 77px. XP shows only
+# the Recycle Bin by default, so this shows the other two (HideDesktopIcons) and arranges
+# the icons (F5), and undoes it all afterwards.
+xp key meta_l-r
+sleep 1
+xp type cmd
+xp key ret
+sleep 2
+xp type 'cd /d %USERPROFILE%\Desktop & mkdir "A folder with a rather long name that wraps" "Lllllllllllllllllllllllllllllllllllll" "lllllllllllllllllllllllllllllllllll l" "lllllllllllllllllllllllllllllllllll ll" "New Folder" "Wxyz" & reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {20D04FE0-3AEA-1069-A2D8-08002B30309D} /t REG_DWORD /d 0 /f & reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {450D8FBA-AD25-11D0-98A8-0800361B1103} /t REG_DWORD /d 0 /f & exit'
+xp key ret
+sleep 2
+xp click 600 300
+xp key f5
+sleep 2
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c start /max notepad'
+xp key ret
+sleep 3
+xp click 788 10
+sleep 1
+vm run mkdir -p '/home/winxp/Desktop/A folder with a rather long name that wraps'
+vm run mkdir -p '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll'
+vm run mkdir -p '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l'
+vm run mkdir -p '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll'
+vm run mkdir -p '/home/winxp/Desktop/New Folder'
+vm run mkdir -p '/home/winxp/Desktop/Wxyz'
+both click 600 300
+both move 500 300
+sleep 1
+undo xp key meta_l-r
+undo sleep 1
+undo xp type cmd
+undo xp key ret
+undo sleep 2
+undo xp type 'cd /d %USERPROFILE%\Desktop & rmdir "A folder with a rather long name that wraps" "Lllllllllllllllllllllllllllllllllllll" "lllllllllllllllllllllllllllllllllll l" "lllllllllllllllllllllllllllllllllll ll" "New Folder" "Wxyz" & reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {20D04FE0-3AEA-1069-A2D8-08002B30309D} /f & reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {450D8FBA-AD25-11D0-98A8-0800361B1103} /f & exit'
+undo xp key ret
+undo sleep 2
+undo xp click 600 300
+undo xp key f5
+undo sleep 2
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c start /max notepad'
+undo xp key ret
+undo sleep 3
+undo xp click 788 10
+undo sleep 1
+undo vm run rmdir '/home/winxp/Desktop/A folder with a rather long name that wraps'
+undo vm run rmdir '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll'
+undo vm run rmdir '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l'
+undo vm run rmdir '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll'
+undo vm run rmdir '/home/winxp/Desktop/New Folder'
+undo vm run rmdir '/home/winxp/Desktop/Wxyz'

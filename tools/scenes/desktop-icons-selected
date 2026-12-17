@@ -1,0 +1,7 @@
+# A selected icon whose label shows in full, over the icon below it: the icon tinted with
+# the highlight, the label on it.
+include desktop
+both click 40 260
+both move 500 300
+sleep 0.5
+diff icons 0 0 160 570

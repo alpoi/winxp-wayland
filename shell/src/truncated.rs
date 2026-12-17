@@ -84,7 +84,18 @@ fn fitted(widget: &Truncated, text: &str, width: i32) -> String {
     if layout.pixel_size().0 <= width {
         return text.to_owned();
     }
-    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    with_dots(&layout, text, width)
+}
+
+/// The longest start of `text`, all of it included, that fits in `width` pixels with "..."
+/// after it, as DrawText's DT_END_ELLIPSIS cuts text; nothing, if not even the dots fit.
+/// `layout` measures it, and is left holding the last text it measured.
+pub fn with_dots(layout: &gtk::pango::Layout, text: &str, width: i32) -> String {
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([text.len()])
+        .collect();
     // The widths of the candidates grow with their length: find the longest that fits.
     let fits = |n: usize| {
         layout.set_text(&format!("{}...", &text[..ends[n]]));

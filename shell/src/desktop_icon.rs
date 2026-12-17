@@ -1,0 +1,314 @@
+//! One desktop icon as XP's desktop list view draws it (comctl32 6, large icons): its 32x32
+//! icon, the label below it with a soft drop shadow, and their selected look. Measured with
+//! `dev/vm/xp.sh probe items` on the desktop's SysListView32 and from XP's screenshots over
+//! Bliss, which XP draws unscaled, so a pixel's shadow comes straight out of it.
+
+use gtk::cairo;
+use gtk::gdk_pixbuf::Pixbuf;
+use gtk::pango;
+
+/// The grid: LVM_GETITEMSPACING. Icons fill each column from the top, then the next.
+pub const CELL_WIDTH: i32 = 80;
+pub const CELL_HEIGHT: i32 = 81;
+pub const ICON_SIZE: i32 = 32;
+/// The icon's place in its cell, centred.
+const ICON_X: i32 = (CELL_WIDTH - ICON_SIZE) / 2;
+const ICON_Y: i32 = 2;
+/// Where clicks hit the icon: 8px either side of it, down to the label.
+const HIT_X: i32 = ICON_X - 8;
+const HIT_WIDTH: i32 = ICON_SIZE + 16;
+const LABEL_Y: i32 = 38;
+/// DrawText wraps labels at this width, and cuts what's wider with "...".
+const WRAP: i32 = 75;
+/// The label's rectangle is its text's with 2px either side and 2px below.
+const PAD_X: i32 = 2;
+const PAD_BOTTOM: i32 = 2;
+/// An unselected label shows two lines at most.
+const LINES: usize = 2;
+/// COLOR_HIGHLIGHT: a selected label's background, half of a selected icon's colour.
+const HIGHLIGHT: [u8; 3] = [0x31, 0x6a, 0xc5];
+
+/// The shadow: black, its alpha set by how many text pixels lie in the 4x5 box that reaches
+/// 2px left and 3px up of it and 1px right and down. XP's levels for 0 to 11 pixels, about 16
+/// a pixel; past those, that line (none of Tahoma 8pt's glyphs reaches 12).
+const SHADOW: [u8; 21] = [
+    0, 14, 30, 46, 62, 77, 94, 109, 126, 141, 157, 173, 189, 205, 220, 236, 252, 255, 255, 255, 255,
+];
+const SHADOW_LEFT: usize = 2;
+const SHADOW_UP: usize = 3;
+
+/// An icon's label, broken into lines as XP's desktop shows it.
+pub struct Label {
+    lines: Vec<(String, i32)>,
+    /// The widest line's width.
+    width: i32,
+    line_height: i32,
+}
+
+impl Label {
+    /// The label of an unselected icon (`full` false), at most two lines, the last ending in
+    /// "..." when more text follows, a word too wide for a line cut with "..."; or of a
+    /// selected one, all of it, a word too wide broken where the line ends.
+    pub fn new(layout: &pango::Layout, text: &str, full: bool) -> Self {
+        let width_of = |s: &str| {
+            layout.set_text(s);
+            layout.pixel_size().0
+        };
+        let mut lines: Vec<String> = Vec::new();
+        let mut rest = text;
+        while !rest.is_empty() {
+            let end = line_end(rest, &width_of, full);
+            if !full && lines.len() == LINES - 1 && end < rest.len() {
+                lines.push(crate::truncated::with_dots(layout, &rest[..end], WRAP));
+                break;
+            }
+            let line = rest[..end].trim_end_matches(' ');
+            lines.push(if width_of(line) > WRAP {
+                crate::truncated::with_dots(layout, line, WRAP)
+            } else {
+                line.to_owned()
+            });
+            rest = &rest[end..];
+        }
+        layout.set_text("Ag");
+        let line_height = layout.pixel_size().1;
+        let lines: Vec<(String, i32)> = lines
+            .into_iter()
+            .map(|l| {
+                let w = width_of(&l);
+                (l, w)
+            })
+            .collect();
+        let width = lines.iter().map(|l| l.1).max().unwrap_or(0);
+        Label {
+            lines,
+            width,
+            line_height,
+        }
+    }
+}
+
+/// Where DrawText's DT_WORDBREAK ends the line that starts `text`: after the most words that
+/// fit (spaces after them included), or after the first word, too wide, when `break_words` is
+/// false, or after as much of it as fits (one character at least) when it's true.
+fn line_end(text: &str, width_of: &impl Fn(&str) -> i32, break_words: bool) -> usize {
+    let mut end = 0;
+    let mut chars = text.char_indices().peekable();
+    // Each word, then the spaces after it.
+    while chars.peek().is_some() {
+        let word_end = loop {
+            match chars.peek() {
+                Some(&(i, ' ')) => break i,
+                Some(_) => {
+                    chars.next();
+                }
+                None => break text.len(),
+            }
+        };
+        if width_of(&text[..word_end]) > WRAP {
+            if end > 0 {
+                return end;
+            }
+            if !break_words {
+                return next_word(text, word_end);
+            }
+            return text[..word_end]
+                .char_indices()
+                .map(|(i, _)| i)
+                .skip(1)
+                .take_while(|&i| width_of(&text[..i]) <= WRAP)
+                .last()
+                .unwrap_or_else(|| text.chars().next().map_or(0, char::len_utf8));
+        }
+        end = next_word(text, word_end);
+        while chars.next_if(|&(i, _)| i < end).is_some() {}
+    }
+    end
+}
+
+/// Past the spaces from `i`.
+fn next_word(text: &str, i: usize) -> usize {
+    text[i..].find(|c| c != ' ').map_or(text.len(), |n| i + n)
+}
+
+/// An icon placed in its cell, with the rectangles XP gives it (LVM_GETITEMRECT).
+pub struct Placed {
+    /// The cell's top-left corner.
+    pub x: i32,
+    pub y: i32,
+    pub label: Label,
+    /// The selected look's label: the whole text.
+    pub full: Label,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    fn contains(&self, x: f64, y: f64) -> bool {
+        x >= f64::from(self.x)
+            && y >= f64::from(self.y)
+            && x < f64::from(self.x + self.width)
+            && y < f64::from(self.y + self.height)
+    }
+}
+
+impl Placed {
+    pub fn icon_rect(&self) -> Rect {
+        Rect {
+            x: self.x + ICON_X,
+            y: self.y + ICON_Y,
+            width: ICON_SIZE,
+            height: ICON_SIZE,
+        }
+    }
+
+    /// The label's rectangle, the highlight a selected one is drawn on.
+    pub fn label_rect(&self, selected: bool) -> Rect {
+        let label = if selected { &self.full } else { &self.label };
+        let width = label.width + 2 * PAD_X;
+        Rect {
+            x: self.x + CELL_WIDTH / 2 - label.width / 2 - PAD_X,
+            y: self.y + LABEL_Y,
+            width,
+            height: label.line_height * label.lines.len() as i32 + PAD_BOTTOM,
+        }
+    }
+
+    pub fn hit(&self, x: f64, y: f64, selected: bool) -> bool {
+        let icon = Rect {
+            x: self.x + HIT_X,
+            y: self.y,
+            width: HIT_WIDTH,
+            height: LABEL_Y,
+        };
+        icon.contains(x, y) || self.label_rect(selected).contains(x, y)
+    }
+
+    pub fn draw(
+        &self,
+        cr: &cairo::Context,
+        layout: &pango::Layout,
+        icon: Option<&Pixbuf>,
+        selected: bool,
+    ) -> Result<(), cairo::Error> {
+        if let Some(pixbuf) = icon {
+            let r = self.icon_rect();
+            cr.set_source_surface(icon_surface(pixbuf, selected)?, r.x.into(), r.y.into())?;
+            cr.paint()?;
+        }
+        let rect = self.label_rect(selected);
+        let label = if selected { &self.full } else { &self.label };
+        if selected {
+            let [r, g, b] = HIGHLIGHT.map(|c| f64::from(c) / 255.0);
+            cr.set_source_rgb(r, g, b);
+            cr.rectangle(
+                rect.x.into(),
+                rect.y.into(),
+                rect.width.into(),
+                rect.height.into(),
+            );
+            cr.fill()?;
+        }
+        // The text in a surface of its own, with room for its shadow around it.
+        let margin = 4;
+        let mut text = cairo::ImageSurface::create(
+            cairo::Format::ARgb32,
+            rect.width + 2 * margin,
+            rect.height + 2 * margin,
+        )?;
+        {
+            let tc = cairo::Context::new(&text)?;
+            tc.set_source_rgb(1.0, 1.0, 1.0);
+            for (i, (line, width)) in label.lines.iter().enumerate() {
+                // Each line centred in the widest, as DrawText's DT_CENTER puts it.
+                let x = PAD_X + (label.width - width) / 2 + margin;
+                let y = label.line_height * i as i32 + margin;
+                layout.set_text(line);
+                tc.move_to(x.into(), y.into());
+                pangocairo::functions::show_layout(&tc, layout);
+            }
+        }
+        if !selected {
+            add_shadow(&mut text)?;
+        }
+        cr.set_source_surface(&text, (rect.x - margin).into(), (rect.y - margin).into())?;
+        cr.paint()
+    }
+}
+
+/// Put the shadow under the white text in `surface`.
+fn add_shadow(surface: &mut cairo::ImageSurface) -> Result<(), cairo::Error> {
+    let (width, height) = (surface.width() as usize, surface.height() as usize);
+    let stride = surface.stride() as usize;
+    let mut data = surface.data().map_err(|_| cairo::Error::SurfaceFinished)?;
+    // ARGB32 is native-endian: alpha is the high byte.
+    let alpha = |data: &[u8], x: usize, y: usize| {
+        u32::from_ne_bytes(data[y * stride + x * 4..][..4].try_into().unwrap()) >> 24
+    };
+    let ink: Vec<bool> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .map(|(x, y)| alpha(&data, x, y) >= 128)
+        .collect();
+    for y in 0..height {
+        for x in 0..width {
+            let mut n = 0;
+            for sy in y.saturating_sub(SHADOW_UP)..=(y + 1).min(height - 1) {
+                for sx in x.saturating_sub(SHADOW_LEFT)..=(x + 1).min(width - 1) {
+                    n += usize::from(ink[sy * width + sx]);
+                }
+            }
+            let shadow = u32::from(SHADOW[n]);
+            if shadow == 0 {
+                continue;
+            }
+            // The text over the shadow, both premultiplied: white text of alpha t over black
+            // of alpha s.
+            let pixel = &mut data[y * stride + x * 4..][..4];
+            let p = u32::from_ne_bytes((&*pixel).try_into().unwrap());
+            let t = p >> 24;
+            let a = t + (shadow * (255 - t) + 127) / 255;
+            pixel.copy_from_slice(&((a << 24) | (p & 0x00ff_ffff)).to_ne_bytes());
+        }
+    }
+    Ok(())
+}
+
+/// The icon as a premultiplied surface. A selected icon is half the highlight colour where
+/// it's more than half opaque (premultiplied: (colour × alpha + highlight) / 2, which can
+/// outshine its alpha, as XP's does); elsewhere it's as drawn unselected.
+fn icon_surface(pixbuf: &Pixbuf, selected: bool) -> Result<cairo::ImageSurface, cairo::Error> {
+    let (width, height) = (pixbuf.width(), pixbuf.height());
+    let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
+    let stride = surface.stride() as usize;
+    let channels = pixbuf.n_channels() as usize;
+    let src_stride = pixbuf.rowstride() as usize;
+    let bytes = pixbuf.read_pixel_bytes();
+    {
+        let mut data = surface.data().map_err(|_| cairo::Error::SurfaceFinished)?;
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                let s = &bytes[y * src_stride + x * channels..][..channels];
+                let a = if channels == 4 { u32::from(s[3]) } else { 255 };
+                let mut rgb = [0; 3];
+                for (c, out) in rgb.iter_mut().enumerate() {
+                    let premul = u32::from(s[c]) * a;
+                    *out = if selected && a > 128 {
+                        (premul + 255 * u32::from(HIGHLIGHT[c]) + 255) / 510
+                    } else {
+                        (premul + 127) / 255
+                    };
+                }
+                let pixel =
+                    (a << 24) | (rgb[0].min(255) << 16) | (rgb[1].min(255) << 8) | rgb[2].min(255);
+                data[y * stride + x * 4..][..4].copy_from_slice(&pixel.to_ne_bytes());
+            }
+        }
+    }
+    Ok(surface)
+}

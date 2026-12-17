@@ -7,6 +7,7 @@ mod all_programs;
 mod clock;
 mod columns;
 mod desktop;
+mod desktop_icon;
 mod dialogs;
 mod group_menu;
 mod luna;

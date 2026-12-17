@@ -65,6 +65,8 @@ ICONS=(
   "235=folder-documents" "21=document-open-recent" "236=folder-pictures" "237=folder-music"
   "16=computer" "137=preferences-system" "138=printer" "24=help-browser" "23=system-search"
   "25=system-run"
+  # The desktop's: the Recycle Bin, empty and full, and a folder.
+  "32=user-trash" "33=user-trash-full" "4=folder"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
 )
