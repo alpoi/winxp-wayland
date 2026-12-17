@@ -116,15 +116,16 @@
 .task .content label {
   margin: 1px 10px 0 4px;
 }
-/* A group's button: the count in [TaskBand.GroupCount] (Tahoma 8 bold), then the name, and
-   the arrow 9px from the right and 14px down. */
+/* A group's button: the count in [TaskBand.GroupCount] (Tahoma 8 bold) 3px after the icon,
+   1px before where a title would start, then the name, and the arrow 9px from the right and
+   14px down. */
 .task.group .content .count {
-  margin: 1px 0 0 4px;
+  margin: 1px 0 0 3px;
   font-weight: bold;
   color: rgb(255, 204, 109);
 }
 .task.group .content label:not(.count) {
-  margin: 1px 14px 0 0;
+  margin: 1px 14px 0 1px;
 }
 .task.group .arrow {
   margin: 14px 4px 0 0;
@@ -389,8 +390,13 @@ popover.xp-menu > contents {
 .xp-menu button.glyph {
   min-height: 21px;
 }
-.xp-menu button.default {
-  font-weight: bold;
+/* XP draws the default item in GDI's simulated bold, not Tahoma Bold: each glyph of the regular
+   font drawn again 1px to the right, its advance 1px wider ("Maximize" 51px, not 54). Pango
+   leaves out the last glyph's spacing, hence the padding. */
+.xp-menu button.default label {
+  letter-spacing: 1px;
+  padding-right: 1px;
+  text-shadow: 1px 0 currentColor;
 }
 .xp-menu button.disabled {
   color: #ACA899;
@@ -403,6 +409,7 @@ popover.xp-menu > contents {
 }
 .xp-menu button label {
   color: inherit;
+  margin-bottom: 2px;
 }
 .xp-menu .separator {
   min-height: 1px;

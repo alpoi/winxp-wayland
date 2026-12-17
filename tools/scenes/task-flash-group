@@ -1,0 +1,66 @@
+# A lit group with an active window: two windows of a program, grouped (four more opened after
+# them), the newer one activated from the group's menu, the older one refused focus. XP: two
+# Calculators, four Notepads, xp.sh probe foreground on the backmost Calculator. Ours: two of
+# gtk-test's attention windows (the older wants attention 3 s after opening, while the newer
+# has the focus), four foot. The boxes: the frame's left edge, the count (where the content's
+# offset shows), and the arrow (the bands differ in width, so buttons too: XP's 118px, ours
+# 125px).
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+vm run env GDK_BACKEND=x11 DISPLAY=:0 gtk-test --gtk 3 attention
+sleep 1.5
+vm run env GDK_BACKEND=x11 DISPLAY=:0 gtk-test --gtk 3 attention
+sleep 4
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run foot
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run foot
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run foot
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run foot
+sleep 1.5
+both move 400 300
+sleep 0.3
+both move 150 585
+both click 150 585
+sleep 1
+both move 160 531
+sleep 0.3
+both click 160 531
+sleep 1
+xp probe foreground SciCalc
+sleep 5
+both move 400 300
+sleep 0.5
+diff left 106 570 10 30
+diff count 135 575 10 20
+diff arrow 205 570 19 30 --at 212,570
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe /im calc.exe"
+undo xp key ret
+undo vm kill gtk-test
+undo vm kill foot

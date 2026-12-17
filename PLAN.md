@@ -50,15 +50,15 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 - **Matches:**
   - Bar, Start button, tray, clock (locale's format).
   - Task buttons in every state.
-  - Grouping below 109px, with the group's button and menu.
-  - Window and group right-click menus.
-  - Flashing for windows that want attention (labwc and wlroots patched to report it).
+  - Grouping as XP's (`tasks.rs`): below 109px a button, the least recently active program first; a group stays until every button would be full width again, the most recently active ungrouping first. The group's button and menu.
+  - Window and group right-click menus: right-click activates and raises the window, the menu's bottom-left at the pointer, its default item (Maximize, or Restore for a minimized or maximized window) in GDI's simulated bold. Scenes: `task-menu`, `task-group-menu`.
+  - Flashing for windows that want attention (labwc and wlroots patched to report it), lit under the pointer too, and a lit group with an active window. Scenes: `task-flash-hot`, `task-flash-group`.
 - **Differs:**
-  - "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances).
+  - "start" glyphs (FreeType vs GDI).
   - Move, Size, Cascade and Tile are disabled (labwc gives clients no way).
-  - Groups split as soon as there's room, which XP doesn't (its rule unmeasured).
   - The tray's background is stretched over less width than XP's.
-- **Unchecked:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales.
+  - The clock's long-date tooltip outside English locales: XP has a pattern per locale (`xp.sh probe locale 0x407`: "Donnerstag, 17. Dezember 2026"; French "jeudi 17 décembre 2026"; Japanese "2026年12月17日", unpadded), ours derives one from glibc's short date ("17 Dezember 2026"; Japanese padded, "12月07日").
+- **Unchecked:** which group XP ungroups when the most recently active one wouldn't fit but another would (ours stops).
 - **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
 - **Without assets:** the look-alike group menu is untested.
 
@@ -119,7 +119,7 @@ msgina's, at its place (centred across the screen, a third of the way down: 244,
 `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`).
 
 - **Matches:** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors, checked in labwc and GTK 4 (`tools/cursor-diff.py`).
-- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 6).
+- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 5).
 - **Unchecked:** the cross's shadow (none, by the I-beam's rule).
 - **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow.
 - **Without assets:** no look-alike cursors.
@@ -189,13 +189,12 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
-2. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
-3. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-4. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-5. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-6. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-7. **Qt theme**, matching the GTK one.
+1. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
+2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
+3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+5. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+6. **Qt theme**, matching the GTK one.
 
 ## Phases
 

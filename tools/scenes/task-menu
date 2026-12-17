@@ -1,0 +1,31 @@
+# A task button's right-click menu, on the button of a window behind another: XP activates and
+# raises the window, and opens the menu with its bottom-left corner at the pointer. Notepad and
+# Calculator in XP, gtk-test and foot in ours.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+vm run gtk-test notepad
+sleep 1.2
+vm run foot
+sleep 1.5
+both move 400 300
+sleep 0.3
+both move 200 590
+sleep 0.5
+both click 200 590 right
+sleep 1
+# Move and Size differ: disabled in ours.
+diff menu 200 457 154 133
+undo both key esc
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe /im calc.exe"
+undo xp key ret
+undo vm kill gtk-test
+undo vm kill foot

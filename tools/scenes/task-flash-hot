@@ -1,0 +1,33 @@
+# A lit (flashed) task button under the pointer. XP: Calculator asked forward from the
+# background (xp.sh probe foreground) while Notepad has the user's click, so XP refuses and
+# flashes its button, then keeps it lit. Ours: gtk-test's attention window, which wants
+# attention 3 s after it opens, behind foot. The boxes leave out the icons, the titles and the
+# tooltip's shadow.
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+sleep 1.5
+xp click 450 300
+xp probe foreground SciCalc
+vm run env GDK_BACKEND=x11 DISPLAY=:0 gtk-test --gtk 3 attention
+sleep 1.5
+vm run foot
+sleep 7
+both move 400 300
+sleep 0.3
+both move 160 585
+sleep 0.5
+diff left 106 570 10 30
+diff right 200 575 66 25
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe /im calc.exe"
+undo xp key ret
+undo vm kill gtk-test
+undo vm kill foot

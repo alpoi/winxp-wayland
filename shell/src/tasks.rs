@@ -8,8 +8,10 @@
 //!
 //! As XP does with "Group similar taskbar buttons" (its default), a program's windows sit
 //! together, a new one after the others, and when the buttons would get narrower than
-//! [GROUP_BELOW] the program with the most windows gets a single button for them all: a count
-//! in bold, the program's name and an arrow, which opens a menu of the windows (group_menu.rs).
+//! [GROUP_BELOW] a program's windows get a single button: a count in bold, the program's name
+//! and an arrow, which opens a menu of the windows (group_menu.rs). XP groups the program used
+//! least recently first, and keeps a group until every button would be full width again,
+//! ungrouping the program used most recently first (see [regroup]).
 //!
 //! A window that wants attention (labwc refused it focus) flashes its button, and its group's,
 //! as XP does when it refuses a program SetForegroundWindow: [FLASHES] times, then lit until
@@ -65,6 +67,8 @@ struct Task {
     info: Info,
     /// Counts the flashes started and stopped, so a stale flash's timer stops.
     flash: u32,
+    /// When it was last active, from [State::clock]: a window counts as active when it opens.
+    used: u64,
 }
 
 /// A program's windows. Windows without an app ID each have a group of their own, never shown.
@@ -75,6 +79,8 @@ struct Group {
     face: Face,
     count: gtk::Label,
     name: Truncated,
+    /// Its windows share its button. Kept until there's room for them all at full width.
+    grouped: bool,
 }
 
 struct State {
@@ -82,6 +88,8 @@ struct State {
     groups: Vec<Group>,
     toplevels: Option<Toplevels>,
     frames: Option<Rc<luna::TaskFrames>>,
+    /// Counts activations, to order windows by when they were last active.
+    clock: u64,
 }
 
 pub fn build() -> gtk::Widget {
@@ -97,6 +105,7 @@ pub fn build() -> gtk::Widget {
         groups: Vec::new(),
         toplevels: None,
         frames: luna::task_frames().map(Rc::new),
+        clock: 0,
     }));
     // Regroup when the band's width changes, after the layout that found it.
     layout.connect_resized({
@@ -226,7 +235,12 @@ fn apply(state: &Rc<RefCell<State>>, band: &gtk::Box, change: Change) {
                 s.tasks.insert(id.clone(), task);
                 join(state, &mut s, band, &id, key);
             }
+            s.clock += 1;
+            let clock = s.clock;
             let task = s.tasks.get_mut(&id).expect("just added");
+            if task.used == 0 || info.activated && !task.info.activated {
+                task.used = clock;
+            }
             let was_urgent = task.info.urgent;
             update(task, info);
             if task.info.urgent != was_urgent {
@@ -289,36 +303,52 @@ fn leave(s: &mut State, band: &gtk::Box, id: &Id) {
     }
 }
 
-/// Decide which programs get a single button, as XP does: while the buttons would be narrower
-/// than GROUP_BELOW, group the program with the most windows (the first of equals).
+/// Decide which programs get a single button, as XP does. Measured with `xp.sh probe items`, on
+/// a 593px band: while the buttons would be narrower than GROUP_BELOW, XP groups the program
+/// whose windows were least recently active (of two Calculators opened before four Notepads,
+/// the Calculators; after a Calculator was activated again, the Notepads). It keeps a group
+/// until ungrouping it leaves every button its full width: a group of four Notepads stayed
+/// when four 148px buttons would have fitted, and went at three. Of two groups, the one used
+/// most recently went first.
 fn regroup(s: &mut State, band: &gtk::Box) {
     let width = band.width();
     if width <= 0 {
         return;
     }
-    let sizes: Vec<usize> = s.groups.iter().map(|g| g.members.len()).collect();
-    let mut grouped = vec![false; sizes.len()];
-    loop {
-        let count: usize = sizes
+    let used = |g: &Group| g.members.iter().map(|m| s.tasks[m].used).max().unwrap_or(0);
+    let order: Vec<u64> = s.groups.iter().map(used).collect();
+    for group in &mut s.groups {
+        group.grouped &= group.members.len() >= 2;
+    }
+    let count = |groups: &[Group]| -> i32 {
+        groups
             .iter()
-            .zip(&grouped)
-            .map(|(&n, &g)| if g { 1 } else { n })
-            .sum();
-        if count == 0 || width / count as i32 >= GROUP_BELOW {
-            break;
-        }
-        let next = (0..sizes.len())
-            .filter(|&i| !grouped[i] && sizes[i] >= 2)
-            .max_by_key(|&i| (sizes[i], std::cmp::Reverse(i)));
+            .map(|g| if g.grouped { 1 } else { g.members.len() as i32 })
+            .sum()
+    };
+    while count(&s.groups) > 0 && width / count(&s.groups) < GROUP_BELOW {
+        let next = (0..s.groups.len())
+            .filter(|&i| !s.groups[i].grouped && s.groups[i].members.len() >= 2)
+            .min_by_key(|&i| order[i]);
         match next {
-            Some(i) => grouped[i] = true,
+            Some(i) => s.groups[i].grouped = true,
             None => break,
         }
     }
-    for (group, now) in s.groups.iter_mut().zip(grouped) {
-        group.face.button.set_visible(now);
+    while let Some(i) = (0..s.groups.len())
+        .filter(|&i| s.groups[i].grouped)
+        .max_by_key(|&i| order[i])
+    {
+        let after = count(&s.groups) + s.groups[i].members.len() as i32 - 1;
+        if width / after < MAX_WIDTH {
+            break;
+        }
+        s.groups[i].grouped = false;
+    }
+    for group in &s.groups {
+        group.face.button.set_visible(group.grouped);
         for m in &group.members {
-            s.tasks[m].face.button.set_visible(!now);
+            s.tasks[m].face.button.set_visible(!group.grouped);
         }
     }
 }
@@ -418,6 +448,7 @@ fn new_task(state: &Rc<RefCell<State>>, id: &Id, frames: Option<Rc<luna::TaskFra
         label,
         info: Info::default(),
         flash: 0,
+        used: 0,
     }
 }
 
@@ -492,6 +523,7 @@ fn new_group(
         face,
         count,
         name,
+        grouped: false,
     }
 }
 
@@ -564,8 +596,9 @@ fn group_window_menu(state: &State, key: Option<&String>, button: &gtk::Widget, 
 
 /// The window's menu, opened by right-clicking its button. As in XP, the window comes forward
 /// first unless it's minimized, and the items follow its state: Restore unless it is restored,
-/// Minimize or Maximize unless it already is, and in bold Restore for a minimized window, else
-/// Close. Move and Size stay disabled: labwc offers clients no way to start them.
+/// Minimize or Maximize unless it already is. As XP's (`xp.sh probe items`), the default item, in
+/// bold, is Restore for a minimized or maximized window and Maximize for any other, never Close.
+/// Move and Size stay disabled: labwc offers clients no way to start them.
 fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     let (Some(toplevels), Some(task)) = (&state.toplevels, state.tasks.get(id)) else {
         return;
@@ -600,7 +633,7 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
             "_Restore",
             Some(Glyph::Restore),
             minimized || maximized,
-            minimized,
+            minimized || maximized,
             restore,
         )),
         Entry::Item(item("_Move", None, false, false, |_, _| {})),
@@ -616,7 +649,7 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
             "Ma_ximize",
             Some(Glyph::Maximize),
             !maximized,
-            false,
+            !minimized && !maximized,
             |t, id| {
                 t.maximize(id);
                 t.activate(id);
@@ -625,7 +658,7 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
         Entry::Separator,
         Entry::Item(Item {
             accel: Some("Alt+F4"),
-            ..item("_Close", Some(Glyph::Close), true, !minimized, |t, id| {
+            ..item("_Close", Some(Glyph::Close), true, false, |t, id| {
                 t.close(id)
             })
         }),

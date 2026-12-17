@@ -1,0 +1,49 @@
+# A group's right-click menu: six windows of one program, grouped, as XP does below 109px a
+# button. Notepads in XP, gtk-test's in ours.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+both move 400 300
+sleep 0.3
+both move 200 590
+sleep 0.5
+both click 200 590 right
+sleep 1
+# Cascade and the Tiles differ: disabled in ours.
+diff menu 200 490 119 100
+# Close Group.
+undo both click 250 578
+undo vm kill gtk-test

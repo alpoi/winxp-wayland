@@ -4,8 +4,10 @@
 //! around the items. An item is 21px tall when it has a glyph (Windows sizes it from
 //! SM_CYMENUSIZE, 19, plus 2), else 17px; a separator is 9px, its line 3px down and 1px in from
 //! each side. Text starts 22px into an item when the menu has glyphs, 17px when not, and is
-//! centred vertically. Without accelerators, 21px follow the widest label; with them, the
-//! accelerators start 23px after it and 14px follow the widest.
+//! centred vertically as if 15px tall: its 13px line 1px up from the middle. Without
+//! accelerators, 21px follow the widest label, the default item's in bold; with them, the
+//! accelerators start 23px after it and 19px follow the widest, in the regular font: XP's menu
+//! was 154px wide with Maximize in bold, 148px with Restore.
 
 use std::rc::Rc;
 
@@ -143,7 +145,7 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>
             let accel = gtk::Label::builder()
                 .label(item.accel.unwrap_or(""))
                 .xalign(0.0)
-                .margin_end(14)
+                .margin_end(19)
                 .build();
             row.append(&accel);
         }
