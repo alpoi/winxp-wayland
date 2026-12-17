@@ -43,22 +43,120 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 
 The session runs in the test VM, and with extracted assets the taskbar, Start menu and window frames match XP pixel for pixel. Text is as wide, as high and as smooth as XP's everywhere, apps' included: the module swaps the patched Pango in system-wide (`system.replaceDependencies`), and fontconfig follows the fonts' `gasp` tables. Pango is patched to take glyph advances from `hdmx` and ascent and descent from `VDMX`, as GDI does. Measurements behind each piece are in its code's comments.
 
+Each piece below lists what **matches** XP, what **differs**, what is **unchecked** against XP, what is **missing**, and how it looks **without assets**.
+
+### Taskbar (`shell/`)
+
+- **Matches:**
+  - Bar, Start button, tray, clock (locale's format).
+  - Task buttons in every state.
+  - Grouping below 109px, with the group's button and menu.
+  - Window and group right-click menus.
+  - Flashing for windows that want attention (labwc and wlroots patched to report it).
+- **Differs:**
+  - "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances).
+  - Move, Size, Cascade and Tile are disabled (labwc gives clients no way).
+  - Groups split as soon as there's room, which XP doesn't (its rule unmeasured).
+  - The tray's background is stretched over less width than XP's.
+- **Unchecked:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales.
+- **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
+- **Without assets:** the look-alike group menu is untested.
+
+### Start menu
+
+- **Matches:**
+  - Both panes; All Programs (placement, hover delay, columns for tall menus).
+  - Keyboard and mnemonic underlines; most-used list; account picture; XP's icons when extracted.
+  - It closes on a press outside it, on the desktop, the taskbar or a window (the shell's transparent desktop surface, `desktop.rs`, takes focus when pressed, as XP's desktop does).
+- **Missing:** My Recent Documents.
+- **Without assets:** no look-alike icons.
+
+### Window frames (`themes/labwc/Luna-Blue/`)
+
+- **Matches:**
+  - Active, inactive and maximized, title text and shadow included.
+  - The window turns inactive when the desktop or Start menu takes the keyboard, as XP's does (labwc patched, `layer-focus.patch`).
+- **Differs:**
+  - 1-level rounding on semi-transparent button and icon edges.
+  - No pressed caption button (labwc has none).
+  - Closing the Start menu with Esc makes the window active again, where XP keeps it inactive, the taskbar holding the keyboard.
+- **Unchecked:** hovered buttons.
+- **Without assets:** labwc draws gradients.
+
+### Cursors
+
+`tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`).
+
+- **Matches:** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors, checked in labwc and GTK 4 (`tools/cursor-diff.py`).
+- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 7).
+- **Unchecked:** the cross's shadow (none, by the I-beam's rule).
+- **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow.
+- **Without assets:** no look-alike cursors.
+
+### GTK theme (`themes/gtk/Luna-Blue/`)
+
+Look-alikes for both GTKs, from XP's colours and metrics. With extracted assets, push buttons, check boxes, radios, scroll bars and progress bars are Luna's bitmaps (`luna.css`, each GTK's own `luna.css` for buttons; the session builds a theme folder that adds them to the look-alike, `winxp-session`). The session's settings (`session/dconf`, a dconf profile the settings portal serves) give apps Tahoma 8pt rendered as XP's, XP's cursors and classic scroll bars.
+
+Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's. Scenes: `gtk3-find`, `gtk4-find`, `gtk3-menu`, `gtk4-menu`, `tooltip`; `gtk3-find-states`, `gtk4-find-states`; `gtk3-controls`, `gtk4-controls`, `gtk3-controls-hot`, `gtk4-controls-hot`, `gtk3-controls-arrow` (against Win32 controls at the same values: `xp.sh probe controls`, `gtk-test controls`).
+
+- **Matches:**
+  - **Buttons, check boxes, radios** (with assets): normal, hot, default, disabled and checked (`gtk3-find-states`, `gtk4-find-states`), but for the differences below.
+  - **Scroll bars and progress bars** (with assets): arrows (GTK 3's hot ones too), shaft and disabled bars pixel for pixel; a full progress bar pixel for pixel.
+  - **Tooltips:** pixel for pixel, the shell's included.
+  - **Find dialog:** every control's place and size; edits; the group box's outline.
+  - **Menus and menu bars:** metrics (item and separator rows, text 17px in, borders).
+  - **Text:** GDI's advances. In the Find dialog, drawn in Microsoft Sans Serif as comdlg32's "MS Shell Dlg" is (gtk-test sets it), every glyph and row matches XP's: the label and edit pixel for pixel.
+- **Differs:**
+  - **Buttons, check boxes, radios:**
+    - 1-level rounding on translucent edges.
+    - In GTK 3, a button's top and bottom shadow is 6-8 levels light over the right half (a border image can't split it as XP does).
+    - Check boxes' and radios' labels are 1px right of XP's.
+    - Disabled buttons don't underline access keys, nor does a button enabled after it was made disabled (GTK's own).
+  - **Scroll bars:**
+    - The thumb, normal and hot, by up to 4 levels: XP stretches its middle by nearest neighbour, GTK linearly.
+    - GTK places the thumb rounding down, XP to nearest, so it can sit 1px before XP's.
+    - The gripper is sharp only on thumbs of odd length (GTK doesn't round a background's position).
+    - XP squeezes the thumb's ends on its smallest, 8px thumb; ours don't.
+    - GTK 4's scroll bars have no arrow buttons, so ours are drawn and do nothing, and show neither hot nor pressed.
+    - A GTK scroll bar with nothing to scroll shows a full-length thumb where XP disables it (Notepad's).
+  - **Progress bars:**
+    - The track's far edge (4px from a horizontal bar's end, a vertical one's bottom) has a shading gradient along it: GTK 4 draws it flat, by up to 12 levels (its piece is one row; fixable), GTK 3 within 2 (a linear stretch).
+    - In a vertical bar XP draws that shading line again just past the last chunk; ours doesn't (unchecked in a horizontal one, hidden there by the chunk rounding below).
+    - XP fills a bar in whole chunks, rounding up, where GTK can end on a part of one.
+  - **Menus:**
+    - GTK 4 starts the shortcut column after the widest label that has a shortcut, XP after the widest of all labels, so a GTK 4 menu whose widest label has none is narrower than XP's (Notepad's File menu: 130px, XP's 150px).
+    - GTK 3 draws shortcuts inside each item's label, flush right, out of CSS's reach, so its menus come out wider (Notepad's File menu by 9px, its shortcuts 7px right of XP's).
+    - GTK 3's menu shadow shows 2px above the menu.
+- **Unchecked:**
+  - Pressed states (neither VM's tools can hold a button down); the shaft's hot and pressed states.
+  - The size below which XP hides the gripper.
+  - Focus on a button other than the default (XP takes the default look off the default button; ours keeps it).
+  - Lists, notebooks, combo boxes, and every widget not in those scenes.
+- **Without assets:** buttons, check boxes and radios are gradient look-alikes; scroll bars have no arrows; progress bars have no look-alike at all.
+
+### Sounds
+
+The session's settings (`session/dconf`) select the `winxp` sound theme. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it.
+
+- **Matches:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`).
+- **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3).
+- **Without assets:** the look-alike theme has no sounds.
+
+### Other pieces
+
 | Piece | State |
 |---|---|
-| Taskbar (`shell/`) | **Matches XP:** bar, Start button, tray, clock (locale's format), task buttons in every state, grouping below 109px with the group's button and menu, window and group right-click menus, flashing for windows that want attention (labwc and wlroots patched to report it). **Differs:** "start" glyphs (FreeType vs GDI); bold text's glyphs are 1px narrower than GDI's (same advances); Move, Size, Cascade and Tile disabled (labwc gives clients no way); groups split as soon as there's room, which XP doesn't (its rule unmeasured); the tray's background stretched over less width than XP's. **Unchecked against XP:** that right-click brings the window forward; the window menu's place; which program groups first; a lit button under the pointer; a lit group with an active window; the long-date tooltip outside English locales. **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch. The look-alike group menu (no assets) is untested. |
-| Start menu | **Matches XP:** both panes, All Programs (placement, hover delay, columns for tall menus), keyboard and mnemonic underlines, most-used list, account picture, XP's icons when extracted; it closes on a press outside it, on the desktop, the taskbar or a window (the shell's transparent desktop surface, `desktop.rs`, takes focus when pressed, as XP's desktop does). **Missing:** My Recent Documents; look-alike icons without assets. |
-| Window frames (`themes/labwc/Luna-Blue/`) | **Match XP** active, inactive and maximized, title text and shadow included. The window turns inactive when the desktop or Start menu takes the keyboard, as XP's does (labwc patched, `layer-focus.patch`). **Differs:** 1-level rounding on semi-transparent button and icon edges; no pressed caption button (labwc has none); closing the Start menu with Esc makes the window active again, where XP keeps it inactive, the taskbar holding the keyboard. **Unchecked:** hovered buttons. Without assets labwc draws gradients. |
 | Run and Turn Off dialogs | Work, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
-| Cursors | **Match XP** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors checked in labwc and GTK 4 (`tools/cursor-diff.py`). `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 7). **Unchecked:** the cross's shadow (none, by the I-beam's rule). **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow. No look-alike cursors without assets. |
-| GTK theme (`themes/gtk/Luna-Blue/`) | Look-alikes for both GTKs, from XP's colours and metrics; with extracted assets, push buttons, check boxes, radios, scroll bars and progress bars are Luna's bitmaps (`luna.css`, each GTK's own `luna.css` for buttons; the session builds a theme folder that adds them to the look-alike, `winxp-session`). The session's settings (`session/dconf`, a dconf profile the settings portal serves) give apps Tahoma 8pt rendered as XP's, XP's cursors and classic scroll bars. Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's (scenes `gtk3-find`, `gtk4-find`, `gtk3-menu`, `gtk4-menu`, `tooltip`). **Matches XP:** with assets, buttons, check boxes and radios normal, hot, default, disabled and checked (scenes `gtk3-find-states`, `gtk4-find-states`), but for 1-level rounding on translucent edges, and in GTK 3 a button's top and bottom shadow, 6-8 levels light over the right half (a border image can't split it as XP does); with assets, scroll bars and progress bars, against Win32 controls at the same values (`xp.sh probe controls`, `gtk-test controls`; scenes `gtk3-controls`, `gtk4-controls`, `gtk3-controls-hot`, `gtk4-controls-hot`, `gtk3-controls-arrow`): arrows (GTK 3's hot ones too), shaft and disabled bars pixel for pixel; a full progress bar pixel for pixel; tooltips, pixel for pixel (the shell's included); every control's place and size in the Find dialog; edits; the group box's outline; menu and menu bar metrics (item and separator rows, text 17px in, borders). Apps' text has GDI's advances: in the Find dialog, drawn in Microsoft Sans Serif as comdlg32's "MS Shell Dlg" is (gtk-test sets it), every glyph and row matches XP's: the label and edit pixel for pixel. **Differs:** check boxes' and radios' labels are 1px right of XP's; a scroll bar's thumb, normal and hot, by up to 4 levels, as XP stretches its middle by nearest neighbour and GTK linearly; GTK places a scroll bar's thumb rounding down, XP to nearest, so it can sit 1px before XP's; a progress track's far edge (4px from a horizontal bar's end, a vertical one's bottom) has a shading gradient along it: GTK 4 draws it flat, by up to 12 levels (its piece is one row; fixable), GTK 3 within 2 (a linear stretch); in a vertical bar XP draws that shading line again just past the last chunk, ours doesn't (unchecked in a horizontal one, hidden there by the chunk rounding below); the gripper is sharp only on thumbs of odd length (GTK doesn't round a background's position); XP squeezes the thumb's ends on its smallest, 8px thumb, ours don't; GTK 4's scroll bars have no arrow buttons, so ours are drawn and do nothing, and show neither hot nor pressed; a GTK scroll bar with nothing to scroll shows a full-length thumb where XP disables it (Notepad's); XP fills a progress bar in whole chunks, rounding up, where GTK can end on a part of one; without assets, buttons, check boxes and radios are gradient look-alikes, scroll bars have no arrows and progress bars no look-alike at all; a button enabled after it was made disabled doesn't underline its access key (GTK's own); menus' widths, as each GTK places shortcuts its own way: GTK 4 starts the shortcut column after the widest label that has a shortcut, XP after the widest of all labels, so a GTK 4 menu whose widest label has none is narrower than XP's (Notepad's File menu: 130px, XP's 150px); GTK 3 draws shortcuts inside each item's label, flush right, out of CSS's reach, so its menus come out wider (Notepad's File menu by 9px, its shortcuts 7px right of XP's); GTK 3's menu shadow shows 2px above the menu; disabled buttons don't underline access keys. **Unchecked:** pressed states (neither VM's tools can hold a button down), the shaft's hot and pressed states, the size below which XP hides the gripper, focus with a button other than the default focused (XP takes the default look off the default button; ours keeps it), lists, notebooks, combo boxes, and every widget not in those scenes. Qt: nothing yet. |
-| Sounds | **Matches XP:** logging on plays the Startup sound, as XP does (its Logon sound is for Switch User; recorded with `xp.sh record`). The session's settings (`session/dconf`) select the `winxp` sound theme. **Missing:** XP plays its Shutdown sound on log off, we play nothing; other events (phase 3). Without assets the look-alike theme has no sounds. The logon sound comes from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it. |
+| Qt theme | Nothing yet. |
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
-| Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). Baselines from `tools/compare`: `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
+| Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). |
+| `tools/compare` baselines | `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
-**Next steps, in order:**
+## Next steps, in order
+
 1. **Run and Turn Off dialogs.** Match XP's, pixel for pixel, on the GTK theme.
 2. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
 3. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
