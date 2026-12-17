@@ -190,8 +190,24 @@ fn desktop_dir() -> gio::File {
     gio::File::for_path(path)
 }
 
+/// gvfs's Recycle Bin: every drive's trash, not only the home folder's.
 fn trash_dir() -> gio::File {
-    gio::File::for_path(glib::user_data_dir().join("Trash/files"))
+    gio::File::for_uri("trash:///")
+}
+
+/// Whether the Recycle Bin holds anything, as gvfs counts it.
+fn trash_full() -> bool {
+    match trash_dir().query_info(
+        "trash::item-count",
+        gio::FileQueryInfoFlags::NONE,
+        None::<&gio::Cancellable>,
+    ) {
+        Ok(info) => info.attribute_uint32("trash::item-count") > 0,
+        Err(e) => {
+            eprintln!("winxp-shell: cannot count trash:///: {e}");
+            false
+        }
+    }
 }
 
 /// Read the icons again, keeping the selection on the same one.
@@ -210,13 +226,6 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
 
 /// XP's own icons, then the desktop folder's, folders first, each by name (StrCmpLogicalW).
 fn items() -> Vec<Item> {
-    let trash_full = trash_dir()
-        .enumerate_children(
-            "standard::name",
-            gio::FileQueryInfoFlags::NONE,
-            None::<&gio::Cancellable>,
-        )
-        .is_ok_and(|mut e| e.next().is_some());
     let mut items = vec![
         Item {
             name: "My Documents".into(),
@@ -232,7 +241,7 @@ fn items() -> Vec<Item> {
         },
         Item {
             name: "Recycle Bin".into(),
-            icon: themed(if trash_full {
+            icon: themed(if trash_full() {
                 "user-trash-full"
             } else {
                 "user-trash"

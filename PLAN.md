@@ -80,7 +80,8 @@ My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'
   - Labels: wrapped at 75px, at most two lines with "..." after the last, a too-wide word cut with "..."; selected, the whole text, a too-wide word broken; each line centred in the widest.
   - The shadow's shape and levels (black, by how many text pixels lie in a 4x5 box), within 1 level.
   - Selected: the label on the highlight, without shadow, over the icon below; the icon tinted (half the highlight where it's more than half opaque), within 1 level. Hidden while the desktop doesn't have the focus, as XP.
-  - Click and the icon's hit area (8px either side of it, down to the label); double-click or Enter opens (but see Missing); arrow keys move the selection.
+  - Click and the icon's hit area (8px either side of it, down to the label); double-click or Enter opens; arrow keys move the selection.
+  - The Recycle Bin opens `trash:///` (gvfs, which the module enables) in the file manager, and is full or empty by gvfs's `trash::item-count`, watched, so every drive's trash counts.
 - **Differs:**
   - The shadow by 1 level in about half its pixels: XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it.
   - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
@@ -89,7 +90,7 @@ My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'
   - A new file re-sorts the icons; XP puts it in the first free cell.
   - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
 - **Unchecked:** which icon XP's arrow keys go to from a column's ends; the dotted focus rectangle once the keyboard is used; Adwaita's icons for file types XP lacks.
-- **Missing:** opening the Recycle Bin does nothing: `trash:///` needs gvfs, which the system lacks; dragging icons; the rest of next step 1.
+- **Missing:** dragging icons; the rest of next step 1.
 - **Without assets:** Adwaita's icons, untested.
 
 ### Window frames (`themes/labwc/Luna-Blue/`)
@@ -210,7 +211,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Desktop icons, continued.** Open the Recycle Bin (double-click does nothing: enable gvfs in the module, `services.gvfs.enable`, for `trash:///`, and check Thunar shows it), and take its full or empty icon from `trash:///`'s `trash::item-count`, watched, rather than `~/.local/share/Trash/files`, so other drives' trash counts. Drag icons to move them (positions kept, as XP's). Rubber-band and multiple selection (Ctrl, Shift), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, new files in the first free cell, info tips. Measure each with `xp.sh probe items` and add scenes that include `desktop`.
+1. **Desktop icons, continued.** Drag icons to move them (positions kept, as XP's). Rubber-band and multiple selection (Ctrl, Shift), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, new files in the first free cell, info tips. Measure each with `xp.sh probe items` and add scenes that include `desktop`.
 2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.

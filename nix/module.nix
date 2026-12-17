@@ -57,6 +57,8 @@ in
     hardware.graphics.enable = lib.mkDefault true;
     security.polkit.enable = lib.mkDefault true;
     programs.dconf.enable = lib.mkDefault true;
+    # trash:///, which the Recycle Bin opens and counts.
+    services.gvfs.enable = lib.mkDefault true;
     xdg.portal = {
       enable = lib.mkDefault true;
       wlr.enable = lib.mkDefault true;
