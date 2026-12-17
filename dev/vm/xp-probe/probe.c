@@ -911,6 +911,9 @@ void entry(void) {
     port = CreateFileW(L"\\\\.\\COM1", GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
                        0, NULL);
     if (port == INVALID_HANDLE_VALUE) ExitProcess(1);
+    /* The screen saver would hide the desktop from our queries, and from autorun, which
+     * restarts us: turn it off until logoff, without saving that in the user's settings. */
+    SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, FALSE, NULL, 0);
     dcb.DCBlength = sizeof dcb;
     if (GetCommState(port, &dcb)) {
         dcb.BaudRate = CBR_115200;

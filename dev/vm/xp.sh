@@ -129,9 +129,11 @@ sys.stdout.write(out[:-2].decode(errors="replace"))
 PY
 }
 
-# Load xpprobe's CD into the VM's third drive: XP's autorun starts it.
+# Load xpprobe's CD into the VM's third drive: XP's autorun starts it. Autorun doesn't run
+# under the screen saver, so wake XP first, with a lone Ctrl, which no window acts on.
 probe_load() {
   local iso=$1
+  keys key ctrl
   monitor "eject -f probecd" > /dev/null
   sleep 1
   monitor "change probecd $iso raw" > /dev/null
@@ -157,10 +159,12 @@ probe() {
       touch "$PROBE_LOADED"
     fi
   fi
-  # Start it again if it isn't answering.
-  if ! probe_send "$*" 10; then
-    probe_load "$(cat "$PROBE_LOADED")"
-    probe_send "$*" 10
+  # Start it again if it isn't running. A slow command doesn't mean it isn't: its copy holds
+  # COM1, so a second would exit at once.
+  if ! probe_send ping 2 > /dev/null; then probe_load "$(cat "$PROBE_LOADED")"; fi
+  if ! probe_send "$*" 30; then
+    echo "xpprobe didn't answer '$*' within 30 s." >&2
+    exit 1
   fi
 }
 

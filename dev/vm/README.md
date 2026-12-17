@@ -79,7 +79,7 @@ dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop
 
 `record` uses QEMU's `wavcapture`, which records only while the guest plays, and drops bits now and then: `tools/match-sound.py x.wav extracted/share/sounds/winxp/stereo/*.wav` tells which sounds play, in order.
 
-`xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Its commands:
+`xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Once it has started, XP's screen saver stays off until logoff (the saved setting is untouched): the saver would hide the desktop from its queries and from autorun. Its commands:
 
 ```sh
 dev/vm/xp.sh probe windows [HWND]          # visible top-level windows, or HWND's tree: HWND Class X,Y WxH [client ...] "title"
