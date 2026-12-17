@@ -20,6 +20,9 @@ let
     staged=/mnt/winxp/build/stage/usr/bin/winxp-session
     if [ -x "$staged" ]; then
       export WINXP_ASSETS=${config.programs.winxp-wayland.assetsDir}
+      # The staged shell links the stock GTK, whose pangocairo and pangoft2 would be the stock
+      # Pango's: the packaged session gets the patched Pango whole (module.nix), so this does too.
+      export LD_LIBRARY_PATH=${(pkgs.callPackage ./pango.nix { }).out}/lib
       if [ -x /mnt/winxp/build/labwc/bin/labwc ]; then
         export PATH="/mnt/winxp/build/labwc/bin:$PATH"
       fi
