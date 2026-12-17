@@ -13,6 +13,7 @@ mod dialogs;
 mod group_menu;
 mod luna;
 mod popup_menu;
+mod rename_box;
 mod start_menu;
 mod stretched;
 mod taskbar;

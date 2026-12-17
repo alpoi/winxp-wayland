@@ -1,8 +1,7 @@
 # Several icons selected: My Computer clicked, then A folder Shift+clicked, which selects the
 # icons between them across the rows (Wxyz too), then My Documents Ctrl+clicked, which takes
 # the focus: its label whole, in the dotted focus rectangle that XP shows once a key is pressed
-# on the desktop (Ctrl too), until Explorer restarts. So the undo restarts XP's Explorer, with
-# the mouse moved after the last key so it starts without focus rectangles, and our shell.
+# on the desktop (Ctrl too), until Explorer restarts (desktop-keys).
 include desktop
 both click 40 100
 both click 40 260 --shift
@@ -13,24 +12,4 @@ sleep 0.5
 both move 510 300
 sleep 1
 diff icons 0 0 240 570
-undo xp key meta_l-r
-undo sleep 2
-undo xp type cmd
-undo xp key ret
-undo sleep 2
-undo xp type 'taskkill /f /im explorer.exe & ping -n 6 127.0.0.1 >nul & start explorer & exit'
-undo xp key ret
-undo sleep 1
-undo xp move 300 300
-undo sleep 1
-undo xp move 310 300
-undo sleep 1
-undo xp move 320 300
-undo sleep 15
-# Explorer starts with a balloon over the tray: close it.
-undo xp click 716 523
-undo sleep 1
-undo vm kill ^winxp-shell$
-undo sleep 1
-undo vm run winxp-shell
-undo sleep 3
+include desktop-keys

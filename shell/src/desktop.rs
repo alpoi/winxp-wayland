@@ -12,6 +12,9 @@
 //! icons are dragged together with Wayland's drag and drop: onto the desktop to move them, where
 //! they stay (`desktop_grid.rs`, kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons`); onto a
 //! folder's icon or the Recycle Bin to move their files there; or into another program.
+//!
+//! F2, or a second click on the label of the one selected icon, renames it in a box over its
+//! label, as XP's list view does (`Placed::edit_rect`).
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -19,6 +22,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -27,6 +31,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::desktop_grid::{self, Cell, Grid};
 use crate::desktop_icon::{self, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
+use crate::rename_box;
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
@@ -87,7 +92,18 @@ struct State {
     drag: Option<(usize, (f64, f64))>,
     /// The icon a drag would drop into, lit as XP's drop target.
     hover: Option<usize>,
+    rename: Option<Rename>,
+    /// The icon whose label was pressed while it alone was selected: let go, it's renamed
+    /// unless a double-click follows.
+    click_rename: Option<usize>,
+    rename_timer: Option<glib::SourceId>,
     _monitors: Vec<gio::FileMonitor>,
+}
+
+/// An icon being renamed, by its key, and the rename box's rectangle.
+struct Rename {
+    key: String,
+    rect: Rect,
 }
 
 /// A rubber band, from where it was pressed to the pointer, and the icons it touches.
@@ -216,7 +232,10 @@ pub fn build(app: &gtk::Application) {
         let state = state.clone();
         let window = window.clone();
         move |area, cr, _, _| {
-            if let Err(e) = draw(area, cr, &state.borrow(), window.is_active()) {
+            let s = state.borrow();
+            // While an icon is renamed, its box has the focus, as XP's Edit takes it from the
+            // list view: the icons show as they do when the desktop isn't active.
+            if let Err(e) = draw(area, cr, &s, window.is_active() && s.rename.is_none()) {
                 eprintln!("winxp-shell: cannot draw the desktop: {e}");
             }
         }
@@ -243,17 +262,45 @@ pub fn build(app: &gtk::Application) {
         move |_| area.queue_draw()
     });
 
+    let edit = rename_box(&area, &state);
+    let overlay = gtk::Overlay::builder().child(&area).build();
+    overlay.add_overlay(&edit);
+    overlay.add_overlay(&rename_box::caret(&edit));
+    overlay.connect_get_child_position({
+        let state = state.clone();
+        move |_, _| {
+            let r = state.borrow().rename.as_ref()?.rect;
+            Some(gdk::Rectangle::new(r.x, r.y, r.width, r.height))
+        }
+    });
+
     let click = gtk::GestureClick::new();
     click.connect_pressed({
         let state = state.clone();
+        let window = window.clone();
         move |gesture, n, x, y| {
             let area = gesture.widget().expect("gesture without a widget");
+            // Ends a rename, as the box loses the focus.
             area.grab_focus();
             let mods = gesture.current_event_state();
             let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
             let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
             let mut s = state.borrow_mut();
             let hit = hit(&s, x, y);
+            if let Some(timer) = s.rename_timer.take() {
+                timer.remove();
+            }
+            // XP renames an icon when its label is clicked while it alone is selected.
+            s.click_rename = hit.filter(|&i| {
+                n == 1
+                    && !ctrl
+                    && !shift
+                    && window.is_active()
+                    && s.focused == Some(i)
+                    && s.selected.len() == 1
+                    && s.selected.contains(&i)
+                    && s.placed[i].label_rect(true).contains(x, y)
+            });
             s.pending = None;
             match hit {
                 Some(i) if shift => s.select_range(i, ctrl),
@@ -285,13 +332,33 @@ pub fn build(app: &gtk::Application) {
     });
     click.connect_released({
         let state = state.clone();
-        move |gesture, _, _, _| {
+        let area = area.clone();
+        let edit = edit.clone();
+        move |_, _, _, _| {
             let mut s = state.borrow_mut();
             if let Some(i) = s.pending.take() {
                 s.selected = BTreeSet::from([i]);
-                if let Some(area) = gesture.widget() {
-                    area.queue_draw();
-                }
+                area.queue_draw();
+            }
+            // Renamed once a double-click can no longer follow.
+            if let Some(i) = s.click_rename.take() {
+                let key = s.items[i].key.clone();
+                let delay = gtk::Settings::default().map_or(400, |s| s.gtk_double_click_time());
+                let timer =
+                    glib::timeout_add_local_once(Duration::from_millis(delay.max(0) as u64), {
+                        let (state, area, edit) = (state.clone(), area.clone(), edit.clone());
+                        move || {
+                            let i = {
+                                let mut s = state.borrow_mut();
+                                s.rename_timer = None;
+                                s.items.iter().position(|it| it.key == key)
+                            };
+                            if let Some(i) = i {
+                                begin_rename(&area, &edit, &state, i);
+                            }
+                        }
+                    });
+                s.rename_timer = Some(timer);
             }
         }
     });
@@ -302,6 +369,7 @@ pub fn build(app: &gtk::Application) {
     keys.connect_key_pressed({
         let state = state.clone();
         let area = area.clone();
+        let edit = edit.clone();
         move |_, key, _, mods| {
             let mut s = state.borrow_mut();
             if !s.cues {
@@ -311,6 +379,14 @@ pub fn build(app: &gtk::Application) {
             let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
             let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
             match key {
+                gdk::Key::F2 => {
+                    let focused = s.focused.filter(|i| s.selected.contains(i));
+                    drop(s);
+                    if let Some(i) = focused {
+                        begin_rename(&area, &edit, &state, i);
+                    }
+                    return glib::Propagation::Stop;
+                }
                 gdk::Key::Return | gdk::Key::KP_Enter => {
                     for &i in &s.selected {
                         open(&s.items[i]);
@@ -377,7 +453,7 @@ pub fn build(app: &gtk::Application) {
     watch(&area, &state);
     reload(&area, &mut state.borrow_mut());
     DESKTOP.with(|d| d.replace(Some((area.downgrade(), state))));
-    window.set_child(Some(&area));
+    window.set_child(Some(&overlay));
     window.present();
 }
 
@@ -464,6 +540,165 @@ fn wallpaper(
     cr.paint()?;
     drop(cr);
     Ok(surface)
+}
+
+/// The box icons are renamed in, XP's Edit: hidden until an icon is renamed. Enter renames it,
+/// as does the box losing the focus; Escape leaves it as it was.
+fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextView {
+    // Its border, then the Edit's margins: 4px either side of the lines, which it centres
+    // (it wraps them 8px narrower than the box's inside), and 1px above and below them.
+    let edit = rename_box::RenameBox::new();
+    edit.add_css_class("rename");
+    edit.set_wrap_mode(gtk::WrapMode::WordChar);
+    edit.set_justification(gtk::Justification::Center);
+    edit.set_accepts_tab(false);
+    edit.set_left_margin(4);
+    edit.set_right_margin(4);
+    edit.set_top_margin(1);
+    edit.set_bottom_margin(1);
+    edit.set_visible(false);
+    let edit: gtk::TextView = edit.upcast();
+    // Words broken across lines without hyphens, as XP's.
+    let whole = gtk::TextTag::builder().insert_hyphens(false).build();
+    edit.buffer().tag_table().add(&whole);
+    edit.buffer().connect_changed({
+        let state = state.clone();
+        let (area, edit) = (area.downgrade(), edit.downgrade());
+        move |buffer| {
+            let (Some(area), Some(edit)) = (area.upgrade(), edit.upgrade()) else {
+                return;
+            };
+            let (start, end) = buffer.bounds();
+            buffer.apply_tag(&whole, &start, &end);
+            let text = buffer.text(&start, &end, false);
+            let mut s = state.borrow_mut();
+            let Some(rename) = &s.rename else {
+                return;
+            };
+            let Some(i) = s.items.iter().position(|it| it.key == rename.key) else {
+                return;
+            };
+            let layout = area.create_pango_layout(None);
+            let rect = s.placed[i].grown_edit_rect(&layout, &text, rename.rect);
+            if rect != rename.rect {
+                if let Some(rename) = s.rename.as_mut() {
+                    rename.rect = rect;
+                }
+                edit.queue_resize();
+            }
+        }
+    });
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed({
+        let state = state.clone();
+        let area = area.downgrade();
+        move |keys, key, _, _| {
+            let commit = match key {
+                gdk::Key::Return | gdk::Key::KP_Enter => true,
+                gdk::Key::Escape => false,
+                _ => return glib::Propagation::Proceed,
+            };
+            if let (Some(area), Some(edit)) = (area.upgrade(), keys.widget().and_downcast()) {
+                end_rename(&area, &edit, &state, commit);
+                area.grab_focus();
+            }
+            glib::Propagation::Stop
+        }
+    });
+    edit.add_controller(keys);
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_leave({
+        let state = state.clone();
+        let area = area.downgrade();
+        move |focus| {
+            if let (Some(area), Some(edit)) = (area.upgrade(), focus.widget().and_downcast()) {
+                end_rename(&area, &edit, &state, true);
+            }
+        }
+    });
+    edit.add_controller(focus);
+    edit
+}
+
+/// Open the rename box on icon `i`, its whole name selected, as XP's. XP's own icons and
+/// launchers aren't renamed.
+fn begin_rename(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    i: usize,
+) {
+    let name = {
+        let mut s = state.borrow_mut();
+        let item = &s.items[i];
+        if item.file.is_none() || matches!(item.open, Open::App(_)) {
+            return;
+        }
+        let (key, name) = (item.key.clone(), item.name.clone());
+        let rect = s.placed[i].edit_rect(&area.create_pango_layout(None), &name);
+        s.rename = Some(Rename { key, rect });
+        name
+    };
+    let buffer = edit.buffer();
+    buffer.set_text(&name);
+    // The caret at the end.
+    buffer.select_range(&buffer.end_iter(), &buffer.start_iter());
+    edit.set_visible(true);
+    edit.grab_focus();
+    area.queue_draw();
+}
+
+/// Close the rename box, renaming the icon's file to what it holds if `commit`.
+fn end_rename(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    commit: bool,
+) {
+    let Some(rename) = state.borrow_mut().rename.take() else {
+        return;
+    };
+    let buffer = edit.buffer();
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    // Moves the focus away, which ends nothing more: the rename is already taken.
+    edit.set_visible(false);
+    if commit {
+        rename_file(&mut state.borrow_mut(), &rename.key, &text);
+    }
+    area.queue_draw();
+}
+
+/// Rename an icon's file to `text`, less spaces at either end; to nothing, or to the name it
+/// has, it stays as it is. It keeps its cell. The desktop's watch sees the new name.
+fn rename_file(state: &mut State, key: &str, text: &str) {
+    let name = text.replace(['\r', '\n'], "");
+    let name = name.trim_matches(' ');
+    let Some(i) = state.items.iter().position(|it| it.key == key) else {
+        return;
+    };
+    let item = &state.items[i];
+    let Some(file) = item
+        .file
+        .clone()
+        .filter(|_| !name.is_empty() && name != item.name)
+    else {
+        return;
+    };
+    match file.set_display_name(name, None::<&gio::Cancellable>) {
+        Ok(renamed) => {
+            let new_key = renamed
+                .basename()
+                .map_or_else(|| name.to_owned(), |b| b.to_string_lossy().into_owned());
+            if let Some(cell) = state.cells.remove(key) {
+                state.cells.insert(new_key.clone(), cell);
+                save_cells(&state.cells);
+            }
+            state.items[i].key = new_key;
+            state.items[i].file = Some(renamed);
+        }
+        Err(e) => eprintln!("winxp-shell: cannot rename {}: {e}", file.uri()),
+    }
 }
 
 /// A press away from the icons starts a rubber band, which selects the icons it touches.
@@ -843,6 +1078,7 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
             // Ctrl+pressing a selected icon unselected it: nothing to drag.
             let i = hit(&s, x, y).filter(|i| s.selected.contains(i))?;
             s.pending = None;
+            s.click_rename = None;
             match drag_image(&area, &s) {
                 Ok((image, (ox, oy))) => {
                     source.set_icon(Some(&image), x as i32 - ox, y as i32 - oy);
@@ -1075,7 +1311,8 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
         let active = widget
             .root()
             .and_downcast::<gtk::Window>()
-            .is_some_and(|w| w.is_active());
+            .is_some_and(|w| w.is_active())
+            && state.rename.is_none();
         let (ox, oy) = (origin.0 as i32, origin.1 as i32);
         state
             .placed

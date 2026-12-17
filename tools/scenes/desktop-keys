@@ -1,0 +1,24 @@
+# Not a scene of its own: the undo for scenes that press keys on the desktop. Once a key is
+# pressed, XP shows focus rectangles until Explorer restarts, so this restarts XP's Explorer,
+# with the mouse moved after the last key so it starts without them, and our shell.
+undo xp key meta_l-r
+undo sleep 2
+undo xp type cmd
+undo xp key ret
+undo sleep 2
+undo xp type 'taskkill /f /im explorer.exe & ping -n 6 127.0.0.1 >nul & start explorer & exit'
+undo xp key ret
+undo sleep 1
+undo xp move 300 300
+undo sleep 1
+undo xp move 310 300
+undo sleep 1
+undo xp move 320 300
+undo sleep 15
+# Explorer starts with "Your computer might be at risk" over the tray: close it.
+undo xp click 744 499
+undo sleep 1
+undo vm kill ^winxp-shell$
+undo sleep 1
+undo vm run winxp-shell
+undo sleep 3

@@ -1,0 +1,12 @@
+# Renaming A folder with a rather long name that wraps: XP's list view sizes the Edit to the
+# name wrapped at 71px, in four lines, and the Edit centres each line, its spaces included.
+include desktop
+include desktop-keys
+both click 40 263
+sleep 1
+both key f2
+both move 500 300
+sleep 2
+diff edit 0 270 90 80
+undo both key esc
+undo sleep 1

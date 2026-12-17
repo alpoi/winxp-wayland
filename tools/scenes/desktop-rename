@@ -1,0 +1,11 @@
+# F2 on New Folder: XP's Edit over the label, the whole name selected and the caret at its end.
+# The icon shows as unselected, as the desktop's list view has lost the focus to the Edit.
+include desktop
+include desktop-keys
+both click 120 20
+both key f2
+both move 500 300
+sleep 1
+diff edit 80 0 80 100
+undo both key esc
+undo sleep 1

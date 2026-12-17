@@ -1,0 +1,15 @@
+# Typing on in the Edit of Wxyz: XP's list view grows it about its middle as the name widens,
+# 81px wide at most, and adds lines as it wraps, never shrinking it.
+include desktop
+include desktop-keys
+both click 120 101
+sleep 1
+both key f2
+sleep 2
+both key end
+both type abcdefghijklmnopqrstuv
+both move 500 300
+sleep 1
+diff edit 80 90 90 80
+undo both key esc
+undo sleep 1

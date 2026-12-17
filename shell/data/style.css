@@ -10,6 +10,25 @@
   background: none;
 }
 
+/* The box a desktop icon is renamed in, XP's Edit (WS_BORDER): black text on white, the
+   selection white on COLOR_HIGHLIGHT. desktop.rs sets its margins. */
+.desktop textview.rename {
+  border: 1px solid #000000;
+  padding: 0;
+  background: #FFFFFF;
+  color: #000000;
+  caret-color: transparent;
+}
+.desktop textview.rename text {
+  background: #FFFFFF;
+  color: #000000;
+}
+/* rename_box.rs draws the selection's background. */
+.desktop textview.rename text selection {
+  background-color: transparent;
+  color: #FFFFFF;
+}
+
 /* Taskbar. Layout and fonts follow luna.msstyles. The backgrounds here are look-alikes: when the
    user has extracted the original Luna bitmaps, luna.rs draws those over them. */
 .taskbar {

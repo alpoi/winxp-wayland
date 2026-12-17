@@ -31,6 +31,15 @@ const PAD_X: i32 = 2;
 const PAD_BOTTOM: i32 = 2;
 /// An unselected label shows two lines at most.
 const LINES: usize = 2;
+/// The rename box (an Edit over the label): the list view sizes it to its text wrapped at this
+/// width, a too-wide word broken, with 1px of border and 5px of margin either side and 1px of
+/// each above and below the lines. Measured with `xp.sh probe at` on the Edit.
+const EDIT_WRAP: i32 = 71;
+const EDIT_PAD_X: i32 = 6;
+const EDIT_PAD_Y: i32 = 2;
+const EDIT_MIN_WIDTH: i32 = 30;
+/// As its text grows, the box grows up to this width, never shrinking.
+const EDIT_MAX_WIDTH: i32 = 81;
 /// COLOR_HIGHLIGHT: a selected label's background, half of a selected icon's colour.
 const HIGHLIGHT: [u8; 3] = [0x31, 0x6a, 0xc5];
 
@@ -63,7 +72,7 @@ impl Label {
         let mut lines: Vec<String> = Vec::new();
         let mut rest = text;
         while !rest.is_empty() {
-            let end = line_end(rest, &width_of, full);
+            let end = line_end(rest, &width_of, WRAP, full);
             if !full && lines.len() == LINES - 1 && end < rest.len() {
                 lines.push(crate::truncated::with_dots(layout, &rest[..end], WRAP));
                 break;
@@ -94,10 +103,33 @@ impl Label {
     }
 }
 
-/// Where DrawText's DT_WORDBREAK ends the line that starts `text`: after the most words that
-/// fit (spaces after them included), or after the first word, too wide, when `break_words` is
-/// false, or after as much of it as fits (one character at least) when it's true.
-fn line_end(text: &str, width_of: &impl Fn(&str) -> i32, break_words: bool) -> usize {
+/// The rename box's text wrapped as the list view sizes the box: how many lines, and the widest.
+fn edit_text_size(layout: &pango::Layout, text: &str) -> (i32, i32) {
+    let width_of = |s: &str| {
+        layout.set_text(s);
+        layout.pixel_size().0
+    };
+    let (mut lines, mut widest) = (0, 0);
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = line_end(rest, &width_of, EDIT_WRAP, true);
+        widest = widest.max(width_of(rest[..end].trim_end_matches(' ')));
+        lines += 1;
+        rest = &rest[end..];
+    }
+    (lines.max(1), widest)
+}
+
+/// Where XP keeps the rename box's middle as it widens it: half its width in, rounded up.
+fn middle(width: i32) -> i32 {
+    (width + 1) / 2
+}
+
+/// Where DrawText's DT_WORDBREAK ends the line that starts `text`, `wrap` wide: after the most
+/// words that fit (spaces after them included), or after the first word, too wide, when
+/// `break_words` is false, or after as much of it as fits (one character at least) when it's
+/// true.
+fn line_end(text: &str, width_of: &impl Fn(&str) -> i32, wrap: i32, break_words: bool) -> usize {
     let mut end = 0;
     let mut chars = text.char_indices().peekable();
     // Each word, then the spaces after it.
@@ -111,7 +143,7 @@ fn line_end(text: &str, width_of: &impl Fn(&str) -> i32, break_words: bool) -> u
                 None => break text.len(),
             }
         };
-        if width_of(&text[..word_end]) > WRAP {
+        if width_of(&text[..word_end]) > wrap {
             if end > 0 {
                 return end;
             }
@@ -122,7 +154,7 @@ fn line_end(text: &str, width_of: &impl Fn(&str) -> i32, break_words: bool) -> u
                 .char_indices()
                 .map(|(i, _)| i)
                 .skip(1)
-                .take_while(|&i| width_of(&text[..i]) <= WRAP)
+                .take_while(|&i| width_of(&text[..i]) <= wrap)
                 .last()
                 .unwrap_or_else(|| text.chars().next().map_or(0, char::len_utf8));
         }
@@ -212,7 +244,7 @@ impl Rect {
             && other.y < self.y + self.height
     }
 
-    fn contains(&self, x: f64, y: f64) -> bool {
+    pub fn contains(&self, x: f64, y: f64) -> bool {
         x >= f64::from(self.x)
             && y >= f64::from(self.y)
             && x < f64::from(self.x + self.width)
@@ -241,6 +273,37 @@ impl Placed {
             width,
             height: label.line_height * label.lines.len() as i32 + PAD_BOTTOM,
         }
+    }
+
+    /// The rename box for `text` as XP's list view opens it: its text 1px right of the label's,
+    /// its top 1px above the label's, at least `EDIT_MIN_WIDTH` wide (widened about its `middle`).
+    pub fn edit_rect(&self, layout: &pango::Layout, text: &str) -> Rect {
+        let (lines, widest) = edit_text_size(layout, text);
+        let width = widest + 2 * EDIT_PAD_X;
+        let x = self.x + CELL_WIDTH / 2 - widest / 2 - EDIT_PAD_X + 1;
+        let wide = width.max(EDIT_MIN_WIDTH);
+        Rect {
+            x: x + middle(width) - middle(wide),
+            y: self.y + LABEL_Y - 1,
+            width: wide,
+            height: lines * self.label.line_height + 2 * EDIT_PAD_Y,
+        }
+    }
+
+    /// The rename box `rect` once its text is `text`: as XP's list view resizes it while it's
+    /// typed in, only ever larger, up to `EDIT_MAX_WIDTH` wide, keeping it about its middle.
+    pub fn grown_edit_rect(&self, layout: &pango::Layout, text: &str, rect: Rect) -> Rect {
+        let (lines, widest) = edit_text_size(layout, text);
+        let mut grown = rect;
+        let width = (widest + 2 * EDIT_PAD_X).clamp(EDIT_MIN_WIDTH, EDIT_MAX_WIDTH);
+        if width > rect.width {
+            grown.x += middle(rect.width) - middle(width);
+            grown.width = width;
+        }
+        grown.height = rect
+            .height
+            .max(lines * self.label.line_height + 2 * EDIT_PAD_Y);
+        grown
     }
 
     /// What a rubber band selects the icon by touching.
