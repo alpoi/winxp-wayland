@@ -28,6 +28,9 @@
  *                              "text"
  *   controls [close]           open (or close) a window of scroll bars and progress bars at
  *                              fixed values, and print its tree as windows HWND does
+ *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
+ *                              forward, as a background program: XP refuses while the user
+ *                              works elsewhere, and flashes its button
  *   quit                       exit
  *
  * It is freestanding: no C runtime, only kernel32, user32, gdi32, uxtheme and comctl32, so it
@@ -249,7 +252,7 @@ static void cmd_colors(void) {
     }
 }
 
-/* The user's locale: its formats, and the time and date as the tray clock formats them. */
+/* A locale (the user's, or an LCID): its formats, and the time and date as the tray clock formats them. */
 static const struct { LCTYPE id; const WCHAR *name; } lc[] = {
     {LOCALE_ILANGUAGE, L"ILANGUAGE"}, {LOCALE_SENGLANGUAGE, L"SENGLANGUAGE"},
     {LOCALE_SENGCOUNTRY, L"SENGCOUNTRY"}, {LOCALE_STIMEFORMAT, L"STIMEFORMAT"},
@@ -257,18 +260,27 @@ static const struct { LCTYPE id; const WCHAR *name; } lc[] = {
     {LOCALE_S2359, L"S2359"}, {LOCALE_SSHORTDATE, L"SSHORTDATE"}, {LOCALE_SLONGDATE, L"SLONGDATE"},
 };
 
-static void cmd_locale(void) {
+static void cmd_locale(int argc, WCHAR **argv) {
     static WCHAR v[256];
     unsigned i;
+    int id;
+    LCID l = LOCALE_USER_DEFAULT;
     SYSTEMTIME t;
+    if (argc >= 2) {
+        if (!parse_int(argv[1], &id)) {
+            say(L"error: usage: locale [LCID]\n");
+            return;
+        }
+        l = (LCID)id;
+    }
     for (i = 0; i < sizeof lc / sizeof lc[0]; i++) {
-        if (!GetLocaleInfoW(LOCALE_USER_DEFAULT, lc[i].id, v, 256)) v[0] = 0;
+        if (!GetLocaleInfoW(l, lc[i].id, v, 256)) v[0] = 0;
         say(L"%s \"%s\"\n", lc[i].name, v);
     }
     GetLocalTime(&t);
-    GetTimeFormatW(LOCALE_USER_DEFAULT, TIME_NOSECONDS, &t, NULL, v, 256);
+    GetTimeFormatW(l, TIME_NOSECONDS, &t, NULL, v, 256);
     say(L"time \"%s\"\n", v);
-    GetDateFormatW(LOCALE_USER_DEFAULT, DATE_LONGDATE, &t, NULL, v, 256);
+    GetDateFormatW(l, DATE_LONGDATE, &t, NULL, v, 256);
     say(L"longdate \"%s\"\n", v);
 }
 
@@ -713,12 +725,13 @@ static void menu_items(HWND w) {
     HMENU m = (HMENU)send(w, MN_GETHMENU, 0, 0);
     int i, n;
     RECT rc;
-    UINT st;
+    UINT st, def;
     if (!m || m == (HMENU)-1) {
         say(L"error: no menu in this window\n");
         return;
     }
     n = GetMenuItemCount(m);
+    def = GetMenuDefaultItem(m, TRUE, 0);
     for (i = 0; i < n; i++) {
         say(L"%d ", i);
         if (GetMenuItemRect(NULL, m, i, &rc))
@@ -734,11 +747,25 @@ static void menu_items(HWND w) {
         else if (st & MF_DISABLED) say(L" disabled");
         if (st & MF_CHECKED) say(L" checked");
         if (st & MF_HILITE) say(L" hilite");
+        if ((UINT)i == def) say(L" default");
         if (st & MF_POPUP) say(L" submenu");
         if (st & MF_OWNERDRAW) say(L" ownerdraw");
         if (GetMenuStringW(m, i, text, 1024, MF_BYPOSITION) > 0) say(L" \"%s\"", text);
         say(L"\n");
     }
+}
+
+static void cmd_foreground(int argc, WCHAR **argv) {
+    int h;
+    HWND w = NULL, next;
+    if (argc >= 2 && parse_int(argv[1], &h)) w = (HWND)(UINT_PTR)h;
+    else if (argc >= 2)
+        while ((next = FindWindowExW(NULL, w, argv[1], NULL))) w = next;
+    if (!w || !IsWindow(w)) {
+        say(L"error: usage: foreground HWND|CLASS\n");
+        return;
+    }
+    say(SetForegroundWindow(w) ? L"allowed\n" : L"refused\n");
 }
 
 static void cmd_items(int argc, WCHAR **argv) {
@@ -897,11 +924,12 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"metrics")) cmd_metrics();
     else if (!lstrcmpW(argv[0], L"params")) cmd_params();
     else if (!lstrcmpW(argv[0], L"colors")) cmd_colors();
-    else if (!lstrcmpW(argv[0], L"locale")) cmd_locale();
+    else if (!lstrcmpW(argv[0], L"locale")) cmd_locale(argc, argv);
     else if (!lstrcmpW(argv[0], L"theme")) cmd_theme(argc, argv);
     else if (!lstrcmpW(argv[0], L"text")) cmd_text(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
     else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
+    else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");
         flush();

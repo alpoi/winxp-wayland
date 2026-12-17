@@ -10,6 +10,7 @@ SCENE is a file in tools/scenes/ (or a path): one step per line, # starts a comm
   diff NAME X Y W H [--at BX,BY]  a box to compare, XP's at X,Y and ours there or at BX,BY;
                                   without any, the whole screen
   undo xp|vm|both COMMAND...      after the screenshot, put the VM back (also when a step fails)
+  undo sleep SECONDS              pause between undo steps
 
 Each VM runs the steps on its own, XP's first, so delays hold on each. The screenshots are
 extracted/screenshots/compare-SCENE.png (XP) and vm-compare-SCENE.png (ours). --ours runs only
@@ -54,8 +55,11 @@ def parse(path):
             where = f"{path}:{n}"
             kind, rest = words[0], words[1:]
             if kind == "undo":
+                if rest[:1] == ["sleep"] and len(rest) == 2:
+                    undo.append(("sleep", [float(rest[1])]))
+                    continue
                 if not rest or rest[0] not in ("xp", "vm", "both") or len(rest) < 2:
-                    sys.exit(f"{where}: undo xp|vm|both COMMAND...")
+                    sys.exit(f"{where}: undo xp|vm|both COMMAND... or undo sleep SECONDS")
                 undo.append((rest[0], rest[1:]))
             elif kind in ("xp", "vm", "both"):
                 if not rest:
@@ -77,7 +81,7 @@ def parse(path):
 
 
 def run(target, command):
-    r = subprocess.run(RUN[target] + command, stdout=subprocess.DEVNULL)
+    r = subprocess.run(RUN[target] + command, check=False, stdout=subprocess.DEVNULL)
     if r.returncode:
         raise RuntimeError(f"{target}: {shlex.join(command)} failed ({r.returncode})")
 
@@ -93,7 +97,9 @@ def play(target, steps, undo, shot):
         run(target, ["screenshot", shot])
     finally:
         for kind, args in undo:
-            if kind in (target, "both"):
+            if kind == "sleep":
+                time.sleep(args[0])
+            elif kind in (target, "both"):
                 try:
                     run(target, args)
                 except RuntimeError as e:

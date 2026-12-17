@@ -5,6 +5,9 @@
   gtk-test [--gtk 3|4] notepad    Notepad's window: its menu bar over an empty text view
   gtk-test [--gtk 3|4] controls   scroll bars and progress bars, as xp.sh probe controls opens
   gtk-test [--gtk 3|4] settings   print the GTK settings the session gives programs
+  gtk-test --gtk 3 attention      a window that wants attention 3 s after it opens: open
+                                  another meanwhile, and its button flashes. Run it on X11
+                                  (env GDK_BACKEND=x11 DISPLAY=:0): it sets the urgency hint
 
 Run it in the test VM's session with dev/vm/ctl run gtk-test ...; nix/vm.nix wraps it with
 PyGObject and both GTKs. Each control is put where dev/vm/xp.sh probe finds XP's, at XP's size,
@@ -20,7 +23,7 @@ version = "4.0"
 if args[:1] == ["--gtk"] and len(args) > 1:
     version = {"3": "3.0", "4": "4.0"}[args[1]]
     args = args[2:]
-if len(args) != 1 or args[0] not in ("find", "notepad", "controls", "settings"):
+if len(args) != 1 or args[0] not in ("find", "notepad", "controls", "settings", "attention"):
     sys.exit(__doc__.strip())
 gi.require_version("Gtk", version)
 gi.require_version("Gdk", version)
@@ -239,6 +242,17 @@ def controls():
     return win
 
 
+def attention():
+    win = window("Attention", 300, 100)
+
+    def again():
+        win.set_urgency_hint(True)
+        return GLib.SOURCE_REMOVE
+
+    GLib.timeout_add(3000, again)
+    return win
+
+
 def settings():
     if GTK4:
         Gtk.init()
@@ -259,7 +273,7 @@ def quit():
 if args[0] == "settings":
     settings()
     sys.exit()
-win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()
+win = {"find": find, "notepad": notepad, "controls": controls, "attention": attention}[args[0]]()
 if GTK4:
     loop = GLib.MainLoop()
     win.present()
