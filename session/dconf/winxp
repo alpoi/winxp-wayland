@@ -16,3 +16,8 @@ cursor-size=32
 
 [org/gnome/desktop/sound]
 theme-name='winxp'
+
+[org/gnome/desktop/peripherals/mouse]
+# XP's SM_CXDRAG and SM_CYDRAG are 4: a drag starts 4px to the right or below, 5px to the left
+# or above. GTK's starts past this, 4px either way.
+drag-threshold=3

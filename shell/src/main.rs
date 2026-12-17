@@ -7,6 +7,7 @@ mod all_programs;
 mod clock;
 mod columns;
 mod desktop;
+mod desktop_grid;
 mod desktop_icon;
 mod dialogs;
 mod group_menu;
@@ -143,4 +144,25 @@ pub fn spawn(command: &str) {
 
 pub fn home_uri() -> String {
     gio::File::for_path(glib::home_dir()).uri().to_string()
+}
+
+/// A file of the shell's state, in `$XDG_STATE_HOME/winxp-wayland/`.
+pub fn state_path(name: &str) -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| glib::home_dir().join(".local/state"))
+        .join("winxp-wayland")
+        .join(name)
+}
+
+pub fn save_state(path: &std::path::Path, text: &str) {
+    let saved = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_err(|e| e.to_string())
+        .and_then(|()| glib::file_set_contents(path, text.as_bytes()).map_err(|e| e.to_string()));
+    if let Err(e) = saved {
+        eprintln!("winxp-shell: cannot save {}: {e}", path.display());
+    }
 }

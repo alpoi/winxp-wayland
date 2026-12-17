@@ -131,6 +131,42 @@ fn next_word(text: &str, i: usize) -> usize {
     text[i..].find(|c| c != ' ').map_or(text.len(), |n| i + n)
 }
 
+/// How an icon is drawn.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Look {
+    /// The icon tinted with the highlight.
+    pub tinted: bool,
+    /// The label on the highlight, without shadow.
+    pub lit: bool,
+    /// The whole label, as the focused icon shows it.
+    pub full: bool,
+}
+
+impl Look {
+    pub const NORMAL: Look = Look {
+        tinted: false,
+        lit: false,
+        full: false,
+    };
+    pub const SELECTED: Look = Look {
+        tinted: true,
+        lit: true,
+        full: true,
+    };
+    /// The icon a drag would drop into (LVIS_DROPHILITED): lit, its label as unselected.
+    pub const DROP_TARGET: Look = Look {
+        tinted: true,
+        lit: true,
+        full: false,
+    };
+    /// XP's drag image, before its opacity: the label as selected, the icon not.
+    pub const DRAGGED: Look = Look {
+        tinted: false,
+        lit: true,
+        full: true,
+    };
+}
+
 /// An icon placed in its cell, with the rectangles XP gives it (LVM_GETITEMRECT).
 pub struct Placed {
     /// The cell's top-left corner.
@@ -168,9 +204,10 @@ impl Placed {
         }
     }
 
-    /// The label's rectangle, the highlight a selected one is drawn on.
-    pub fn label_rect(&self, selected: bool) -> Rect {
-        let label = if selected { &self.full } else { &self.label };
+    /// The label's rectangle, the highlight a lit one is drawn on: the whole label's, or the
+    /// unselected one's.
+    pub fn label_rect(&self, full: bool) -> Rect {
+        let label = if full { &self.full } else { &self.label };
         let width = label.width + 2 * PAD_X;
         Rect {
             x: self.x + CELL_WIDTH / 2 - label.width / 2 - PAD_X,
@@ -195,16 +232,16 @@ impl Placed {
         cr: &cairo::Context,
         layout: &pango::Layout,
         icon: Option<&Pixbuf>,
-        selected: bool,
+        look: Look,
     ) -> Result<(), cairo::Error> {
         if let Some(pixbuf) = icon {
             let r = self.icon_rect();
-            cr.set_source_surface(icon_surface(pixbuf, selected)?, r.x.into(), r.y.into())?;
+            cr.set_source_surface(icon_surface(pixbuf, look.tinted)?, r.x.into(), r.y.into())?;
             cr.paint()?;
         }
-        let rect = self.label_rect(selected);
-        let label = if selected { &self.full } else { &self.label };
-        if selected {
+        let rect = self.label_rect(look.full);
+        let label = if look.full { &self.full } else { &self.label };
+        if look.lit {
             let [r, g, b] = HIGHLIGHT.map(|c| f64::from(c) / 255.0);
             cr.set_source_rgb(r, g, b);
             cr.rectangle(
@@ -234,7 +271,7 @@ impl Placed {
                 pangocairo::functions::show_layout(&tc, layout);
             }
         }
-        if !selected {
+        if !look.lit {
             add_shadow(&mut text)?;
         }
         cr.set_source_surface(&text, (rect.x - margin).into(), (rect.y - margin).into())?;

@@ -2,7 +2,8 @@
 # My Computer and the Recycle Bin, then folders whose names test the labels: two lines cut
 # with "...", a word too wide for a line, lines of 75px (the most) and 77px. XP shows only
 # the Recycle Bin by default, so this shows the other two (HideDesktopIcons) and arranges
-# the icons (F5), and undoes it all afterwards.
+# the icons by name (F5 alone keeps the places XP saved once an icon was moved), and undoes it
+# all afterwards.
 xp key meta_l-r
 sleep 1
 xp type cmd
@@ -14,6 +15,12 @@ sleep 2
 xp click 600 300
 xp key f5
 sleep 2
+xp click 600 300 right
+sleep 1
+xp click 650 311
+sleep 1
+xp click 500 311
+sleep 1
 xp key meta_l-r
 sleep 1
 xp type 'cmd /c start /max notepad'
@@ -21,12 +28,8 @@ xp key ret
 sleep 3
 xp click 788 10
 sleep 1
-vm run mkdir -p '/home/winxp/Desktop/A folder with a rather long name that wraps'
-vm run mkdir -p '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll'
-vm run mkdir -p '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l'
-vm run mkdir -p '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll'
-vm run mkdir -p '/home/winxp/Desktop/New Folder'
-vm run mkdir -p '/home/winxp/Desktop/Wxyz'
+# At once, so the desktop reads them together and places them by name, as XP's F5 does.
+vm run mkdir -p '/home/winxp/Desktop/A folder with a rather long name that wraps' '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll' '/home/winxp/Desktop/New Folder' '/home/winxp/Desktop/Wxyz'
 both click 600 300
 both move 500 300
 sleep 1
@@ -41,6 +44,12 @@ undo sleep 2
 undo xp click 600 300
 undo xp key f5
 undo sleep 2
+undo xp click 600 300 right
+undo sleep 1
+undo xp click 650 311
+undo sleep 1
+undo xp click 500 311
+undo sleep 1
 undo xp key meta_l-r
 undo sleep 1
 undo xp type 'cmd /c start /max notepad'

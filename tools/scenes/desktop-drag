@@ -1,0 +1,16 @@
+# An icon mid-drag: XP's drag image, the label selected and the icon not, at two thirds
+# opacity. New Folder is held at its icon's top-right, so the pointer stays clear of the
+# image's icon and label. XP's image doesn't follow a move of 1px, so the last move is 2px.
+include desktop
+both down 142 4
+# GTK starts a drag no sooner than 100ms after the press, and its image follows the pointer
+# from the motion after the one that starts it.
+sleep 0.2
+both move 300 200
+both move 440 302
+both move 442 304
+sleep 1
+diff icon 395 295 45 45
+diff label 380 330 75 30
+undo both up 142 4
+undo sleep 0.5

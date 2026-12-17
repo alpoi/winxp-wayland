@@ -1,0 +1,15 @@
+# Icons dropped on the desktop, beside the icons whose cells they take. My Computer onto Wxyz's
+# cell: My Computer came earlier down the columns, so it takes the cell and Wxyz moves on to
+# the next. New Folder onto lll ll's: New Folder came later, so lll ll stays and New Folder
+# goes to the next cell, Lllll's, pushing Lllll on to the cell New Folder left.
+include desktop
+both drag 60 100 150 100
+sleep 0.5
+both drag 120 20 75 425
+sleep 0.5
+both move 500 300
+sleep 0.5
+diff icons 0 0 240 570
+# Our desktop forgets the folders' places when the folders go; the desktop scene arranges XP's.
+undo vm drag 125 100 45 100
+undo sleep 0.5

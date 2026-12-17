@@ -73,7 +73,7 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 
 ### Desktop icons (`shell/src/desktop.rs`, `desktop_icon.rs`)
 
-My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'s files and folders (`.desktop` files by their name and icon), drawn on the desktop's surface. Scenes: `desktop-icons`, `desktop-icons-selected` (both include `desktop`, which sets up the same icons on each VM and removes them after).
+My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'s files and folders (`.desktop` files by their name and icon), drawn on the desktop's surface, and dragged with Wayland's drag and drop. Places are kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons` (`desktop_grid.rs`). Scenes: `desktop-icons`, `desktop-icons-selected`, `desktop-drag`, `desktop-drag-over`, `desktop-drop` (all include `desktop`, which sets up the same icons on each VM and removes them after).
 
 - **Matches:**
   - Every icon's and label's rect (`ctl tree` and `xp.sh probe items` agree): the 80x81 grid, filled down each column; folders before files, by name, digits by value.
@@ -82,15 +82,23 @@ My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'
   - Selected: the label on the highlight, without shadow, over the icon below; the icon tinted (half the highlight where it's more than half opaque), within 1 level. Hidden while the desktop doesn't have the focus, as XP.
   - Click and the icon's hit area (8px either side of it, down to the label); double-click or Enter opens; arrow keys move the selection.
   - The Recycle Bin opens `trash:///` (gvfs, which the module enables) in the file manager, and is full or empty by gvfs's `trash::item-count`, watched, so every drive's trash counts.
+  - Places as XP's with Align to Grid on and Auto Arrange off (its defaults): new icons in the first free cell, the rest where they were. A dropped icon goes to the cell nearest where it was let go, kept on the screen; on a taken cell, of the two icons the one earlier down the columns (by where they were) keeps it, and the other moves on to the next cell, pushing any icon there on, until a gap.
+  - Dragging: the drag image (the label selected, the icon not, at 170/255 opacity) and the drop target lit (the icon tinted, the label on the highlight but cut as unselected), within 1 level.
+  - A file dropped on a folder's icon or My Documents moves into it, on the Recycle Bin goes to the trash; files can be dragged into other programs.
 - **Differs:**
   - The shadow by 1 level in about half its pixels: XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it.
   - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
   - XP shows only the Recycle Bin by default; ours shows My Documents and My Computer too (XP's Customize Desktop).
   - File names keep their extensions (XP hides known types').
-  - A new file re-sorts the icons; XP puts it in the first free cell.
+  - A drag starts 4px to the left or above, XP's at 5 (GTK's threshold, `drag-threshold` in the session's dconf, is the same both ways), and not within 100ms of the press (GTK's `MIN_TIME_TO_DND`).
+  - XP's drag image doesn't follow a 1px move; ours follows every move.
+  - The pointer keeps its shadow while dragging; XP's drag cursors (`ole32.dll`) have none.
+  - XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands.
+  - A file dropped on a folder that has one of the same name stays put (logged); XP asks to replace it. Across drives ours moves; XP copies.
+  - Dragging My Documents, My Computer or the Recycle Bin onto a folder moves only the icon; XP makes a shortcut.
   - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
-- **Unchecked:** which icon XP's arrow keys go to from a column's ends; the dotted focus rectangle once the keyboard is used; Adwaita's icons for file types XP lacks.
-- **Missing:** dragging icons; the rest of next step 1.
+- **Unchecked:** which icon XP's arrow keys go to when none is in the same column or row that way (ours stays); the dotted focus rectangle once the keyboard is used; Adwaita's icons for file types XP lacks; where icons go when the screen shrinks (ours: off-grid icons to the first free cells).
+- **Missing:** drops from other programs; XP's drag cursors; the rest of next step 1.
 - **Without assets:** Adwaita's icons, untested.
 
 ### Window frames (`themes/labwc/Luna-Blue/`)
@@ -211,7 +219,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Desktop icons, continued.** Drag icons to move them (positions kept, as XP's). Rubber-band and multiple selection (Ctrl, Shift), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, new files in the first free cell, info tips. Measure each with `xp.sh probe items` and add scenes that include `desktop`.
+1. **Desktop icons, continued.** Rubber-band and multiple selection (Ctrl, Shift, and dragging several), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, info tips, drops from other programs, XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s). Measure each with `xp.sh probe items` and add scenes that include `desktop`. XP keeps its icons' places once one is moved: the `desktop` scene arranges them by name.
 2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.

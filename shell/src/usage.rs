@@ -5,14 +5,10 @@
 use std::path::PathBuf;
 
 use gio_unix::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 
 fn path() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| glib::home_dir().join(".local/state"))
-        .join("winxp-wayland/programs")
+    crate::state_path("programs")
 }
 
 fn load() -> Vec<(u32, String)> {
@@ -34,15 +30,7 @@ fn record(id: &str) {
         .map_or(0, |i| counts.remove(i).0);
     counts.push((count + 1, id.to_owned()));
     let text: String = counts.iter().map(|(n, id)| format!("{n} {id}\n")).collect();
-    let path = path();
-    let saved = path
-        .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .map_err(|e| e.to_string())
-        .and_then(|()| glib::file_set_contents(&path, text.as_bytes()).map_err(|e| e.to_string()));
-    if let Err(e) = saved {
-        eprintln!("winxp-shell: cannot save {}: {e}", path.display());
-    }
+    crate::save_state(&path(), &text);
 }
 
 /// Start `app` and count it.

@@ -1,0 +1,12 @@
+# An icon dragged over a folder's icon: the folder lit as the drop target, as if selected.
+# New Folder is held at its icon's top-right and brought over A folder's icon.
+include desktop
+both down 142 4
+sleep 0.2
+both move 100 200
+both move 62 248
+both move 60 250
+sleep 1
+diff target 0 230 80 80
+undo both up 142 4
+undo sleep 0.5

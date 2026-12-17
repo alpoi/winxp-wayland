@@ -1,0 +1,202 @@
+//! Where the desktop's icons sit, as XP's desktop list view places them with Align to Grid on
+//! and Auto Arrange off (its defaults: `LVS_EX_SNAPTOGRID`, no `LVS_AUTOARRANGE`): each icon
+//! in a cell of the grid, kept where it was put, new icons in the first free cell, and moved
+//! icons snapped to the nearest cell. Measured by dragging icons on XP's desktop and reading
+//! their places with `dev/vm/xp.sh probe items`.
+
+use std::collections::HashMap;
+
+use crate::desktop_icon::{CELL_HEIGHT, CELL_WIDTH};
+
+/// A cell: its column and row.
+pub type Cell = (i32, i32);
+
+/// The cells that fit on the desktop, whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grid {
+    pub cols: i32,
+    pub rows: i32,
+}
+
+impl Grid {
+    pub fn new(width: i32, height: i32) -> Self {
+        Grid {
+            cols: (width / CELL_WIDTH).max(1),
+            rows: (height / CELL_HEIGHT).max(1),
+        }
+    }
+
+    /// Cells are filled down each column, then the next column.
+    fn index(&self, (col, row): Cell) -> i32 {
+        col * self.rows + row
+    }
+
+    fn cell(&self, index: i32) -> Cell {
+        (index / self.rows, index % self.rows)
+    }
+
+    fn contains(&self, (col, row): Cell) -> bool {
+        (0..self.cols).contains(&col) && (0..self.rows).contains(&row)
+    }
+
+    /// The cell nearest an icon's top-left corner at `x`,`y`, halves rounding up, kept on the
+    /// screen.
+    pub fn snap(&self, x: i32, y: i32) -> Cell {
+        let near = |v: i32, size: i32| (f64::from(v) / f64::from(size)).round() as i32;
+        (
+            near(x, CELL_WIDTH).clamp(0, self.cols - 1),
+            near(y, CELL_HEIGHT).clamp(0, self.rows - 1),
+        )
+    }
+
+    fn first_free(&self, cells: &[Cell], except: usize) -> Option<Cell> {
+        (0..self.cols * self.rows)
+            .map(|i| self.cell(i))
+            .find(|c| !cells.iter().enumerate().any(|(j, d)| j != except && d == c))
+    }
+}
+
+/// The top-left pixel of a cell.
+pub fn origin((col, row): Cell) -> (i32, i32) {
+    (col * CELL_WIDTH, row * CELL_HEIGHT)
+}
+
+/// The cells of icons `keys`: each where `known` has it, if it's on the grid and no earlier
+/// icon has it; the rest in the first free cells, in order. On a desktop with none known,
+/// that fills the columns in order.
+pub fn place(grid: Grid, keys: &[&str], known: &HashMap<String, Cell>) -> Vec<Cell> {
+    let mut cells: Vec<Option<Cell>> = Vec::with_capacity(keys.len());
+    for key in keys {
+        let cell = known
+            .get(*key)
+            .copied()
+            .filter(|&c| grid.contains(c) && !cells.contains(&Some(c)));
+        cells.push(cell);
+    }
+    // Past a full grid, icons pile up in its last cell.
+    let last = grid.cell(grid.cols * grid.rows - 1);
+    let mut free = (0..grid.cols * grid.rows)
+        .map(|i| grid.cell(i))
+        .filter(|c| !cells.contains(&Some(*c)))
+        .collect::<Vec<_>>()
+        .into_iter();
+    cells
+        .into_iter()
+        .map(|c| c.unwrap_or_else(|| free.next().unwrap_or(last)))
+        .collect()
+}
+
+/// Move icon `moved` to `to`. When another icon is there, of the two the one that came
+/// earlier (down the columns, by where they were) keeps the cell, and the other goes to the
+/// next cell, pushing any icon there on to the one after, until a free cell takes the last.
+pub fn drop(grid: Grid, cells: &mut [Cell], moved: usize, to: Cell) {
+    let from = cells[moved];
+    if from == to {
+        return;
+    }
+    let occupant = (0..cells.len()).find(|&j| j != moved && cells[j] == to);
+    cells[moved] = to;
+    let Some(occupant) = occupant else {
+        return;
+    };
+    let mut carried = if grid.index(from) < grid.index(to) {
+        occupant
+    } else {
+        moved
+    };
+    let mut index = grid.index(to);
+    loop {
+        index += 1;
+        if index >= grid.cols * grid.rows {
+            // Past the grid's end: the first free cell, if there is one.
+            if let Some(free) = grid.first_free(cells, carried) {
+                cells[carried] = free;
+            }
+            return;
+        }
+        let cell = grid.cell(index);
+        let next = (0..cells.len()).find(|&j| j != carried && cells[j] == cell);
+        cells[carried] = cell;
+        match next {
+            Some(j) => carried = j,
+            None => return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// XP's desktop at 800x600: 10 columns of 7.
+    const GRID: Grid = Grid { cols: 10, rows: 7 };
+
+    #[test]
+    fn snaps_to_the_nearest_cell() {
+        // Recycle Bin dragged from 0,0 by 100,30; then by 119,39 and by 41,41.
+        assert_eq!(GRID.snap(100, 30), (1, 0));
+        assert_eq!(GRID.snap(199, 39), (2, 0));
+        assert_eq!(GRID.snap(201, 41), (3, 1));
+        // Halves round up.
+        assert_eq!(GRID.snap(280, 122), (4, 2));
+        assert_eq!(GRID.snap(360, 202), (5, 2));
+        // Kept on the screen.
+        assert_eq!(GRID.snap(755, 547), (9, 6));
+        assert_eq!(GRID.snap(783, 486), (9, 6));
+        assert_eq!(GRID.snap(720, -52), (9, 0));
+    }
+
+    #[test]
+    fn places_new_icons_in_free_cells() {
+        let known = HashMap::from([("a".to_owned(), (0, 1)), ("c".to_owned(), (0, 0))]);
+        let cells = place(GRID, &["a", "b", "c", "d"], &known);
+        assert_eq!(cells, [(0, 1), (0, 2), (0, 0), (0, 3)]);
+        // Off the grid, or taken by an earlier icon: placed anew.
+        let known = HashMap::from([("a".to_owned(), (12, 0)), ("b".to_owned(), (0, 0))]);
+        assert_eq!(
+            place(GRID, &["c", "b", "a"], &known),
+            [(0, 1), (0, 0), (0, 2)]
+        );
+    }
+
+    /// The desktop as XP had it before each drop, the icons in XP's order: My Documents, My
+    /// Computer, Recycle Bin, A folder, New Folder, Wxyz, note.
+    #[test]
+    fn drops_as_xp() {
+        // note from (1,6) onto Wxyz's cell: Wxyz was earlier, so note goes after it.
+        let mut cells = [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 5), (1, 6)];
+        drop(GRID, &mut cells, 6, (0, 5));
+        assert_eq!(
+            cells,
+            [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 5), (0, 6)]
+        );
+        // Wxyz onto note's cell: Wxyz was earlier, so it takes the cell; note goes on to the
+        // next, the next column's first.
+        drop(GRID, &mut cells, 5, (0, 6));
+        assert_eq!(
+            cells,
+            [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 6), (1, 0)]
+        );
+        // New Folder from (2,4) onto note's cell: note was earlier.
+        cells[4] = (2, 4);
+        drop(GRID, &mut cells, 4, (1, 0));
+        assert_eq!(
+            cells,
+            [(0, 1), (0, 2), (0, 0), (0, 3), (1, 1), (0, 6), (1, 0)]
+        );
+        // A folder onto Wxyz's cell: A folder was earlier, and each icon after moves on one.
+        drop(GRID, &mut cells, 3, (0, 6));
+        assert_eq!(
+            cells,
+            [(0, 1), (0, 2), (0, 0), (0, 6), (1, 2), (1, 0), (1, 1)]
+        );
+    }
+
+    #[test]
+    fn drops_past_the_end() {
+        let grid = Grid { cols: 1, rows: 3 };
+        let mut cells = [(0, 0), (0, 2)];
+        drop(grid, &mut cells, 0, (0, 2));
+        assert_eq!(cells, [(0, 2), (0, 0)]);
+    }
+}
