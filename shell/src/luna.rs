@@ -100,6 +100,7 @@ fn css(dir: &Path) -> String {
     for (part, styles) in [
         ("taskbar", taskbar_css(dir)),
         ("Start menu", start_menu_css(dir)),
+        ("Turn Off dialog", turn_off_css(dir)),
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
@@ -205,4 +206,49 @@ fn start_menu_css(dir: &Path) -> Option<String> {
 .start-menu .item.selected .turn-off {{ background-image: {turn_off_hot}; }}
 "
     ))
+}
+
+/// The Turn Off dialog (dialogs.rs): msgina's background and flag, drawn unscaled, and each
+/// button's frames, which extract-assets stretched to the buttons' 33x33 as XP does. XP lights
+/// the focused button as it does the one under the pointer.
+fn turn_off_css(dir: &Path) -> Option<String> {
+    let url = |file: &str| url(dir, &format!("turn-off-{file}.png"));
+    let mut css = format!(
+        "
+.turn-off-dialog .dialog {{ background: {} no-repeat; }}
+.turn-off-dialog .flag {{ background: {} no-repeat center; }}
+.turn-off-dialog button.action {{ border: none; border-radius: 0; filter: none; }}
+",
+        url("background")?,
+        url("flag")?,
+    );
+    for button in ["stand-by", "turn-off", "restart"] {
+        let [normal, pressed, hot] =
+            ["normal", "pressed", "hot"].map(|s| url(&format!("{button}-{s}")));
+        css += &format!(
+            "
+.turn-off-dialog button.{button} {{ background: {} no-repeat; }}
+.turn-off-dialog button.{button}:hover, .turn-off-dialog button.{button}:focus {{ background-image: {}; }}
+.turn-off-dialog button.{button}:active {{ background-image: {}; }}
+",
+            normal?, hot?, pressed?,
+        );
+    }
+    // Cancel, fitted whole to its 60x20 by extract-assets: it replaces the theme's pieces.
+    // Focused, with XP's focus rectangle in it, as XP draws it by inverting.
+    let [normal, hot, pressed, disabled, focused] =
+        ["normal", "hot", "pressed", "disabled", "focused"].map(|s| url(&format!("cancel-{s}")));
+    css += &format!(
+        "
+.turn-off-dialog button.cancel {{
+  background: {} no-repeat 0 0 / auto;
+}}
+.turn-off-dialog button.cancel:focus-visible {{ background-image: {}; outline: none; }}
+.turn-off-dialog button.cancel:hover {{ background-image: {}; }}
+.turn-off-dialog button.cancel:active {{ background-image: {}; }}
+.turn-off-dialog button.cancel:disabled {{ background-image: {}; }}
+",
+        normal?, focused?, hot?, pressed?, disabled?,
+    );
+    Some(css)
 }

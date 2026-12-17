@@ -10,6 +10,7 @@ Standard library only.
                                              [--rows RANGES] [--cols RANGES]
                                              [--glyph NAME] [--fitted-glyph NAME]
                                              [--height H] [--width W]
+                                             [--focus-rect X0,Y0,X1,Y1]
   pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
   pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
@@ -19,6 +20,8 @@ TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BIT
 NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
 --transparent makes one color fully transparent (Luna marks transparency with magenta).
 --frame I/N keeps frame I (from 0) of N stacked vertically, as msstyles stores button states.
+--focus-rect draws the dotted rectangle DrawFocusRect does, edges X0..X1 and Y0..Y1 inclusive:
+  it XORs every other pixel, those where x + y is odd, with Luna's button face, #ECE9D8.
 --rows RANGES then builds the image from those rows, for example 0:16,17:31 (ends exclusive).
   A:B*N repeats a range N times. This is how extract-assets reproduces XP's stretching and
   tiling at a known final size.
@@ -115,7 +118,8 @@ def decode_dib(data, file_header):
     hsize, width, height, _planes, bpp, compression, _, _, _, ncolors = struct.unpack_from(
         "<IiiHHIIiiI", data, 0
     )
-    if compression not in (0, 3):  # BI_RGB, or BI_BITFIELDS with the usual masks
+    # BI_RGB, BI_RLE8, BI_RLE4, or BI_BITFIELDS with the usual masks
+    if compression not in (0, 1, 2, 3):
         sys.exit(f"unsupported BMP compression {compression}")
     top_down = height < 0
     height = abs(height)
@@ -126,6 +130,10 @@ def decode_dib(data, file_header):
             b, g, r = data[pos + i * 4 : pos + i * 4 + 3]
             palette.append((r, g, b, 255))
         pos += len(palette) * 4
+    if compression in (1, 2):
+        rows = [[palette[i] for i in row] for row in decode_rle(data[pos:], width, height, bpp)]
+        rows.reverse()
+        return width, height, rows, False
     stride = (width * bpp + 31) // 32 * 4
     rows = []
     for y in range(height):
@@ -153,6 +161,40 @@ def decode_dib(data, file_header):
     if bpp == 32 and not has_alpha:
         rows = [[(r, g, b, 255) for r, g, b, _ in row] for row in rows]
     return width, height, rows, has_alpha
+
+
+def decode_rle(data, width, height, bpp):
+    """Decode BI_RLE8 (bpp 8) or BI_RLE4 (bpp 4) to rows of palette indices, bottom row first.
+    Pixels a delta skips stay index 0."""
+    rows = [[0] * width for _ in range(height)]
+    x = y = pos = 0
+
+    def put(index):
+        nonlocal x
+        if x < width and y < height:
+            rows[y][x] = index
+        x += 1
+
+    while pos + 1 < len(data):
+        count, value = data[pos], data[pos + 1]
+        pos += 2
+        if count:  # a run: count pixels of value (RLE4: its two nibbles in turn)
+            for i in range(count):
+                put(value if bpp == 8 else (value >> 4 if i % 2 == 0 else value & 15))
+        elif value == 0:  # end of line
+            x, y = 0, y + 1
+        elif value == 1:  # end of bitmap
+            break
+        elif value == 2:  # delta
+            x, y = x + data[pos], y + data[pos + 1]
+            pos += 2
+        else:  # absolute: value literal pixels, padded to a word
+            nbytes = value if bpp == 8 else (value + 1) // 2
+            for i in range(value):
+                byte = data[pos + (i if bpp == 8 else i // 2)]
+                put(byte if bpp == 8 else (byte >> 4 if i % 2 == 0 else byte & 15))
+            pos += nbytes + nbytes % 2
+    return rows
 
 
 def decode_icon(data):
@@ -278,6 +320,15 @@ def main(argv):
     if "--transparent" in opts:
         key = bytes.fromhex(opts[opts.index("--transparent") + 1])
         rows = [[(0, 0, 0, 0) if bytes(p[:3]) == key else p for p in row] for row in rows]
+    if "--focus-rect" in opts:
+        x0, y0, x1, y1 = map(int, opts[opts.index("--focus-rect") + 1].split(","))
+        rows = [list(row) for row in rows]
+        edge = {(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)}
+        edge |= {(x, y) for x in (x0, x1) for y in range(y0, y1 + 1)}
+        for x, y in edge:
+            if (x + y) % 2:
+                r, g, b, a = rows[y][x]
+                rows[y][x] = (r ^ 0xEC, g ^ 0xE9, b ^ 0xD8, a)
     if "--height" in opts:
         pad = int(opts[opts.index("--height") + 1]) - height
         rows = rows + [[(0, 0, 0, 0)] * width for _ in range(pad)]

@@ -1,0 +1,20 @@
+# The Turn Off dialog, opened from the Start menu with the mouse, the pointer then moved off it.
+# XP gives Stand By the focus, lit as if hot. XP greys the screen around it; ours doesn't yet.
+both move 400 300
+both click 40 585
+sleep 1.5
+both move 300 549
+sleep 0.5
+both click 300 549
+sleep 2
+both move 700 500
+sleep 1
+diff dialog 244 134 314 200
+diff title 256 135 243 42
+diff flag 509 135 48 42
+diff stand-by 299 215 33 33
+diff turn-off 385 215 33 33
+diff restart 470 215 33 33
+diff labels 278 254 246 13
+diff cancel 487 302 60 20
+undo both key esc

@@ -1,0 +1,15 @@
+# The Turn Off dialog with the pointer on Restart's last pixel, so the pointer is drawn beyond
+# the box: Restart is lit, as is Stand By, which has the focus. XP's balloon tip, below the
+# button, is left out.
+both move 400 300
+both click 40 585
+sleep 1.5
+both move 300 549
+sleep 0.5
+both click 300 549
+sleep 2
+both move 502 247
+sleep 1
+diff stand-by 299 215 33 33
+diff restart 470 215 32 32
+undo both key esc

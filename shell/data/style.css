@@ -447,7 +447,52 @@ popover.group-menu > contents {
 .group-menu:not(.luna) button.item:active { background: #1A46AA; }
 .group-menu button.item label { margin-top: 6px; }
 
-/* Dialogs */
-.turn-off-dialog > box {
-  padding: 12px;
+/* The Turn Off dialog (dialogs.rs). Look-alikes of msgina's bitmaps, which luna.rs draws when
+   extracted: the background's bands and gradient, and buttons in their colours. */
+.turn-off-dialog {
+  background: none;
+}
+.turn-off-dialog .dialog {
+  border: 1px solid #000;
+  background:
+    linear-gradient(#039 43px, #D5E4F8 43px, #D5E4F8 45px, transparent 45px,
+      transparent 155px, #039 155px),
+    radial-gradient(farthest-side at 50% 45%, #95B3F4, #5A7DDE);
+}
+/* msgina's "Franklin Gothic" 14pt: GDI has no such face and picks Arial, 19px. */
+.turn-off-dialog .title {
+  font-family: Arial;
+  font-size: 19px;
+  color: #fff;
+}
+.turn-off-dialog .action-label {
+  font-weight: bold;
+  color: #fff;
+}
+.turn-off-dialog button.action {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  outline: none;
+  box-shadow: none;
+  transition: none;
+}
+.turn-off-dialog button.stand-by { background: #E8A43C; }
+.turn-off-dialog button.turn-off { background: #DD5A3E; }
+.turn-off-dialog button.restart { background: #3A9A2F; }
+.turn-off-dialog button.action:hover,
+.turn-off-dialog button.action:focus { filter: brightness(1.15); }
+.turn-off-dialog button.action:active { filter: brightness(0.8); }
+/* 20px tall, where the theme's buttons are 23: the text centred, 3px down. */
+.turn-off-dialog button.cancel {
+  padding-top: 1px;
+  padding-bottom: 2px;
+}
+/* "MS Shell Dlg", which GDI gives as Microsoft Sans Serif. On the label: the rule for * would
+   override it there. */
+.turn-off-dialog button.cancel label {
+  font-family: "Microsoft Sans Serif";
 }

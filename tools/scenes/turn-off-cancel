@@ -1,0 +1,17 @@
+# The Turn Off dialog tabbed to Cancel: Luna's focused button with its dotted rectangle, and
+# Stand By no longer lit.
+both move 400 300
+both click 40 585
+sleep 1.5
+both move 300 549
+sleep 0.5
+both click 300 549
+sleep 2
+both move 700 500
+both key tab
+both key tab
+both key tab
+sleep 1
+diff stand-by 299 215 33 33
+diff cancel 487 302 60 20
+undo both key esc

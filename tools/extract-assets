@@ -11,12 +11,12 @@
 # Writes (replacing any previous extraction):
 #   <dest>/winxp/wallpaper/  Bliss and other wallpapers
 #   <dest>/fonts/winxp/      Tahoma, Microsoft Sans Serif (MS Shell Dlg: common dialogs),
-#                            Trebuchet MS, Franklin Gothic, Lucida Console, and gasp.conf:
+#                            Trebuchet MS, Franklin Gothic, Arial, Lucida Console, and gasp.conf:
 #                            where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
 #                            and gtk/: the GTK theme's buttons, check boxes, radios, combo
-#                            boxes, scroll bars and progress bars
+#                            boxes, scroll bars and progress bars; and the Turn Off dialog's
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -44,7 +44,7 @@ SOUNDS=(
   "battery-caution=Windows XP Battery Critical.wav"
   "menu-click=start.wav"
 )
-FONTS=(tahoma.ttf tahomabd.ttf micross.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
+FONTS=(tahoma.ttf tahomabd.ttf micross.ttf arial.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
 # "Installed name=name on the CD". The CD has JPEGs under short names; an installed XP has
 # long names, and Bliss converted to .bmp. Either extension is accepted.
 WALLPAPERS=(
@@ -474,6 +474,44 @@ else
   else
     echo "  missing start-flag.png"
   fi
+  # The Turn Off dialog's bitmaps, RLE8 in msgina.dll: the background (313x198, of which XP
+  # shows 312 columns), the flag, and the buttons. 20150 holds 32x32 frames, normal, pressed
+  # and hot for Turn Off, Stand By and Restart, then a disabled one; XP stretches them to its
+  # 33x33 buttons by doubling row and column 16. (20140 and 20141 are the background and flag
+  # for 256 colours.)
+  msgina="$(find_file msgina.dll)"
+  save_msgina() { # NAME OUT.png [options]
+    local name="$1" out="$2"
+    shift 2
+    if [[ -n "$msgina" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$msgina" 2 "$name" "$LUNA_DIR/$out" "$@" >/dev/null 2>&1; then
+      echo "  ok      $out"
+    else
+      echo "  missing $out"
+    fi
+  }
+  save_msgina 20142 turn-off-background.png
+  save_msgina 20143 turn-off-flag.png
+  frame=0
+  for button in turn-off stand-by restart; do
+    for state in normal pressed hot; do
+      save_msgina 20150 "turn-off-$button-$state.png" --frame "$frame/10" \
+        --rows 0:17,16:32 --cols 0:17,16:32 --transparent ff00ff
+      frame=$((frame + 1))
+    done
+  done
+  # Its Cancel button, 60x20: Luna's push button fitted to it whole, as XP stretches it
+  # (centre sampling within SizingMargins 8, 8, 9, 9: the middle rows are 10 and 12, the middle
+  # columns 8-11 each 11 times). The theme's stretched pieces would blend at this size.
+  frame=0
+  for state in normal hot pressed disabled; do
+    save_luna "$LUNA_DIR" "BLUE_BUTTON_BMP=turn-off-cancel-$state.png --frame $frame/5 \
+--rows 0:9,10:11,12:13,14:23 --cols 0:8,8:9*11,9:10*11,10:11*11,11:12*11,12:20"
+    frame=$((frame + 1))
+  done
+  # Focused, it's the default button (frame 4) with the focus rectangle 3px in, which XP XORs
+  # onto it.
+  save_luna "$LUNA_DIR" "BLUE_BUTTON_BMP=turn-off-cancel-focused.png --frame 4/5 \
+--rows 0:9,10:11,12:13,14:23 --cols 0:8,8:9*11,9:10*11,10:11*11,11:12*11,12:20 --focus-rect 3,3,56,16"
 fi
 
 echo "Icons -> $ICON_DIR"

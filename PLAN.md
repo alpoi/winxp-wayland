@@ -36,7 +36,7 @@ extracted/             git-ignored: the user's XP ISO, extracted assets, referen
 The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft copyright.
 
 - The repo ships only **original work**: look-alike CSS, generated title-bar buttons (`tools/gen-titlebar-buttons.py`).
-- `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, frame images, shell icons, account pictures, cursors.
+- `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, the Turn Off dialog's bitmaps (msgina.dll), frame images, shell icons, account pictures, cursors.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS` (`programs.winxp-wayland.assetsDir`), ahead of the look-alikes on `XDG_DATA_DIRS`.
 
 ## Status (2026-12-17)
@@ -97,12 +97,29 @@ Laid out as XP's, each control at its place and size (`xp.sh probe windows` give
   - A command that fails to start is still saved to the history, and gives no error message (XP's says it can't find it).
 - **Unchecked:** the open drop-down list (GTK's popover); the Browse dialog (GTK's, not XP's); what runs a URL or a document (`xdg-open`).
 
+### Turn Off dialog (`shell/src/dialogs.rs`)
+
+msgina's, at its place (centred across the screen, a third of the way down: 244,134 at 800x600), on a full-screen overlay layer surface that takes the keyboard and every click, as XP's dimmed window does. Its bitmaps are RLE8 in msgina.dll (`tools/pe-bitmap.py` decodes them); `extract-assets` fits the buttons to their 33x33 (row and column 16 doubled) and Cancel to its 60x20, whole, with XP's XORed focus rectangle in its focused image. Scenes: `turn-off`, `turn-off-tab`, `turn-off-cancel`, `turn-off-hover`.
+
+- **Matches:**
+  - The dialog pixel for pixel (background, flag, buttons, labels, Cancel), but for the differences below.
+  - The buttons' states: XP lights the focused one (Stand By at first) as it does the one under the pointer, with the hand cursor; Tab moves the focus, to Cancel too (Luna's focused button and focus rectangle); Esc closes it.
+- **Differs:**
+  - The screen around it isn't dimmed: XP fades it to grey (phase 4).
+  - The title's glyphs (FreeType vs GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.
+  - 1-level rounding on Cancel's translucent edges.
+  - After the first key press, XP repaints Cancel without erasing it, blending its translucent edges twice; ours stays as first drawn.
+  - XP's screenshots show a faint 1-level ghost over the dialog's middle right (about 401-556, 178-290); ours is msgina's bitmap there.
+- **Unchecked:** the pressed states (neither VM's tools can hold a button down); that an access key alone (S, U, R) presses its button, as in other Win32 dialogs (testing it in XP would shut it down); Enter.
+- **Missing:** the buttons' balloon tips; Hibernate (XP shows it in Stand By's place while Shift is held); the 256-colour bitmaps (msgina's 20140, 20141).
+- **Without assets:** look-alike background and buttons, untested.
+
 ### Cursors
 
 `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`).
 
 - **Matches:** pixel for pixel, its pointer shadow included: the arrow, I-beam and resize cursors, checked in labwc and GTK 4 (`tools/cursor-diff.py`).
-- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 7).
+- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 6).
 - **Unchecked:** the cross's shadow (none, by the I-beam's rule).
 - **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow.
 - **Without assets:** no look-alike cursors.
@@ -162,7 +179,6 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 | Piece | State |
 |---|---|
-| Turn Off dialog | Works, but rough: not compared with XP. |
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Qt theme | Nothing yet. |
 | Session, module, portals | Work. |
@@ -173,21 +189,20 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Turn Off dialog.** Match XP's, pixel for pixel, as the Run dialog does.
-2. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
-3. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
-4. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-5. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-6. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-7. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-8. **Qt theme**, matching the GTK one.
+1. **Taskbar's unchecked behaviours.** Write `tools/compare` scenes for the items marked unchecked above, and fix what differs, the ungrouping rule included.
+2. **Desktop icons.** Draw `~/Desktop` (the XDG desktop folder) on the shell's desktop surface (`desktop.rs`), with My Computer, My Documents and the Recycle Bin: XP's icons, labels with their shadow, single-click select, rubber-band selection, double-click or Enter opens with `xdg-open`, drag to move, F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By and auto-arrange. Measure the grid, spacing and label wrapping with `xp.sh probe`, and write `tools/compare` scenes for each state.
+3. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
+4. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+5. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+6. **Inverting cursors.** XP's I-beam and cross invert the screen under them; ours are drawn black. Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+7. **Qt theme**, matching the GTK one.
 
 ## Phases
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
-2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch, the Turn Off dialog.
+2. **Shell.** *Mostly done:* taskbar, Start menu and clock match XP. Left: desktop icons, tray (StatusNotifierItem), quick launch.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
-4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, Turn Off dialog with the grayscale fade.
+4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, the grayscale fade behind the Turn Off dialog.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.
 
 ## Known gaps and risks

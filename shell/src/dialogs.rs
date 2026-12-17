@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::{launch_uri, spawn};
 
@@ -267,37 +268,136 @@ fn close_on_escape(window: &gtk::ApplicationWindow) {
     window.add_controller(keys);
 }
 
-/// Placeholder for the full-screen "Turn off computer" dialog. The XP version also fades the
-/// desktop behind it to grayscale (phase 4).
+/// XP's Turn Off Computer dialog (msgina's): a 312x198 client area inside a 1px black border,
+/// which msgina places centred across the screen and a third of the way down, 244,134 at
+/// 800x600 (dev/vm/xp.sh probe windows, tools/scenes/turn-off). XP covers the screen beneath it
+/// with a window that takes every click; ours is a full-screen overlay layer surface,
+/// transparent around the dialog, that holds the keyboard.
 pub fn turn_off_dialog(app: &gtk::Application) {
-    let window = gtk::ApplicationWindow::builder()
-        .application(app)
-        .title("Turn off computer")
-        .resizable(false)
-        .build();
+    if app
+        .windows()
+        .iter()
+        .any(|w| w.has_css_class("turn-off-dialog"))
+    {
+        return;
+    }
+    let window = gtk::ApplicationWindow::new(app);
     window.add_css_class("turn-off-dialog");
+    window.init_layer_shell();
+    window.set_namespace(Some("winxp-turn-off"));
+    window.set_layer(Layer::Overlay);
+    for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+        window.set_anchor(edge, true);
+    }
+    // Over the taskbar too.
+    window.set_exclusive_zone(-1);
+    window.set_keyboard_mode(KeyboardMode::Exclusive);
+    let display = gdk::Display::default().expect("display");
+    let monitor = display.monitors().item(0).and_downcast::<gdk::Monitor>();
+    window.set_monitor(monitor.as_ref());
+    let screen = monitor.map_or(gdk::Rectangle::new(0, 0, 800, 600), |m| m.geometry());
 
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
-    let actions: [(&str, Option<&str>); 4] = [
-        ("Stand By", Some("systemctl suspend")),
-        ("Turn Off", Some("systemctl poweroff")),
-        ("Restart", Some("systemctl reboot")),
-        ("Cancel", None),
-    ];
-    for (label, command) in actions {
-        let button = gtk::Button::with_label(label);
+    let dialog = gtk::Fixed::new();
+    dialog.add_css_class("dialog");
+    // The border box: the client area and its border.
+    dialog.set_size_request(314, 200);
+
+    // msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial (style.css).
+    let title = gtk::Label::builder()
+        .label("Turn off computer")
+        .xalign(0.0)
+        .css_classes(["title"])
+        .build();
+    title.set_size_request(243, 42);
+    dialog.put(&title, 11.0, 0.0);
+    let flag = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    flag.add_css_class("flag");
+    flag.set_size_request(48, 42);
+    dialog.put(&flag, 264.0, 0.0);
+
+    let close = {
         let window = window.downgrade();
-        button.connect_clicked(move |_| {
+        move || {
             if let Some(w) = window.upgrade() {
                 w.close();
             }
-            if let Some(command) = command {
+        }
+    };
+    // Each button's 33x33 bitmap, and its label centred below it, 75 wide.
+    let actions = [
+        ("_Stand By", "stand-by", 54.0, "systemctl suspend"),
+        ("T_urn Off", "turn-off", 140.0, "systemctl poweroff"),
+        ("_Restart", "restart", 225.0, "systemctl reboot"),
+    ];
+    let mut buttons = Vec::new();
+    for (text, name, x, command) in actions {
+        let button = gtk::Button::builder()
+            .css_classes(["action", name])
+            .cursor(&gdk::Cursor::from_name("pointer", None).expect("cursor"))
+            .build();
+        button.set_size_request(33, 33);
+        button.connect_clicked({
+            let close = close.clone();
+            move |_| {
+                close();
                 spawn(command);
             }
         });
-        buttons.append(&button);
+        dialog.put(&button, x, 80.0);
+        let label = gtk::Label::with_mnemonic(text);
+        label.set_mnemonic_widget(Some(&button));
+        label.add_css_class("action-label");
+        label.set_size_request(75, 13);
+        dialog.put(&label, x - 21.0, 119.0);
+        let access = text.split('_').nth(1).and_then(|s| s.chars().next());
+        buttons.push((button, access.map(|c| c.to_ascii_lowercase())));
     }
 
-    window.set_child(Some(&buttons));
+    // XP gives Stand By the focus, which lights it as the pointer would.
+    let stand_by = buttons[0].0.clone();
+
+    let cancel = gtk::Button::with_label("Cancel");
+    cancel.add_css_class("cancel");
+    cancel.set_size_request(60, 20);
+    cancel.connect_clicked({
+        let close = close.clone();
+        move |_| close()
+    });
+    dialog.put(&cancel, 242.0, 167.0);
+
+    // As in any Win32 dialog without an edit, a button's access key alone presses it, and Esc
+    // cancels.
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |_, key, _, state| {
+        if key == gdk::Key::Escape {
+            close();
+            return glib::Propagation::Stop;
+        }
+        if state.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SUPER_MASK) {
+            return glib::Propagation::Proceed;
+        }
+        let typed = key.to_unicode().map(|c| c.to_ascii_lowercase());
+        match buttons
+            .iter()
+            .find(|(_, access)| typed.is_some() && *access == typed)
+        {
+            Some((button, _)) => {
+                button.emit_clicked();
+                glib::Propagation::Stop
+            }
+            None => glib::Propagation::Proceed,
+        }
+    });
+    window.add_controller(keys);
+
+    let fixed = gtk::Fixed::new();
+    fixed.put(
+        &dialog,
+        f64::from((screen.width() - 312) / 2),
+        f64::from((screen.height() - 198) / 3),
+    );
+    window.set_child(Some(&fixed));
+    window.set_mnemonics_visible(false);
     window.present();
+    stand_by.grab_focus();
 }
