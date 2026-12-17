@@ -12,23 +12,7 @@
     systemctl --user start winxp-session.target
 } &
 
-# Wallpaper: Bliss if it was extracted (.bmp from an installed XP, .jpg from the CD), otherwise
-# the XP default blue. winxp-session puts the extracted assets folder on XDG_DATA_DIRS.
-WALLPAPER=
-OLD_IFS="$IFS"; IFS=:
-for dir in ${XDG_DATA_DIRS:-/usr/share}; do
-    for f in "$dir/winxp/wallpaper/Bliss.bmp" "$dir/winxp/wallpaper/Bliss.jpg"; do
-        if [ -z "$WALLPAPER" ] && [ -f "$f" ]; then WALLPAPER="$f"; fi
-    done
-done
-IFS="$OLD_IFS"
-if [ -n "$WALLPAPER" ]; then
-    swaybg -m fill -i "$WALLPAPER" &
-else
-    swaybg -c '#3A6EA5' &
-fi
-
-# Taskbar + Start menu
+# Taskbar, Start menu and the desktop, which draws the wallpaper (shell/src/desktop.rs)
 winxp-shell &
 
 # XP plays its Startup sound ("Start Windows") at every logon, not its Logon sound, which is for

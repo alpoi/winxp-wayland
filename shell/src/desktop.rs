@@ -1,19 +1,23 @@
-//! The desktop: a transparent surface over the wallpaper, below every window, holding the
+//! The desktop: a surface below every window that draws the wallpaper and, over it, the
 //! desktop's icons as XP's does: My Documents, My Computer and the Recycle Bin, then what's in
-//! the desktop folder (`~/Desktop`).
+//! the desktop folder (`~/Desktop`). It draws the wallpaper itself, as XP's desktop list view
+//! does, because the rubber band and the focus rectangle invert the pixels under them.
 //!
 //! It takes keyboard focus when clicked, as XP's desktop becomes the foreground window, so a
-//! click on the wallpaper deactivates the Start menu and closes it. As in XP, a selected icon
-//! shows as selected only while the desktop has the focus.
+//! click on the wallpaper deactivates the Start menu and closes it. As in XP, selected icons
+//! show as selected only while the desktop has the focus.
 //!
-//! Icons are dragged with Wayland's drag and drop: onto the desktop to move them, where they
-//! stay (`desktop_grid.rs`, kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons`); onto a
-//! folder's icon or the Recycle Bin to move a file there; or into another program.
+//! Icons are selected as in XP's list view, measured with `dev/vm/xp.sh probe items`: by
+//! clicking, with Ctrl to toggle one and Shift for a range, or with a rubber band. Selected
+//! icons are dragged together with Wayland's drag and drop: onto the desktop to move them, where
+//! they stay (`desktop_grid.rs`, kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons`); onto a
+//! folder's icon or the Recycle Bin to move their files there; or into another program.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::gdk_pixbuf::Pixbuf;
@@ -22,12 +26,14 @@ use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::desktop_grid::{self, Cell, Grid};
-use crate::desktop_icon::{CELL_WIDTH, ICON_SIZE, Label, Look, Placed};
+use crate::desktop_icon::{self, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
 /// XP draws the dragged icon at two thirds opacity.
 const DRAG_ALPHA: f64 = 170.0 / 255.0;
+/// The desktop's colour where there is no wallpaper: XP's default.
+const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
 
 struct Item {
     /// What its place is kept under: the file's name, or for XP's own icons a name no file
@@ -59,16 +65,124 @@ struct State {
     items: Vec<Item>,
     placed: Vec<Placed>,
     pixbufs: Vec<Option<Pixbuf>>,
-    selected: Option<usize>,
+    selected: BTreeSet<usize>,
+    /// The icon with the focus, the last one clicked: when selected, it shows its whole label.
+    focused: Option<usize>,
+    /// Where Shift's ranges start: the last icon clicked without Shift.
+    anchor: Option<usize>,
+    /// Whether the focus rectangle shows: from the first key pressed on the desktop on, as XP's
+    /// list view shows it once the keyboard is used (even Ctrl alone), until Explorer restarts.
+    cues: bool,
+    /// One of several selected icons, pressed without Ctrl or Shift: let go without dragging,
+    /// it alone is selected.
+    pending: Option<usize>,
+    band: Option<Band>,
+    /// The wallpaper as the desktop shows it, at its size.
+    wallpaper: Option<cairo::ImageSurface>,
     /// The cells that fit, once the desktop has its size.
     grid: Option<Grid>,
     /// Each icon's cell, by its key: the shown icons', and on startup the saved ones.
     cells: HashMap<String, Cell>,
-    /// The icon being dragged, and where the drag started.
+    /// The icon being dragged (with the other selected ones), and where the drag started.
     drag: Option<(usize, (f64, f64))>,
     /// The icon a drag would drop into, lit as XP's drop target.
     hover: Option<usize>,
     _monitors: Vec<gio::FileMonitor>,
+}
+
+/// A rubber band, from where it was pressed to the pointer, and the icons it touches.
+struct Band {
+    from: (f64, f64),
+    to: (f64, f64),
+    touched: BTreeSet<usize>,
+}
+
+impl Band {
+    fn rect(&self) -> Rect {
+        let at = |(x, y): (f64, f64)| (x.floor() as i32, y.floor() as i32);
+        Rect::spanning(at(self.from), at(self.to))
+    }
+}
+
+impl State {
+    /// How icon `i` is drawn: `active` when the desktop has the focus.
+    fn look(&self, i: usize, active: bool) -> Look {
+        if active && self.selected.contains(&i) {
+            Look {
+                full: self.focused == Some(i),
+                ..Look::SELECTED
+            }
+        } else if Some(i) == self.hover {
+            Look::DROP_TARGET
+        } else {
+            Look::NORMAL
+        }
+    }
+
+    /// The icons Shift+click selects from the anchor to `to`, as XP's list view does: every icon
+    /// between them across the rows, left to right and top to bottom; but only `to` when one is
+    /// to the left of the other and below it.
+    fn range(&self, to: usize) -> Vec<usize> {
+        let from = self.anchor.unwrap_or(to);
+        let cell = |i: usize| self.cells[&self.items[i].key];
+        let ((fc, fr), (tc, tr)) = (cell(from), cell(to));
+        if (fc < tc && fr > tr) || (fc > tc && fr < tr) {
+            return vec![to];
+        }
+        let key = |(c, r): Cell| (r, c);
+        let (lo, hi) = (
+            key(cell(from)).min(key(cell(to))),
+            key(cell(from)).max(key(cell(to))),
+        );
+        (0..self.items.len())
+            .filter(|&i| (lo..=hi).contains(&key(cell(i))))
+            .collect()
+    }
+
+    /// Select from the anchor to `to`; with Ctrl, as well as what's selected.
+    fn select_range(&mut self, to: usize, ctrl: bool) {
+        let range = self.range(to);
+        if !ctrl {
+            self.selected.clear();
+        }
+        self.selected.extend(range);
+        self.anchor.get_or_insert(to);
+    }
+
+    fn toggle(&mut self, i: usize) {
+        if !self.selected.remove(&i) {
+            self.selected.insert(i);
+        }
+    }
+
+    /// Stretch the rubber band to `to`. As XP's list view does, only icons it starts or stops
+    /// touching change: with Ctrl held they toggle; otherwise they're selected while touched.
+    fn stretch_band(&mut self, to: (f64, f64), ctrl: bool) {
+        let Some(band) = self.band.as_mut() else {
+            return;
+        };
+        band.to = to;
+        let rect = band.rect();
+        let touched: BTreeSet<usize> = (0..self.placed.len())
+            .filter(|&i| self.placed[i].marquee_rect().intersects(&rect))
+            .collect();
+        let changed: Vec<usize> = touched
+            .symmetric_difference(&band.touched)
+            .copied()
+            .collect();
+        for i in changed {
+            if ctrl {
+                self.toggle(i);
+            } else if touched.contains(&i) {
+                self.selected.insert(i);
+            } else {
+                self.selected.remove(&i);
+            }
+        }
+        if let Some(band) = self.band.as_mut() {
+            band.touched = touched;
+        }
+    }
 }
 
 /// The desktop's drawing area and its icons.
@@ -102,35 +216,26 @@ pub fn build(app: &gtk::Application) {
         let state = state.clone();
         let window = window.clone();
         move |area, cr, _, _| {
-            let state = state.borrow();
-            let layout = area.create_pango_layout(None);
-            let selected = state.selected.filter(|_| window.is_active());
-            let look = |i| {
-                if Some(i) == selected {
-                    Look::SELECTED
-                } else if Some(i) == state.hover {
-                    Look::DROP_TARGET
-                } else {
-                    Look::NORMAL
-                }
-            };
-            // Lit icons last: their labels can cover the icons below them.
-            let order = (0..state.placed.len())
-                .filter(|&i| !look(i).lit)
-                .chain((0..state.placed.len()).filter(|&i| look(i).lit));
-            for i in order {
-                let drawn = state.placed[i].draw(cr, &layout, state.pixbufs[i].as_ref(), look(i));
-                if let Err(e) = drawn {
-                    eprintln!("winxp-shell: cannot draw a desktop icon: {e}");
-                }
+            if let Err(e) = draw(area, cr, &state.borrow(), window.is_active()) {
+                eprintln!("winxp-shell: cannot draw the desktop: {e}");
             }
         }
     });
+    let image = wallpaper_file().and_then(|path| {
+        Pixbuf::from_file(&path)
+            .inspect_err(|e| eprintln!("winxp-shell: cannot load {}: {e}", path.display()))
+            .ok()
+    });
     area.connect_resize({
         let state = state.clone();
+        let window = window.clone();
         move |area, width, height| {
-            state.borrow_mut().grid = Some(Grid::new(width, height));
-            arrange(area, &mut state.borrow_mut());
+            let mut s = state.borrow_mut();
+            s.grid = Some(Grid::new(width, height));
+            s.wallpaper = wallpaper(&window, image.as_ref(), width, height)
+                .inspect_err(|e| eprintln!("winxp-shell: cannot draw the wallpaper: {e}"))
+                .ok();
+            arrange(area, &mut s);
         }
     });
     window.connect_is_active_notify({
@@ -144,25 +249,90 @@ pub fn build(app: &gtk::Application) {
         move |gesture, n, x, y| {
             let area = gesture.widget().expect("gesture without a widget");
             area.grab_focus();
-            let hit = hit(&state.borrow(), x, y);
-            state.borrow_mut().selected = hit;
+            let mods = gesture.current_event_state();
+            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+            let mut s = state.borrow_mut();
+            let hit = hit(&s, x, y);
+            s.pending = None;
+            match hit {
+                Some(i) if shift => s.select_range(i, ctrl),
+                Some(i) if ctrl => {
+                    s.toggle(i);
+                    s.anchor = Some(i);
+                }
+                Some(i) => {
+                    if s.selected.contains(&i) {
+                        s.pending = Some(i);
+                    } else {
+                        s.selected = BTreeSet::from([i]);
+                    }
+                    s.anchor = Some(i);
+                }
+                None if !ctrl && !shift => s.selected.clear(),
+                None => {}
+            }
+            if hit.is_some() {
+                s.focused = hit;
+            }
             area.queue_draw();
             if n == 2
                 && let Some(i) = hit
             {
-                open(&state.borrow().items[i]);
+                open(&s.items[i]);
+            }
+        }
+    });
+    click.connect_released({
+        let state = state.clone();
+        move |gesture, _, _, _| {
+            let mut s = state.borrow_mut();
+            if let Some(i) = s.pending.take() {
+                s.selected = BTreeSet::from([i]);
+                if let Some(area) = gesture.widget() {
+                    area.queue_draw();
+                }
             }
         }
     });
     area.add_controller(click);
+    add_band(&area, &state);
 
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed({
         let state = state.clone();
         let area = area.clone();
-        move |_, key, _, _| {
+        move |_, key, _, mods| {
             let mut s = state.borrow_mut();
-            let Some(i) = s.selected else {
+            if !s.cues {
+                s.cues = true;
+                area.queue_draw();
+            }
+            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+            match key {
+                gdk::Key::Return | gdk::Key::KP_Enter => {
+                    for &i in &s.selected {
+                        open(&s.items[i]);
+                    }
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::a | gdk::Key::A if ctrl => {
+                    s.selected = (0..s.items.len()).collect();
+                    area.queue_draw();
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::space if ctrl => {
+                    if let Some(i) = s.focused {
+                        s.toggle(i);
+                        s.anchor = Some(i);
+                        area.queue_draw();
+                    }
+                    return glib::Propagation::Stop;
+                }
+                _ => {}
+            }
+            let Some(i) = s.focused else {
                 return glib::Propagation::Proceed;
             };
             // The nearest icon that way, in the same column or row.
@@ -180,18 +350,21 @@ pub fn build(app: &gtk::Application) {
                     .map(|(_, j)| j)
             };
             let next = match key {
-                gdk::Key::Return | gdk::Key::KP_Enter => {
-                    open(&s.items[i]);
-                    return glib::Propagation::Stop;
-                }
                 gdk::Key::Up => nearest(|(c, r)| (c, r), -1),
                 gdk::Key::Down => nearest(|(c, r)| (c, r), 1),
                 gdk::Key::Left => nearest(|(c, r)| (r, c), -1),
                 gdk::Key::Right => nearest(|(c, r)| (r, c), 1),
                 _ => return glib::Propagation::Proceed,
             };
+            // Ctrl moves the focus alone, Shift selects the range to it.
             if let Some(j) = next {
-                s.selected = Some(j);
+                s.focused = Some(j);
+                if shift {
+                    s.select_range(j, ctrl);
+                } else if !ctrl {
+                    s.selected = BTreeSet::from([j]);
+                    s.anchor = Some(j);
+                }
                 area.queue_draw();
             }
             glib::Propagation::Stop
@@ -206,6 +379,136 @@ pub fn build(app: &gtk::Application) {
     DESKTOP.with(|d| d.replace(Some((area.downgrade(), state))));
     window.set_child(Some(&area));
     window.present();
+}
+
+/// The wallpaper, the icons over it, and the focus rectangle and rubber band over those.
+fn draw(
+    area: &gtk::DrawingArea,
+    cr: &cairo::Context,
+    state: &State,
+    active: bool,
+) -> Result<(), cairo::Error> {
+    match &state.wallpaper {
+        Some(wallpaper) => cr.set_source_surface(wallpaper, 0.0, 0.0)?,
+        None => {
+            let [r, g, b] = BACKGROUND.map(|c| f64::from(c) / 255.0);
+            cr.set_source_rgb(r, g, b);
+        }
+    }
+    cr.paint()?;
+    let layout = area.create_pango_layout(None);
+    // Lit icons last, and the focused one last of all: their labels can cover the icons below.
+    let rank = |i: usize| (state.look(i, active).lit, state.focused == Some(i));
+    let mut order: Vec<usize> = (0..state.placed.len()).collect();
+    order.sort_by_key(|&i| rank(i));
+    for i in order {
+        let p = &state.placed[i];
+        p.draw(
+            cr,
+            &layout,
+            state.pixbufs[i].as_ref(),
+            state.look(i, active),
+        )?;
+    }
+    if let (true, true, Some(i)) = (active, state.cues, state.focused) {
+        let full = state.look(i, active).full;
+        desktop_icon::focus_rect(cr, state.placed[i].label_rect(full))?;
+    }
+    if let Some(band) = &state.band {
+        desktop_icon::focus_rect(cr, band.rect())?;
+    }
+    Ok(())
+}
+
+/// The wallpaper winxp-session's autostart used to give swaybg: Bliss if it was extracted
+/// (.bmp from an installed XP, .jpg from the CD), from the first data folder that has it.
+fn wallpaper_file() -> Option<PathBuf> {
+    glib::system_data_dirs().iter().find_map(|dir| {
+        ["Bliss.bmp", "Bliss.jpg"]
+            .iter()
+            .map(|name| dir.join("winxp/wallpaper").join(name))
+            .find(|path| path.is_file())
+    })
+}
+
+/// The wallpaper as the desktop shows it, `width` by `height` from the screen's top-left corner
+/// (the taskbar is below it): scaled to cover the whole screen, centred, or XP's blue.
+fn wallpaper(
+    window: &gtk::ApplicationWindow,
+    image: Option<&Pixbuf>,
+    width: i32,
+    height: i32,
+) -> Result<cairo::ImageSurface, cairo::Error> {
+    let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, width, height)?;
+    let cr = cairo::Context::new(&surface)?;
+    let [r, g, b] = BACKGROUND.map(|c| f64::from(c) / 255.0);
+    cr.set_source_rgb(r, g, b);
+    cr.paint()?;
+    let Some(image) = image else {
+        return Ok(surface);
+    };
+    let screen = window
+        .surface()
+        .and_then(|s| s.display().monitor_at_surface(&s))
+        .map_or((width, height), |m| {
+            (m.geometry().width(), m.geometry().height())
+        });
+    let (iw, ih) = (f64::from(image.width()), f64::from(image.height()));
+    let scale = (f64::from(screen.0) / iw).max(f64::from(screen.1) / ih);
+    cr.translate(
+        ((f64::from(screen.0) - iw * scale) / 2.0).round(),
+        ((f64::from(screen.1) - ih * scale) / 2.0).round(),
+    );
+    cr.scale(scale, scale);
+    cr.set_source_pixbuf(image, 0.0, 0.0);
+    cr.paint()?;
+    drop(cr);
+    Ok(surface)
+}
+
+/// A press away from the icons starts a rubber band, which selects the icons it touches.
+fn add_band(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
+    let band = gtk::GestureDrag::new();
+    band.connect_drag_begin({
+        let state = state.clone();
+        move |_, x, y| {
+            let mut s = state.borrow_mut();
+            if hit(&s, x, y).is_none() {
+                s.band = Some(Band {
+                    from: (x, y),
+                    to: (x, y),
+                    touched: BTreeSet::new(),
+                });
+            }
+        }
+    });
+    band.connect_drag_update({
+        let state = state.clone();
+        move |gesture, dx, dy| {
+            let mut s = state.borrow_mut();
+            let Some((x, y)) = s.band.as_ref().map(|b| b.from) else {
+                return;
+            };
+            let ctrl = gesture
+                .current_event_state()
+                .contains(gdk::ModifierType::CONTROL_MASK);
+            s.stretch_band((x + dx, y + dy), ctrl);
+            if let Some(area) = gesture.widget() {
+                area.queue_draw();
+            }
+        }
+    });
+    band.connect_drag_end({
+        let state = state.clone();
+        move |gesture, _, _| {
+            if state.borrow_mut().band.take().is_some()
+                && let Some(area) = gesture.widget()
+            {
+                area.queue_draw();
+            }
+        }
+    });
+    area.add_controller(band);
 }
 
 /// Reload the icons when the desktop folder or the Recycle Bin changes.
@@ -258,11 +561,23 @@ fn trash_full() -> bool {
     }
 }
 
-/// Read the icons again, keeping the selection on the same one.
+/// Read the icons again, keeping the selection, the focus and a drag on the same ones.
 fn reload(area: &gtk::DrawingArea, state: &mut State) {
-    let selected = state.selected.map(|i| state.items[i].name.clone());
+    let key = |i: usize| state.items[i].key.clone();
+    let selected: Vec<String> = state.selected.iter().map(|&i| key(i)).collect();
+    let (focused, anchor) = (state.focused.map(key), state.anchor.map(key));
+    let drag = state.drag.map(|(i, at)| (key(i), at));
     state.items = items();
-    state.selected = selected.and_then(|n| state.items.iter().position(|i| i.name == n));
+    let index = |k: &String| state.items.iter().position(|i| &i.key == k);
+    state.selected = selected.iter().filter_map(index).collect();
+    state.focused = focused.as_ref().and_then(index);
+    state.anchor = anchor.as_ref().and_then(index);
+    state.drag = drag.and_then(|(k, at)| Some((index(&k)?, at)));
+    state.pending = None;
+    state.hover = None;
+    if let Some(band) = state.band.as_mut() {
+        band.touched.clear();
+    }
     let theme = gtk::IconTheme::for_display(&area.display());
     state.pixbufs = state
         .items
@@ -505,14 +820,18 @@ fn save_cells(cells: &HashMap<String, Cell>) {
     crate::save_state(&cells_path(), &lines.concat());
 }
 
-/// The icon at a point: the selected one first, its label drawn over the others.
+/// The icon at a point: the focused one first, if selected, its whole label drawn over the
+/// others.
 fn hit(state: &State, x: f64, y: f64) -> Option<usize> {
-    let selected = state.selected.filter(|&i| state.placed[i].hit(x, y, true));
-    selected.or_else(|| state.placed.iter().position(|p| p.hit(x, y, false)))
+    let focused = state
+        .focused
+        .filter(|&i| state.selected.contains(&i) && state.placed[i].hit(x, y, true));
+    focused.or_else(|| state.placed.iter().position(|p| p.hit(x, y, false)))
 }
 
-/// Let icons be dragged. GTK starts a drag once the pointer passes the session's
-/// drag-threshold, XP's, and shows the icon as XP does; the desktop takes only its own icons.
+/// Let icons be dragged, with the others selected. GTK starts a drag once the pointer passes
+/// the session's drag-threshold, XP's, and shows the icons as XP does; the desktop takes only
+/// its own icons.
 fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     let source = gtk::DragSource::new();
     source.set_actions(gdk::DragAction::MOVE);
@@ -521,22 +840,29 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         move |source, x, y| {
             let area = source.widget().and_downcast::<gtk::DrawingArea>()?;
             let mut s = state.borrow_mut();
-            let i = hit(&s, x, y)?;
-            let p = &s.placed[i];
-            match drag_image(&area, &s, i) {
-                Ok(image) => source.set_icon(Some(&image), x as i32 - p.x, y as i32 - p.y),
-                Err(e) => eprintln!("winxp-shell: cannot draw a dragged icon: {e}"),
+            // Ctrl+pressing a selected icon unselected it: nothing to drag.
+            let i = hit(&s, x, y).filter(|i| s.selected.contains(i))?;
+            s.pending = None;
+            match drag_image(&area, &s) {
+                Ok((image, (ox, oy))) => {
+                    source.set_icon(Some(&image), x as i32 - ox, y as i32 - oy);
+                }
+                Err(e) => eprintln!("winxp-shell: cannot draw the dragged icons: {e}"),
             }
             s.drag = Some((i, (x, y)));
             let own = gdk::ContentProvider::for_bytes(ICON_MIME, &glib::Bytes::from_static(&[]));
-            Some(match &s.items[i].file {
-                Some(file) => gdk::ContentProvider::new_union(&[
-                    gdk::ContentProvider::for_value(
-                        &gdk::FileList::from_array(std::slice::from_ref(file)).to_value(),
-                    ),
+            let files: Vec<gio::File> = s
+                .selected
+                .iter()
+                .filter_map(|&j| s.items[j].file.clone())
+                .collect();
+            Some(if files.is_empty() {
+                own
+            } else {
+                gdk::ContentProvider::new_union(&[
+                    gdk::ContentProvider::for_value(&gdk::FileList::from_array(&files).to_value()),
                     own,
-                ]),
-                None => own,
+                ])
             })
         }
     });
@@ -600,22 +926,43 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     area.add_controller(target);
 }
 
-/// The dragged icon as XP draws it under the pointer: its label selected, its icon not, at two
-/// thirds opacity.
+/// The selected icons as XP draws them under the pointer, each where it is on the desktop:
+/// their labels selected, their icons not, the focus rectangle if it shows, at two thirds
+/// opacity. With the image, where its top-left corner is on the desktop.
 fn drag_image(
     area: &gtk::DrawingArea,
     state: &State,
-    i: usize,
-) -> Result<gdk::MemoryTexture, cairo::Error> {
-    let p = &state.placed[i];
-    let label = p.label_rect(true);
-    let (width, height) = (CELL_WIDTH, label.y + label.height - p.y);
+) -> Result<(gdk::MemoryTexture, (i32, i32)), cairo::Error> {
+    let look = |i| Look {
+        full: state.focused == Some(i),
+        ..Look::DRAGGED
+    };
+    let bounds = |i: usize| {
+        let p = &state.placed[i];
+        let label = p.label_rect(look(i).full);
+        (p.x, p.y, p.x + CELL_WIDTH, label.y + label.height)
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for &i in &state.selected {
+        let (l, t, r, b) = bounds(i);
+        (x0, y0, x1, y1) = (x0.min(l), y0.min(t), x1.max(r), y1.max(b));
+    }
+    let (width, height) = ((x1 - x0).max(1), (y1 - y0).max(1));
     let drawn = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
     {
         let cr = cairo::Context::new(&drawn)?;
-        cr.translate((-p.x).into(), (-p.y).into());
+        cr.translate((-x0).into(), (-y0).into());
         let layout = area.create_pango_layout(None);
-        p.draw(&cr, &layout, state.pixbufs[i].as_ref(), Look::DRAGGED)?;
+        let mut order: Vec<usize> = state.selected.iter().copied().collect();
+        order.sort_by_key(|&i| state.focused == Some(i));
+        for i in order {
+            state.placed[i].draw(&cr, &layout, state.pixbufs[i].as_ref(), look(i))?;
+        }
+        if let (true, Some(i)) = (state.cues, state.focused)
+            && state.selected.contains(&i)
+        {
+            desktop_icon::focus_rect(&cr, state.placed[i].label_rect(true))?;
+        }
     }
     let image = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
     {
@@ -628,7 +975,7 @@ fn drag_image(
         .take_data()
         .map_err(|_| cairo::Error::SurfaceFinished)?;
     // Cairo's ARGB32 is native-endian.
-    Ok(gdk::MemoryTexture::new(
+    let texture = gdk::MemoryTexture::new(
         width,
         height,
         if cfg!(target_endian = "little") {
@@ -638,26 +985,34 @@ fn drag_image(
         },
         &glib::Bytes::from(&*data),
         stride,
-    ))
+    );
+    Ok((texture, (x0, y0)))
 }
 
-/// The icon a dragged file would go into at `x`,`y`: a folder's, My Documents or the Recycle
-/// Bin.
+/// The icon dragged files would go into at `x`,`y`: a folder's, My Documents or the Recycle
+/// Bin, not one of those dragged.
 fn drop_target(state: &State, x: f64, y: f64) -> Option<usize> {
-    let (dragged, _) = state.drag?;
-    state.items[dragged].file.as_ref()?;
-    hit(state, x, y).filter(|&i| i != dragged && state.items[i].target.is_some())
+    state.drag?;
+    state
+        .selected
+        .iter()
+        .find(|&&i| state.items[i].file.is_some())?;
+    hit(state, x, y).filter(|&i| !state.selected.contains(&i) && state.items[i].target.is_some())
 }
 
-/// The dragged icon dropped on the desktop at `x`,`y`: into the icon there, or moved by as
-/// much as the pointer moved, into the nearest cell.
+/// The dragged icons dropped on the desktop at `x`,`y`: into the icon there, or moved by as
+/// much as the pointer moved, the dragged one into the nearest cell.
 fn dropped(area: &gtk::DrawingArea, state: &mut State, x: f64, y: f64) {
     let (Some((i, (from_x, from_y))), Some(grid)) = (state.drag, state.grid) else {
         return;
     };
     if let Some(t) = drop_target(state, x, y) {
-        if let (Some(file), Some(target)) = (&state.items[i].file, &state.items[t].target) {
-            move_into(file, target);
+        if let Some(target) = &state.items[t].target {
+            for &j in &state.selected {
+                if let Some(file) = &state.items[j].file {
+                    move_into(file, target);
+                }
+            }
         }
         return;
     }
@@ -667,7 +1022,8 @@ fn dropped(area: &gtk::DrawingArea, state: &mut State, x: f64, y: f64) {
         p.y + (y - from_y).round() as i32,
     );
     let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-    desktop_grid::drop(grid, &mut cells, i, to);
+    let moved: Vec<usize> = state.selected.iter().copied().collect();
+    desktop_grid::drop_several(grid, &mut cells, &moved, i, to);
     set_cells(state, &cells);
     area.queue_draw();
 }
@@ -727,8 +1083,9 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
             .zip(&state.items)
             .enumerate()
             .map(|(i, (p, item))| {
-                let selected = state.selected == Some(i);
-                let label = p.label_rect(selected && active);
+                let selected = state.selected.contains(&i);
+                let focused = state.focused == Some(i);
+                let label = p.label_rect(selected && focused && active);
                 let mut line = format!(
                     "item {},{} {}x{} icon {},{} {}x{} label {},{} {}x{}",
                     ox + p.x,
@@ -746,6 +1103,9 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
                 );
                 if selected {
                     line.push_str(" selected");
+                }
+                if focused {
+                    line.push_str(" focused");
                 }
                 let _ = write!(line, " {:?}", item.name);
                 line

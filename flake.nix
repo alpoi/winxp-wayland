@@ -68,7 +68,6 @@
             rustfmt
             rust-analyzer
             self.packages.${pkgs.stdenv.hostPlatform.system}.labwc
-            swaybg
             libcanberra-gtk3
             qemu
             p7zip

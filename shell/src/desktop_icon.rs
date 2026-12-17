@@ -17,6 +17,12 @@ const ICON_Y: i32 = 2;
 /// Where clicks hit the icon: 8px either side of it, down to the label.
 const HIT_X: i32 = ICON_X - 8;
 const HIT_WIDTH: i32 = ICON_SIZE + 16;
+/// What a rubber band must touch to select the icon: 4px either side of it, from 13px down the
+/// cell to 40px; never the label. Measured by dragging bands up to each edge.
+const MARQUEE_X: i32 = ICON_X - 4;
+const MARQUEE_WIDTH: i32 = ICON_SIZE + 8;
+const MARQUEE_TOP: i32 = 13;
+const MARQUEE_BOTTOM: i32 = 40;
 const LABEL_Y: i32 = 38;
 /// DrawText wraps labels at this width, and cuts what's wider with "...".
 const WRAP: i32 = 75;
@@ -148,6 +154,7 @@ impl Look {
         lit: false,
         full: false,
     };
+    /// A selected icon; only the focused one shows its whole label.
     pub const SELECTED: Look = Look {
         tinted: true,
         lit: true,
@@ -159,7 +166,8 @@ impl Look {
         lit: true,
         full: false,
     };
-    /// XP's drag image, before its opacity: the label as selected, the icon not.
+    /// XP's drag image, before its opacity: the label as selected, the icon not; only the
+    /// focused icon's label whole.
     pub const DRAGGED: Look = Look {
         tinted: false,
         lit: true,
@@ -186,6 +194,24 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// The rectangle between two points, as XP's rubber band spans them: from the smaller
+    /// coordinate up to the larger, which it leaves out.
+    pub fn spanning((x0, y0): (i32, i32), (x1, y1): (i32, i32)) -> Self {
+        Rect {
+            x: x0.min(x1),
+            y: y0.min(y1),
+            width: (x1 - x0).abs(),
+            height: (y1 - y0).abs(),
+        }
+    }
+
+    pub fn intersects(&self, other: &Rect) -> bool {
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
+    }
+
     fn contains(&self, x: f64, y: f64) -> bool {
         x >= f64::from(self.x)
             && y >= f64::from(self.y)
@@ -214,6 +240,16 @@ impl Placed {
             y: self.y + LABEL_Y,
             width,
             height: label.line_height * label.lines.len() as i32 + PAD_BOTTOM,
+        }
+    }
+
+    /// What a rubber band selects the icon by touching.
+    pub fn marquee_rect(&self) -> Rect {
+        Rect {
+            x: self.x + MARQUEE_X,
+            y: self.y + MARQUEE_TOP,
+            width: MARQUEE_WIDTH,
+            height: MARQUEE_BOTTOM - MARQUEE_TOP,
         }
     }
 
@@ -277,6 +313,42 @@ impl Placed {
         cr.set_source_surface(&text, (rect.x - margin).into(), (rect.y - margin).into())?;
         cr.paint()
     }
+}
+
+/// Draw a rectangle's edge as XP's DrawFocusRect does, for the focused icon's label and the
+/// rubber band: every other pixel inverted, those where x + y is odd in the context's user
+/// space (the screen's, on the desktop).
+pub fn focus_rect(cr: &cairo::Context, r: Rect) -> Result<(), cairo::Error> {
+    if r.width <= 0 || r.height <= 0 {
+        return Ok(());
+    }
+    let mut checker = cairo::ImageSurface::create(cairo::Format::ARgb32, 2, 2)?;
+    {
+        let stride = checker.stride() as usize;
+        let mut data = checker.data().map_err(|_| cairo::Error::SurfaceFinished)?;
+        for (x, y) in [(1, 0), (0, 1)] {
+            data[y * stride + x * 4..][..4].copy_from_slice(&u32::MAX.to_ne_bytes());
+        }
+    }
+    let pattern = cairo::SurfacePattern::create(&checker);
+    pattern.set_extend(cairo::Extend::Repeat);
+    pattern.set_filter(cairo::Filter::Nearest);
+    cr.save()?;
+    // White's difference with a pixel is its inverse; the checker's clear pixels change nothing.
+    cr.set_source(&pattern)?;
+    cr.set_operator(cairo::Operator::Difference);
+    cr.set_fill_rule(cairo::FillRule::EvenOdd);
+    cr.rectangle(r.x.into(), r.y.into(), r.width.into(), r.height.into());
+    if r.width > 2 && r.height > 2 {
+        cr.rectangle(
+            (r.x + 1).into(),
+            (r.y + 1).into(),
+            (r.width - 2).into(),
+            (r.height - 2).into(),
+        );
+    }
+    cr.fill()?;
+    cr.restore()
 }
 
 /// Put the shadow under the white text in `surface`.

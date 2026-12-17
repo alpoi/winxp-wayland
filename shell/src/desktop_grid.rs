@@ -89,7 +89,7 @@ pub fn place(grid: Grid, keys: &[&str], known: &HashMap<String, Cell>) -> Vec<Ce
 /// Move icon `moved` to `to`. When another icon is there, of the two the one that came
 /// earlier (down the columns, by where they were) keeps the cell, and the other goes to the
 /// next cell, pushing any icon there on to the one after, until a free cell takes the last.
-pub fn drop(grid: Grid, cells: &mut [Cell], moved: usize, to: Cell) {
+fn drop(grid: Grid, cells: &mut [Cell], moved: usize, to: Cell) {
     let from = cells[moved];
     if from == to {
         return;
@@ -121,6 +121,29 @@ pub fn drop(grid: Grid, cells: &mut [Cell], moved: usize, to: Cell) {
             Some(j) => carried = j,
             None => return,
         }
+    }
+}
+
+/// Move the icons `moved` together, as far as the dragged one goes from its cell to `to`.
+/// XP lets the others go off the screen; ours stay on it. Each is dropped as `drop` does,
+/// the one furthest along the way they go first, so they move into each other's cells.
+pub fn drop_several(grid: Grid, cells: &mut [Cell], moved: &[usize], dragged: usize, to: Cell) {
+    let (dc, dr) = (to.0 - cells[dragged].0, to.1 - cells[dragged].1);
+    if (dc, dr) == (0, 0) {
+        return;
+    }
+    let mut order = moved.to_vec();
+    order.sort_by_key(|&j| grid.index(cells[j]));
+    if grid.index(to) > grid.index(cells[dragged]) {
+        order.reverse();
+    }
+    for j in order {
+        let (col, row) = cells[j];
+        let target = (
+            (col + dc).clamp(0, grid.cols - 1),
+            (row + dr).clamp(0, grid.rows - 1),
+        );
+        drop(grid, cells, j, target);
     }
 }
 
@@ -190,6 +213,19 @@ mod tests {
             cells,
             [(0, 1), (0, 2), (0, 0), (0, 6), (1, 2), (1, 0), (1, 1)]
         );
+    }
+
+    #[test]
+    fn drops_several_together() {
+        // Two icons down a column moved one down: into each other's cells, pushing the next.
+        let mut cells = [(0, 0), (0, 1), (0, 2)];
+        drop_several(GRID, &mut cells, &[0, 1], 1, (0, 2));
+        assert_eq!(cells, [(0, 1), (0, 2), (0, 3)]);
+        // Moved up and left: the upper one kept on the screen, in the cell the other goes to,
+        // which, coming later, moves on to the next.
+        let mut cells = [(1, 1), (1, 0), (3, 3)];
+        drop_several(GRID, &mut cells, &[0, 1], 0, (0, 0));
+        assert_eq!(cells, [(0, 1), (0, 0), (3, 3)]);
     }
 
     #[test]

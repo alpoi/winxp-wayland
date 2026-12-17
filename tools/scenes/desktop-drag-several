@@ -1,0 +1,17 @@
+# Several icons mid-drag: My Documents, My Computer, New Folder and Wxyz, selected with a rubber
+# band, dragged by New Folder's icon as desktop-drag drags it alone. XP's image shows each
+# where it is, labels selected, at two thirds opacity. Let go where it started, nothing moves.
+include desktop
+both drag 170 150 30 30
+sleep 0.5
+both down 142 4
+sleep 0.2
+both move 300 200
+both move 440 302
+both move 442 304
+sleep 1
+diff left 300 280 140 160
+diff below 440 330 60 110
+undo both move 300 200
+undo both up 142 4
+undo sleep 0.5

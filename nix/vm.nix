@@ -94,7 +94,6 @@ in
     gtkTest
     # What a staged build (build/stage) runs, which the package otherwise brings on its own PATH.
     config.programs.winxp-wayland.package.labwc
-    swaybg
     libcanberra-gtk3
     dconf
   ];

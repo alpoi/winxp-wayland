@@ -1,0 +1,11 @@
+# A rubber band held from 300,150 up to 100,30: XP's dotted, inverted rectangle, which leaves
+# out the row and column it was pressed on, and the icons it touches selected as it goes (New
+# Folder and Wxyz, by their icons; labels don't count).
+include desktop
+both down 300 150
+both move 250 120
+both move 100 30
+sleep 1
+diff band 0 0 320 170
+undo both up 100 30
+undo sleep 0.5

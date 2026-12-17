@@ -14,7 +14,6 @@
   gtk4,
   gtk4-layer-shell,
   labwc,
-  swaybg,
   libcanberra-gtk3,
   fontconfig,
 }:
@@ -65,7 +64,6 @@ stdenv.mkDerivation {
       --prefix PATH : ${
         lib.makeBinPath [
           labwc
-          swaybg
           libcanberra-gtk3
           fontconfig
           dconf

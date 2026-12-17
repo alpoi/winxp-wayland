@@ -5,7 +5,7 @@
 # the icons by name (F5 alone keeps the places XP saved once an icon was moved), and undoes it
 # all afterwards.
 xp key meta_l-r
-sleep 1
+sleep 2
 xp type cmd
 xp key ret
 sleep 2
@@ -22,7 +22,7 @@ sleep 1
 xp click 500 311
 sleep 1
 xp key meta_l-r
-sleep 1
+sleep 2
 xp type 'cmd /c start /max notepad'
 xp key ret
 sleep 3
@@ -34,7 +34,7 @@ both click 600 300
 both move 500 300
 sleep 1
 undo xp key meta_l-r
-undo sleep 1
+undo sleep 2
 undo xp type cmd
 undo xp key ret
 undo sleep 2
@@ -51,7 +51,7 @@ undo sleep 1
 undo xp click 500 311
 undo sleep 1
 undo xp key meta_l-r
-undo sleep 1
+undo sleep 2
 undo xp type 'cmd /c start /max notepad'
 undo xp key ret
 undo sleep 3
