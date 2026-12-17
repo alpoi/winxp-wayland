@@ -1,0 +1,49 @@
+/* Luna-Blue's controls with XP's bitmaps, GTK 3's part: see ../luna.css. */
+
+@import url("../luna.css");
+
+/* Push buttons: XP stretches a 20x23 bitmap within SizingMargins 8, 8, 9, 9. GTK 3 can't draw it
+ * in pieces as GTK 4 does: a stretched background image fades towards its ends (cairo samples
+ * transparency beyond them). A border image's slices stretch cleanly, so the corners and edges
+ * are one, from the bitmap with one middle column, and the middle is its rows repeated across,
+ * within the content box, which the border image's opaque inside covers the rest of. The top's
+ * and bottom's shadow comes out a shade light over the right half: XP darkens it there, from
+ * middle columns a border image would blend. */
+button {
+  border-image-slice: 9 8 9 8;
+  border-image-width: 9px 8px;
+  border-image-repeat: stretch;
+  background-repeat: repeat-x;
+  background-position: 0 9px;
+  background-size: 1px calc(100% - 18px);
+  background-clip: content-box;
+  border-image-source: url("../luna/button-normal.png");
+  background-image: url("../luna/button-normal-middle.png");
+}
+
+/* The default (and focused) button: blue inside. The dotted focus rectangle is 3px in. */
+button:focus,
+button.default {
+  border-image-source: url("../luna/button-default.png");
+  background-image: url("../luna/button-default-middle.png");
+}
+
+button:focus {
+  outline-offset: -4px;
+}
+
+button:hover {
+  border-image-source: url("../luna/button-hot.png");
+  background-image: url("../luna/button-hot-middle.png");
+}
+
+button:active,
+button:checked {
+  border-image-source: url("../luna/button-pressed.png");
+  background-image: url("../luna/button-pressed-middle.png");
+}
+
+button:disabled {
+  border-image-source: url("../luna/button-disabled.png");
+  background-image: url("../luna/button-disabled-middle.png");
+}

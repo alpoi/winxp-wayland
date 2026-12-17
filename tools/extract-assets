@@ -14,7 +14,8 @@
 #                            Trebuchet MS, Franklin Gothic, Lucida Console, and gasp.conf:
 #                            where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
-#   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu
+#   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
+#                            and gtk/: the GTK theme's buttons, check boxes and radios
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -89,7 +90,7 @@ CURSORS=(
   "114=pointer hand hand1 hand2 pointing_hand"
 )
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -366,6 +367,41 @@ else
     for state in "-active 0" "_hover-active 1" "-inactive 4" "_hover-inactive 5"; do
       suffix="${state% *}" frame="${state#* }"
       save_luna "$FRAME_DIR" "$background=$button$suffix.png --frame $frame/8 --glyph $glyph --height 22"
+    done
+  done
+  # GTK's controls, which the theme's luna.css draws (themes/gtk/Luna-Blue). GTK's CSS can't
+  # crop an image, so each piece is a file of its own.
+  GTK_DIR="$LUNA_DIR/gtk"
+  mkdir -p "$GTK_DIR"
+  # Push buttons ([Button.PushButton]): 5 frames of 20x23, stretched within SizingMargins 8, 8,
+  # 9, 9. The middle columns differ only in the shadow's top and bottom rows, where XP's
+  # stretch (by each pixel's centre, measured on its Cancel button) shows columns 8-9 over the
+  # left half and 10-11 over the right: so the top and bottom have a piece for each half
+  # ("-end" the right's), each one column that stretches without blending. GTK 3 draws the
+  # whole bitmap as a border image instead, with one middle column.
+  frame=0
+  for state in normal hot pressed disabled default; do
+    save_luna "$GTK_DIR" "BLUE_BUTTON_BMP=button-$state.png --frame $frame/5 --cols 0:9,12:20"
+    for piece in \
+      "top-left 0:8 0:9" "top 8:9 0:9" "top-end 10:11 0:9" "top-right 12:20 0:9" \
+      "left 0:8 9:14" "middle 8:9 9:14" "right 12:20 9:14" \
+      "bottom-left 0:8 14:23" "bottom 8:9 14:23" "bottom-end 10:11 14:23" "bottom-right 12:20 14:23"
+    do
+      read -r name cols rows <<< "$piece"
+      save_luna "$GTK_DIR" "BLUE_BUTTON_BMP=button-$state-$name.png --frame $frame/5 --cols $cols --rows $rows"
+    done
+    frame=$((frame + 1))
+  done
+  # Check boxes and radio buttons, 13x13 at 96 dpi, never stretched: 12 and 8 frames, the
+  # states normal, hot, pressed and disabled for unchecked, checked, then (check boxes) mixed.
+  frame=0
+  for mark in unchecked checked mixed; do
+    for state in normal hot pressed disabled; do
+      save_luna "$GTK_DIR" "BLUE_CHECKBOX13_BMP=check-$mark-$state.png --frame $frame/12"
+      if [[ $mark != mixed ]]; then
+        save_luna "$GTK_DIR" "BLUE_RADIOBUTTON13_BMP=radio-$mark-$state.png --frame $frame/8"
+      fi
+      frame=$((frame + 1))
     done
   done
   # The Start button's flag: a 32-bit bitmap with straight (not premultiplied) alpha, drawn at

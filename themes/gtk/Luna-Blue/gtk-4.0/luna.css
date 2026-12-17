@@ -1,0 +1,94 @@
+/* Luna-Blue's controls with XP's bitmaps, GTK 4's part: see ../luna.css. */
+
+@import url("../luna.css");
+
+/* Push buttons: XP stretches a 20x23 bitmap within SizingMargins 8, 8, 9, 9, so it is drawn in
+ * pieces: the corners as they are, the edges and middle stretched. The top and bottom are in
+ * halves, as wide as XP makes them: the right one ("-end") half the middle, rounded up. They
+ * mustn't overlap, as their shadow is translucent. */
+button {
+  background-repeat: no-repeat;
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, calc(100% - 8px) 0, 8px 0,
+    calc(100% - 8px) 100%, 8px 100%, 0 9px, 100% 9px, 8px 9px;
+  background-size: 8px 9px, 8px 9px, 8px 9px, 8px 9px, calc(50% - 7.5px) 9px,
+    calc(50% - 8.5px) 9px, calc(50% - 7.5px) 9px, calc(50% - 8.5px) 9px, 8px calc(100% - 18px),
+    8px calc(100% - 18px), calc(100% - 16px) calc(100% - 18px);
+  background-image: url("../luna/button-normal-top-left.png"),
+    url("../luna/button-normal-top-right.png"),
+    url("../luna/button-normal-bottom-left.png"),
+    url("../luna/button-normal-bottom-right.png"),
+    url("../luna/button-normal-top-end.png"),
+    url("../luna/button-normal-top.png"),
+    url("../luna/button-normal-bottom-end.png"),
+    url("../luna/button-normal-bottom.png"),
+    url("../luna/button-normal-left.png"),
+    url("../luna/button-normal-right.png"),
+    url("../luna/button-normal-middle.png");
+}
+
+/* The default (and focused) button: blue inside. The dotted focus rectangle is 3px in. */
+button:focus-visible {
+  box-shadow: none;
+}
+
+button:focus-visible,
+button.default {
+  background-image: url("../luna/button-default-top-left.png"),
+    url("../luna/button-default-top-right.png"),
+    url("../luna/button-default-bottom-left.png"),
+    url("../luna/button-default-bottom-right.png"),
+    url("../luna/button-default-top-end.png"),
+    url("../luna/button-default-top.png"),
+    url("../luna/button-default-bottom-end.png"),
+    url("../luna/button-default-bottom.png"),
+    url("../luna/button-default-left.png"),
+    url("../luna/button-default-right.png"),
+    url("../luna/button-default-middle.png");
+}
+
+button:focus-visible {
+  outline-offset: -4px;
+}
+
+button:hover {
+  background-image: url("../luna/button-hot-top-left.png"),
+    url("../luna/button-hot-top-right.png"),
+    url("../luna/button-hot-bottom-left.png"),
+    url("../luna/button-hot-bottom-right.png"),
+    url("../luna/button-hot-top-end.png"),
+    url("../luna/button-hot-top.png"),
+    url("../luna/button-hot-bottom-end.png"),
+    url("../luna/button-hot-bottom.png"),
+    url("../luna/button-hot-left.png"),
+    url("../luna/button-hot-right.png"),
+    url("../luna/button-hot-middle.png");
+}
+
+button:active,
+button:checked {
+  background-image: url("../luna/button-pressed-top-left.png"),
+    url("../luna/button-pressed-top-right.png"),
+    url("../luna/button-pressed-bottom-left.png"),
+    url("../luna/button-pressed-bottom-right.png"),
+    url("../luna/button-pressed-top-end.png"),
+    url("../luna/button-pressed-top.png"),
+    url("../luna/button-pressed-bottom-end.png"),
+    url("../luna/button-pressed-bottom.png"),
+    url("../luna/button-pressed-left.png"),
+    url("../luna/button-pressed-right.png"),
+    url("../luna/button-pressed-middle.png");
+}
+
+button:disabled {
+  background-image: url("../luna/button-disabled-top-left.png"),
+    url("../luna/button-disabled-top-right.png"),
+    url("../luna/button-disabled-bottom-left.png"),
+    url("../luna/button-disabled-bottom-right.png"),
+    url("../luna/button-disabled-top-end.png"),
+    url("../luna/button-disabled-top.png"),
+    url("../luna/button-disabled-bottom-end.png"),
+    url("../luna/button-disabled-bottom.png"),
+    url("../luna/button-disabled-left.png"),
+    url("../luna/button-disabled-right.png"),
+    url("../luna/button-disabled-middle.png");
+}

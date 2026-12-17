@@ -1,0 +1,30 @@
+# Notepad's Find dialog with "x" to find (so Find Next, the default button, is enabled), Match
+# case checked and Up chosen with the mouse, and the pointer over Cancel; against the same
+# controls in GTK 3 (dev/vm/gtk-test.py --gtk 3 find), placed as in gtk3-find.
+xp move 400 300
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+sleep 2
+xp type Hello
+xp key ctrl-f
+vm run gtk-test --gtk 3 find
+sleep 2
+both type x
+xp click 86 304
+vm click 235 324
+xp click 247 301
+vm click 396 321
+xp move 384 275
+vm move 533 295
+sleep 1
+diff findnext 347 235 75 23 --at 496,255
+diff cancel 347 264 75 23 --at 496,284
+diff check 80 298 13 13 --at 229,318
+diff up 241 292 13 13 --at 390,312
+diff down 281 292 13 13 --at 430,312
+undo xp key esc
+# File, Exit, and No to saving "Hello".
+undo xp key alt-f x n
+undo vm kill gtk-test

@@ -11,6 +11,8 @@ Standard library only.
                                              [--glyph NAME] [--height H]
   pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
+  pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
+                                                 TEXTFILE NORMALBLUE_INI: SizingMargins and so on)
 
 TYPE is a resource type name (IMAGE, as luna.msstyles uses) or number (2 for BITMAP).
 NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
@@ -223,6 +225,9 @@ def main(argv):
     if len(argv) == 5 and argv[0] == "icon":
         if not save_icon(Pe(argv[1]), argv[2], int(argv[3]), argv[4]):
             sys.exit(f"icon {argv[2]} has no {argv[3]}px image")
+        return
+    if len(argv) == 4 and argv[0] == "text":
+        sys.stdout.write(Pe(argv[1]).find(argv[2], argv[3]).decode("utf-16-le").lstrip("\ufeff"))
         return
     if len(argv) == 3 and argv[0] == "bmp":
         with open(argv[1], "rb") as f:

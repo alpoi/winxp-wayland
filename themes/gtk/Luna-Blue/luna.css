@@ -1,0 +1,127 @@
+/* Luna-Blue's controls drawn with XP's own bitmaps, for both GTKs. winxp-session adds this to
+ * the look-alike theme when tools/extract-assets has cut the bitmaps out of the user's own copy
+ * of XP: they stay outside the package and the Nix store, in the assets' winxp/luna/gtk, which
+ * the session links in as luna/ beside this file. */
+
+/* Push buttons ([Button.PushButton]): Luna's bitmap covers the whole button, its faint shadow
+ * included, and the text is 5px down. Each GTK draws the bitmap its own way (gtk-3.0/luna.css,
+ * gtk-4.0/luna.css), and its focused state too, as GTK 3 has no :focus-visible. The states
+ * replace all of the look-alike's drawing, its states' too. */
+button,
+button:hover,
+button.default,
+button:active,
+button:checked,
+button:disabled {
+  margin: 0;
+  padding: 5px;
+  /* Not the border shorthand: it would reset GTK 3's border image. */
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+/* Check boxes ([Button.CheckBox]) and radio buttons ([Button.RadioButton]): 13x13 bitmaps, one
+ * for each state. Disabled comes last, over hot. */
+check,
+radio,
+check:hover,
+radio:hover,
+check:active,
+radio:active,
+check:disabled,
+radio:disabled,
+check:checked,
+radio:checked,
+check:indeterminate {
+  min-width: 13px;
+  min-height: 13px;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  -gtk-icon-source: none;
+}
+
+
+check {
+  background-image: url("luna/check-unchecked-normal.png");
+}
+
+check:hover {
+  background-image: url("luna/check-unchecked-hot.png");
+}
+
+check:active {
+  background-image: url("luna/check-unchecked-pressed.png");
+}
+
+check:disabled {
+  background-image: url("luna/check-unchecked-disabled.png");
+}
+
+check:checked {
+  background-image: url("luna/check-checked-normal.png");
+}
+
+check:checked:hover {
+  background-image: url("luna/check-checked-hot.png");
+}
+
+check:checked:active {
+  background-image: url("luna/check-checked-pressed.png");
+}
+
+check:checked:disabled {
+  background-image: url("luna/check-checked-disabled.png");
+}
+
+check:indeterminate {
+  background-image: url("luna/check-mixed-normal.png");
+}
+
+check:indeterminate:hover {
+  background-image: url("luna/check-mixed-hot.png");
+}
+
+check:indeterminate:active {
+  background-image: url("luna/check-mixed-pressed.png");
+}
+
+check:indeterminate:disabled {
+  background-image: url("luna/check-mixed-disabled.png");
+}
+
+
+radio {
+  background-image: url("luna/radio-unchecked-normal.png");
+}
+
+radio:hover {
+  background-image: url("luna/radio-unchecked-hot.png");
+}
+
+radio:active {
+  background-image: url("luna/radio-unchecked-pressed.png");
+}
+
+radio:disabled {
+  background-image: url("luna/radio-unchecked-disabled.png");
+}
+
+radio:checked {
+  background-image: url("luna/radio-checked-normal.png");
+}
+
+radio:checked:hover {
+  background-image: url("luna/radio-checked-hot.png");
+}
+
+radio:checked:active {
+  background-image: url("luna/radio-checked-pressed.png");
+}
+
+radio:checked:disabled {
+  background-image: url("luna/radio-checked-disabled.png");
+}

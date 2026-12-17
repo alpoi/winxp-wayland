@@ -33,6 +33,24 @@ if [ -d "$ASSETS" ]; then
     if [ -f "$ASSETS/fonts/winxp/gasp.conf" ]; then
         gasp="<include>$ASSETS/fonts/winxp/gasp.conf</include>"
     fi
+    # GTK's controls drawn with Luna's bitmaps. GTK reads a theme from one folder, so build one
+    # here, searched first: each GTK's gtk.css is the look-alike's plus its luna.css, whose
+    # images (luna/) are the assets'. GTK resolves their relative URLs from these links' paths.
+    if [ -d "$ASSETS/winxp/luna/gtk" ]; then
+        themes="${XDG_RUNTIME_DIR:-/tmp}/winxp-share"
+        theme="$themes/themes/Luna-Blue"
+        rm -rf "$themes"
+        mkdir -p "$theme"
+        ln -s "$PREFIX_DIR/share/themes/Luna-Blue/luna.css" "$theme/luna.css"
+        ln -s "$ASSETS/winxp/luna/gtk" "$theme/luna"
+        for gtk in gtk-3.0 gtk-4.0; do
+            mkdir "$theme/$gtk"
+            ln -s "$PREFIX_DIR/share/themes/Luna-Blue/$gtk/luna.css" "$theme/$gtk/luna.css"
+            printf '@import url("file://%s");\n@import url("luna.css");\n' \
+                "$PREFIX_DIR/share/themes/Luna-Blue/$gtk/gtk.css" > "$theme/$gtk/gtk.css"
+        done
+        export XDG_DATA_DIRS="$themes:$XDG_DATA_DIRS"
+    fi
 fi
 
 # Render text as XP does: grayscale antialiasing with full hinting (the fonts' own TrueType

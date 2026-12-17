@@ -100,6 +100,7 @@ def find():
     down = radio("_Down", up)
     down.set_active(True)
     find_next = Gtk.Button(label="_Find Next", use_underline=True, sensitive=False)
+    entry.connect("changed", lambda e: find_next.set_sensitive(bool(e.get_text())))
     cancel = Gtk.Button(label="Cancel")
     cancel.connect("clicked", lambda _: win.close())
     fixed(
@@ -117,6 +118,11 @@ def find():
     )
     # XP underlines access keys in a dialog opened from the keyboard.
     win.set_mnemonics_visible(True)
+    if GTK4:
+        win.set_default_widget(find_next)
+    else:
+        find_next.set_can_default(True)
+        find_next.grab_default()
     entry.grab_focus()
     return win
 

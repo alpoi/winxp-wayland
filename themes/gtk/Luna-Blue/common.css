@@ -11,6 +11,13 @@ label:disabled {
   color: #aca899;
 }
 
+/* Buttons', check boxes' and radios' own grey ([Button.*(disabled)] TextColor). */
+button:disabled label,
+checkbutton:disabled label,
+radiobutton:disabled label {
+  color: #a1a192;
+}
+
 /* Text lines are 13px tall, as GDI's Tahoma 8pt: the patched Pango takes ascent and descent from
  * the fonts' VDMX tables, as GDI does. */
 
