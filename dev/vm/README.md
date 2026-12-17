@@ -82,7 +82,7 @@ dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop
 `xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Once it has started, XP's screen saver stays off until logoff (the saved setting is untouched): the saver would hide the desktop from its queries and from autorun. Its commands:
 
 ```sh
-dev/vm/xp.sh probe windows [HWND]          # visible top-level windows, or HWND's tree: HWND Class X,Y WxH [client ...] "title"
+dev/vm/xp.sh probe windows [HWND]          # visible top-level windows, or HWND's tree: HWND Class X,Y WxH [client ...] "title" [font ...]
 dev/vm/xp.sh probe at X Y                  # the window at a pixel and its ancestors
 dev/vm/xp.sh probe metrics                 # GetSystemMetrics
 dev/vm/xp.sh probe params                  # non-client metrics and fonts, work area, menu and effect settings

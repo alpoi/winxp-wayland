@@ -7,7 +7,8 @@
  *
  *   ping                       version, and whether a visual style is active
  *   windows [HWND]             visible top-level windows, front to back; or HWND and its
- *                              visible descendants: HWND Class X,Y WxH [client X,Y WxH] "title"
+ *                              visible descendants: HWND Class X,Y WxH [client X,Y WxH] "title",
+ *                              and a descendant's font: font "FACE" HEIGHT WEIGHT
  *   at X Y                     the window under screen pixel X,Y and its ancestors
  *   metrics                    every GetSystemMetrics value
  *   params                     SystemParametersInfo: non-client metrics, fonts, work area
@@ -132,6 +133,14 @@ static void window_line(HWND w, int depth) {
         c.bottom != r.bottom - r.top)
         say(L" client %d,%d %dx%d", o.x, o.y, c.right, c.bottom);
     if (title[0]) say(L" \"%s\"", title);
+    if (depth > 0) {
+        /* A control's font, as WM_GETFONT gives it: GDI's handles work across processes. */
+        DWORD_PTR font = 0;
+        LOGFONTW f;
+        if (SendMessageTimeoutW(w, WM_GETFONT, 0, 0, SMTO_ABORTIFHUNG, 500, &font) && font &&
+            GetObjectW((HFONT)font, sizeof f, &f))
+            say(L" font \"%s\" %d %d", f.lfFaceName, f.lfHeight, f.lfWeight);
+    }
     say(L"\n");
 }
 
