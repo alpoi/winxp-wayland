@@ -7,6 +7,8 @@
   dev/vm/ctl drag X1 Y1 X2 Y2
   dev/vm/ctl down X Y | up X Y        press or release the left button at X,Y, moving there in
                                       steps from where the pointer is (a drag in parts)
+                                      click, drag, down and up take --ctrl and --shift: the
+                                      key is held while they run
   dev/vm/ctl scroll X Y N             scroll N notches down (negative: up) at X,Y
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
   dev/vm/ctl type TEXT                type text (US layout)
@@ -121,6 +123,33 @@ def button(qmp, name, down):
     qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": name}}])
 
 
+def modifier(qmp, qcode, down):
+    key = {"type": "qcode", "data": qcode}
+    qmp.cmd("input-send-event", events=[{"type": "key", "data": {"down": down, "key": key}}])
+
+
+# The pointer commands' options that hold a modifier.
+MODIFIERS = {"--ctrl": "ctrl", "--shift": "shift"}
+
+
+class Held:
+    """Hold the modifiers named in args (MODIFIERS) while the block runs."""
+
+    def __init__(self, qmp, args):
+        self.qmp = qmp
+        self.keys = [MODIFIERS[a] for a in args if a in MODIFIERS]
+
+    def __enter__(self):
+        for k in self.keys:
+            modifier(self.qmp, k, True)
+            time.sleep(0.03)
+
+    def __exit__(self, *_):
+        for k in reversed(self.keys):
+            time.sleep(0.03)
+            modifier(self.qmp, k, False)
+
+
 def press(qmp, name):
     button(qmp, name, True)
     time.sleep(0.05)
@@ -170,6 +199,8 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         usage(0 if argv else 1)
     cmd, args = argv[0], argv[1:]
+    flags = [a for a in args if a in MODIFIERS]
+    args = [a for a in args if a not in MODIFIERS]
 
     if cmd == "screenshot":
         os.makedirs(SHOTS, exist_ok=True)
@@ -186,9 +217,10 @@ def main(argv):
         pointer_to(qmp, x, y, screen_size(qmp))
         if cmd == "click":
             which = next((a for a in args[2:] if a in ("left", "right", "middle")), "left")
-            for _ in range(2 if "--double" in args else 1):
-                time.sleep(0.05)
-                press(qmp, which)
+            with Held(qmp, flags):
+                for _ in range(2 if "--double" in args else 1):
+                    time.sleep(0.05)
+                    press(qmp, which)
 
     elif cmd == "drag":
         if len(args) != 4:
@@ -197,14 +229,15 @@ def main(argv):
         qmp = Qmp()
         size = screen_size(qmp)
         pointer_to(qmp, x1, y1, size)
-        time.sleep(0.05)
-        button(qmp, "left", True)
-        steps = 10
-        for i in range(1, steps + 1):
-            time.sleep(0.03)
-            pointer_to(qmp, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, size)
-        time.sleep(0.05)
-        button(qmp, "left", False)
+        with Held(qmp, flags):
+            time.sleep(0.05)
+            button(qmp, "left", True)
+            steps = 10
+            for i in range(1, steps + 1):
+                time.sleep(0.03)
+                pointer_to(qmp, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, size)
+            time.sleep(0.05)
+            button(qmp, "left", False)
 
     elif cmd in ("down", "up"):
         if len(args) != 2:
@@ -218,8 +251,9 @@ def main(argv):
             time.sleep(0.03)
             sx, sy = start or (x, y)
             pointer_to(qmp, sx + (x - sx) * i // steps, sy + (y - sy) * i // steps, size)
-        time.sleep(0.05)
-        button(qmp, "left", cmd == "down")
+        with Held(qmp, flags):
+            time.sleep(0.05)
+            button(qmp, "left", cmd == "down")
 
     elif cmd == "scroll":
         if len(args) != 3:

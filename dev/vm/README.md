@@ -44,6 +44,7 @@ dev/vm/ctl wait                   # until the session is up
 dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
 dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
 dev/vm/ctl down 40 20             # press the left button there (up X Y releases it): a drag in parts
+dev/vm/ctl click 40 20 --ctrl     # click, drag, down and up hold Ctrl or Shift while they run
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
