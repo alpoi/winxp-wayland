@@ -43,6 +43,7 @@ To change the VM itself (memory, packages, the 800×600 screen), edit `nix/vm.ni
 dev/vm/ctl wait                   # until the session is up
 dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
 dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
+dev/vm/ctl down 40 20             # press the left button there (up X Y releases it): a drag in parts
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
@@ -71,7 +72,7 @@ To compare against the real thing, run XP itself from your own ISO in `extracted
 dev/vm/xp.sh                       # first run creates the disk and starts XP setup
 dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
 dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
-dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, scroll
+dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, down, up, scroll
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 dev/vm/xp.sh probe windows         # XP's own numbers, see below
 dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop`, as dev/vm/ctl record

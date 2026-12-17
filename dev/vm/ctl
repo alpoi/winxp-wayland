@@ -5,6 +5,8 @@
   dev/vm/ctl move X Y                 move the pointer to screen pixel X,Y
   dev/vm/ctl click X Y [right|middle] [--double]
   dev/vm/ctl drag X1 Y1 X2 Y2
+  dev/vm/ctl down X Y | up X Y        press or release the left button at X,Y, moving there in
+                                      steps from where the pointer is (a drag in parts)
   dev/vm/ctl scroll X Y N             scroll N notches down (negative: up) at X,Y
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
   dev/vm/ctl type TEXT                type text (US layout)
@@ -37,6 +39,8 @@ IMAGES = os.path.join(HERE, "images")
 MODE_FILE = os.path.join(IMAGES, "mode")
 # dev/vm/xp.sh points this at the XP VM's socket to reuse the pointer commands.
 QMP_SOCKET = os.environ.get("CTL_QMP_SOCKET") or os.path.join(IMAGES, "winxp-test.qmp")
+# QMP can't tell where the pointer is, so ctl remembers where it put it.
+POINTER = QMP_SOCKET + ".pointer"
 SHOTS = os.path.join(REPO, "extracted", "screenshots")
 ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
 
@@ -97,6 +101,20 @@ def pointer_to(qmp, x, y, size):
             {"type": "abs", "data": {"axis": "y", "value": round(y * ABS_MAX / (h - 1))}},
         ],
     )
+    with open(POINTER, "w") as f:
+        f.write(f"{x} {y}\n")
+
+
+def pointer_at():
+    """Where pointer_to last put the pointer, if it has since QEMU started."""
+    try:
+        if os.path.getmtime(POINTER) < os.path.getmtime(QMP_SOCKET):
+            return None
+        with open(POINTER) as f:
+            x, y = map(int, f.read().split())
+        return x, y
+    except (OSError, ValueError):
+        return None
 
 
 def button(qmp, name, down):
@@ -187,6 +205,21 @@ def main(argv):
             pointer_to(qmp, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, size)
         time.sleep(0.05)
         button(qmp, "left", False)
+
+    elif cmd in ("down", "up"):
+        if len(args) != 2:
+            usage()
+        qmp = Qmp()
+        size = screen_size(qmp)
+        x, y = int(args[0]), int(args[1])
+        start = pointer_at()
+        steps = 10 if start else 1
+        for i in range(1, steps + 1):
+            time.sleep(0.03)
+            sx, sy = start or (x, y)
+            pointer_to(qmp, sx + (x - sx) * i // steps, sy + (y - sy) * i // steps, size)
+        time.sleep(0.05)
+        button(qmp, "left", cmd == "down")
 
     elif cmd == "scroll":
         if len(args) != 3:

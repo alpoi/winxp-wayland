@@ -11,7 +11,8 @@ SCENE is a file in tools/scenes/ (or a path): one step per line, # starts a comm
                                   without any, the whole screen
   undo xp|vm|both COMMAND...      after the screenshot, put the VM back (also when a step fails)
   undo sleep SECONDS              pause between undo steps
-  include SCENE                   another scene's steps, undo steps and boxes, here
+  include SCENE                   another scene's steps and boxes, here; its undo steps after
+                                  this scene's own
 
 Each VM runs the steps on its own, XP's first, so delays hold on each. The screenshots are
 extracted/screenshots/compare-SCENE.png (XP) and vm-compare-SCENE.png (ours). --ours runs only
@@ -48,6 +49,8 @@ spec.loader.exec_module(screen_diff)
 
 def parse(path):
     steps, undo, boxes = [], [], []
+    # Undone after this scene's own undo steps, as they were done before its steps.
+    included_undo = []
     with open(path) as f:
         for n, line in enumerate(f, 1):
             words = shlex.split(line, comments=True)
@@ -57,7 +60,7 @@ def parse(path):
             kind, rest = words[0], words[1:]
             if kind == "include" and len(rest) == 1:
                 more = parse(os.path.join(os.path.dirname(path), rest[0]))
-                for mine, theirs in zip((steps, undo, boxes), more):
+                for mine, theirs in zip((steps, included_undo, boxes), more):
                     mine.extend(theirs)
             elif kind == "undo":
                 if rest[:1] == ["sleep"] and len(rest) == 2:
@@ -82,7 +85,7 @@ def parse(path):
                 boxes.append((name, (x, y, w, h), at))
             else:
                 sys.exit(f"{where}: can't read {line.strip()!r}")
-    return steps, undo, boxes
+    return steps, undo + included_undo, boxes
 
 
 def run(target, command):
