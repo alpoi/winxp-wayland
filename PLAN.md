@@ -219,7 +219,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 
 ## Next steps, in order
 
-1. **Desktop icons, continued.** Rubber-band and multiple selection (Ctrl, Shift, and dragging several), F2 to rename, the icons' and the desktop's right-click menus, Arrange Icons By, Auto Arrange and Align to Grid, info tips, drops from other programs, XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s). Measure each with `xp.sh probe items` and add scenes that include `desktop`. XP keeps its icons' places once one is moved: the `desktop` scene arranges them by name.
+1. **Desktop icons, continued.** Rubber-band and multiple selection (Ctrl, Shift, and dragging several), F2 to rename, the icons' and the desktop's right-click menus, the desktop menu's New submenu (Folder, Shortcut and file types; XP lists them from the registry's `ShellNew` keys, ours from Folder, Shortcut and the XDG templates folder), which creates the item at the clicked spot as "New Folder", "New Text Document.txt" and so on, numbered when taken, and starts renaming it, Arrange Icons By, Auto Arrange and Align to Grid, info tips, drops from other programs, XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s). Measure each with `xp.sh probe items` and add scenes that include `desktop`. XP keeps its icons' places once one is moved: the `desktop` scene arranges them by name.
 2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
