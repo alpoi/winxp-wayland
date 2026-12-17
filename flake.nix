@@ -73,24 +73,14 @@
             qemu
             p7zip
             cabextract
-            # tools/ is a uv project; uv.lock pins its Python packages, ruff and ty.
-            python3
-            uv
+            # tools/: Python with the packages its scripts import, and ruff and ty to check them.
+            (python3.withPackages (p: [
+              p.pillow # screen-diff.py and friends
+              p.numpy # match-sound.py
+            ]))
+            ruff
+            ty
           ];
-          # tools/.venv, from uv.lock, gives python3 (with Pillow and numpy), ruff and ty.
-          UV_PYTHON = "${pkgs.python3}/bin/python3";
-          UV_PYTHON_DOWNLOADS = "never";
-          # PyPI's wheels link libstdc++ (numpy) and zlib (Pillow), which Nix's Python doesn't bring.
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
-            pkgs.stdenv.cc.cc.lib
-            pkgs.zlib
-          ];
-          shellHook = ''
-            root="$(git rev-parse --show-toplevel)"
-            uv sync --quiet --project "$root/tools"
-            export VIRTUAL_ENV="$root/tools/.venv"
-            export PATH="$VIRTUAL_ENV/bin:$PATH"
-          '';
         };
       });
 

@@ -25,7 +25,7 @@ themes/{qt,cursors}/   (planned)
 shell/                 Rust GTK4 app: taskbar, Start menu, desktop surface and its icons, tray, clock, Run/Turn Off dialogs
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 greeter/  plymouth/  lock/   (planned)
-tools/                 a uv project: extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
+tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
 dev/                   nested-run script, NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
