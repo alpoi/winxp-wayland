@@ -93,9 +93,10 @@ dev/vm/xp.sh probe theme TaskBand::Toolbar 1 1   # an application's class, as lu
 dev/vm/xp.sh probe items HWND              # the buttons, items or menu items inside a toolbar, list view or popup menu
 dev/vm/xp.sh probe text menu '&All Programs'     # GDI's metrics, advances, ink and mnemonic underline for a font
 dev/vm/xp.sh probe text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT; or theme CLASS PART STATE
+dev/vm/xp.sh probe controls [close]         # open (or close) a window of scroll bars and progress bars at fixed values
 ```
 
-`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns (list views) and its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
+`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns (list views) and its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 

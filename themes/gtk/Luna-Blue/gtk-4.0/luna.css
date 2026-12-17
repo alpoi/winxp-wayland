@@ -92,3 +92,64 @@ button:disabled {
     url("../luna/button-disabled-right.png"),
     url("../luna/button-disabled-middle.png");
 }
+
+/* Scroll bars' arrow buttons: GTK 4's scroll bars have none, so the bitmaps are drawn at the
+ * scroll bar's ends, in its padding. They don't scroll, and show neither hot nor pressed. */
+scrollbar.vertical {
+  padding: 17px 0;
+  background-repeat: no-repeat;
+  background-position: 0 0, 0 100%;
+  background-image: url("../luna/scroll-up-normal.png"), url("../luna/scroll-down-normal.png");
+}
+
+scrollbar.vertical:disabled {
+  background-image: url("../luna/scroll-up-disabled.png"),
+    url("../luna/scroll-down-disabled.png");
+}
+
+scrollbar.horizontal {
+  padding: 0 17px;
+  background-repeat: no-repeat;
+  background-position: 0 0, 100% 0;
+  background-image: url("../luna/scroll-left-normal.png"), url("../luna/scroll-right-normal.png");
+}
+
+scrollbar.horizontal:disabled {
+  background-image: url("../luna/scroll-left-disabled.png"),
+    url("../luna/scroll-right-disabled.png");
+}
+
+/* Progress bars' track (see ../luna.css): in pieces, the corners as they are and the edges, one
+ * row or column each, stretched. The edges are 4px, but 3px at the far end. */
+progressbar trough {
+  background-origin: border-box;
+  background-repeat: no-repeat;
+}
+
+progressbar.horizontal trough {
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, 4px 0, 4px 100%, 0 4px, 100% 4px;
+  background-size: auto, auto, auto, auto, calc(100% - 8px) 4px, calc(100% - 8px) 3px,
+    4px calc(100% - 7px), 4px calc(100% - 7px);
+  background-image: url("../luna/progress-track-horizontal-top-left.png"),
+    url("../luna/progress-track-horizontal-top-right.png"),
+    url("../luna/progress-track-horizontal-bottom-left.png"),
+    url("../luna/progress-track-horizontal-bottom-right.png"),
+    url("../luna/progress-track-horizontal-top.png"),
+    url("../luna/progress-track-horizontal-bottom.png"),
+    url("../luna/progress-track-horizontal-left.png"),
+    url("../luna/progress-track-horizontal-right.png");
+}
+
+progressbar.vertical trough {
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, 4px 0, 4px 100%, 0 4px, 100% 4px;
+  background-size: auto, auto, auto, auto, calc(100% - 7px) 4px, calc(100% - 7px) 4px,
+    4px calc(100% - 8px), 3px calc(100% - 8px);
+  background-image: url("../luna/progress-track-vertical-top-left.png"),
+    url("../luna/progress-track-vertical-top-right.png"),
+    url("../luna/progress-track-vertical-bottom-left.png"),
+    url("../luna/progress-track-vertical-bottom-right.png"),
+    url("../luna/progress-track-vertical-top.png"),
+    url("../luna/progress-track-vertical-bottom.png"),
+    url("../luna/progress-track-vertical-left.png"),
+    url("../luna/progress-track-vertical-right.png");
+}

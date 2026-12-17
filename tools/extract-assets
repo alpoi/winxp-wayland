@@ -404,6 +404,57 @@ else
       frame=$((frame + 1))
     done
   done
+  # Scroll bars ([ScrollBar], measured on xp.sh probe controls). Arrow buttons: 16 frames of
+  # 17x17, up, down, left and right in the states normal, hot, pressed and disabled, each with
+  # its 9x9 glyph centred. The shaft is one row (vertical) or column repeated: 4 frames, the same
+  # states. The thumb is 15x22 (or 22x15), stretched within SizingMargins 5 to the bar's 17px
+  # by each pixel's centre, so it is fitted to 17 here; along the bar, its middle is a piece
+  # with a row more at each end, stretched under the ends (GTK 3 fades a stretched image's ends).
+  # The gripper, 8x8, is drawn unstretched in its middle.
+  frame=0
+  for arrow in up down left right; do
+    for state in normal hot pressed disabled; do
+      save_luna "$GTK_DIR" "BLUE_SCROLLARROWS_BMP=scroll-$arrow-$state.png --frame $frame/16 --glyph BLUE_SCROLLARROWGLYPHS_BMP"
+      frame=$((frame + 1))
+    done
+  done
+  frame=0
+  for state in normal hot pressed disabled; do
+    save_luna "$GTK_DIR" "BLUE_SCROLLSHAFTVERTICAL_BMP=scroll-shaft-vertical-$state.png --frame $frame/4 --rows 0:1"
+    save_luna "$GTK_DIR" "BLUE_SCROLLSHAFTHORIZONTAL_BMP=scroll-shaft-horizontal-$state.png --frame $frame/4 --cols 0:1"
+    fit=0:7,6:9,8:10,10:15
+    for piece in "start 0:5" "middle 4:18" "end 17:22"; do
+      read -r name range <<< "$piece"
+      save_luna "$GTK_DIR" "BLUE_SCROLLTHUMBVERTICAL_BMP=scroll-thumb-vertical-$state-$name.png --frame $frame/4 --cols $fit --rows $range"
+      save_luna "$GTK_DIR" "BLUE_SCROLLTHUMBHORIZONTAL_BMP=scroll-thumb-horizontal-$state-$name.png --frame $frame/4 --rows $fit --cols $range"
+    done
+    for axis in vertical horizontal; do
+      save_luna "$GTK_DIR" "BLUE_SCROLLTHUMBGRIPPER${axis^^}_BMP=scroll-gripper-$axis-$state.png --frame $frame/4 --transparent ff00ff"
+    done
+    frame=$((frame + 1))
+  done
+  # Progress bars ([Progress]): the track is a 9x19 (or 19x9) nine-slice whose middle is one
+  # color. Chunks are the first 6 columns (or rows) of a 10x12 bitmap, 2px apart: a tile of 8.
+  # GTK 3 draws the track whole, as a border image; GTK 4 in pieces, as its border image's
+  # stretched slices blend with their neighbours. Its edges are 4px, but 3px at the far end.
+  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal.png"
+  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical.png"
+  for piece in \
+    "top-left 0:4 0:4" "top 4:5 0:4" "top-right 5:9 0:4" "left 0:4 4:5" "right 5:9 4:5" \
+    "bottom-left 0:4 16:19" "bottom 4:5 16:19" "bottom-right 5:9 16:19"
+  do
+    read -r name cols rows <<< "$piece"
+    save_luna "$GTK_DIR" "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal-$name.png --cols $cols --rows $rows"
+  done
+  for piece in \
+    "top-left 0:4 0:4" "top 4:5 0:4" "top-right 16:19 0:4" "left 0:4 4:5" "right 16:19 4:5" \
+    "bottom-left 0:4 5:9" "bottom 4:5 5:9" "bottom-right 16:19 5:9"
+  do
+    read -r name cols rows <<< "$piece"
+    save_luna "$GTK_DIR" "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical-$name.png --cols $cols --rows $rows"
+  done
+  save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNK_BMP=progress-chunk-horizontal.png --cols 0:6 --width 8"
+  save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png --rows 0:6 --height 8"
   # The Start button's flag: a 32-bit bitmap with straight (not premultiplied) alpha, drawn at
   # 10,5 in the button.
   if [[ -n "$explorer" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$explorer" 2 143 "$LUNA_DIR/start-flag.png" >/dev/null 2>&1; then

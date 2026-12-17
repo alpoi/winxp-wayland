@@ -25,10 +25,13 @@
  *   items HWND                 the items inside a toolbar (ToolbarWindow32), list view
  *                              (SysListView32) or popup menu (#32768): index, X,Y WxH, state,
  *                              "text"
+ *   controls [close]           open (or close) a window of scroll bars and progress bars at
+ *                              fixed values, and print its tree as windows HWND does
  *   quit                       exit
  *
- * It is freestanding: no C runtime, only kernel32, user32, gdi32 and uxtheme, so it imports
- * nothing XP lacks. Copyright (C) 2026 winxp-wayland contributors. GPL-3.0-or-later.
+ * It is freestanding: no C runtime, only kernel32, user32, gdi32, uxtheme and comctl32, so it
+ * imports nothing XP lacks. Its manifest (probe.rc) asks for comctl32 6, the themed controls.
+ * Copyright (C) 2026 winxp-wayland contributors. GPL-3.0-or-later.
  */
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0501
@@ -758,6 +761,102 @@ static void cmd_items(int argc, WCHAR **argv) {
     remote_close(&r);
 }
 
+/* --- Controls --- */
+
+/* A window of common controls at fixed values, for the GTK theme to be compared with
+ * (dev/vm/gtk-test.py controls lays out the same). Its own thread runs the window, as the main
+ * one waits on the serial port. Positions are in the client area. */
+static const struct {
+    const WCHAR *cls;
+    DWORD style;
+    int x, y, w, h;
+    int max, page, pos; /* a scroll bar's range is 0..max; a progress bar's 0..100, its page 0 */
+} controls[] = {
+    {L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
+    {L"SCROLLBAR", SBS_VERT, 37, 10, 17, 150, 0, 1, 0}, /* nothing to scroll: disabled */
+    {L"SCROLLBAR", SBS_VERT, 64, 10, 17, 150, 999, 10, 500}, /* the smallest thumb */
+    {L"SCROLLBAR", SBS_HORZ, 91, 10, 200, 17, 99, 20, 30},
+    {L"SCROLLBAR", SBS_HORZ, 91, 37, 200, 17, 0, 1, 0},
+    {L"SCROLLBAR", SBS_HORZ, 91, 64, 200, 17, 999, 10, 500},
+    {PROGRESS_CLASSW, 0, 91, 91, 200, 18, 0, 0, 0},
+    {PROGRESS_CLASSW, 0, 91, 119, 200, 18, 0, 0, 37},
+    {PROGRESS_CLASSW, 0, 91, 147, 200, 18, 0, 0, 100},
+    {PROGRESS_CLASSW, PBS_VERTICAL, 301, 10, 18, 150, 0, 0, 37},
+};
+
+static HWND controls_win;
+
+static LRESULT CALLBACK controls_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) {
+        controls_win = NULL;
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+static DWORD WINAPI controls_thread(LPVOID ready) {
+    INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS};
+    WNDCLASSW wc = {0};
+    RECT r = {0, 0, 330, 175};
+    DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+    MSG m;
+    unsigned i;
+    InitCommonControlsEx(&icc);
+    wc.lpfnWndProc = controls_proc;
+    wc.hInstance = GetModuleHandleW(NULL);
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.lpszClassName = L"XpProbeControls";
+    RegisterClassW(&wc);
+    AdjustWindowRectEx(&r, style, FALSE, 0);
+    controls_win = CreateWindowExW(0, wc.lpszClassName, L"Controls", style, 100, 100,
+                                   r.right - r.left, r.bottom - r.top, NULL, NULL,
+                                   wc.hInstance, NULL);
+    for (i = 0; i < sizeof controls / sizeof *controls; i++) {
+        HWND c = CreateWindowExW(0, controls[i].cls, NULL, WS_CHILD | WS_VISIBLE | controls[i].style,
+                                 controls[i].x, controls[i].y, controls[i].w, controls[i].h,
+                                 controls_win, NULL, wc.hInstance, NULL);
+        if (!controls[i].page) {
+            SendMessageW(c, PBM_SETRANGE32, 0, 100);
+            SendMessageW(c, PBM_SETPOS, controls[i].pos, 0);
+        } else {
+            SCROLLINFO si = {sizeof si, SIF_ALL | SIF_DISABLENOSCROLL, 0, controls[i].max,
+                             controls[i].page, controls[i].pos, 0};
+            SetScrollInfo(c, SB_CTL, &si, FALSE);
+            /* A control isn't disabled by SIF_DISABLENOSCROLL, as a window's scroll bar is. */
+            if (controls[i].page > controls[i].max) EnableScrollBar(c, SB_CTL, ESB_DISABLE_BOTH);
+        }
+    }
+    ShowWindow(controls_win, SW_SHOW);
+    SetEvent(ready);
+    while (GetMessageW(&m, NULL, 0, 0) > 0) {
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
+    return 0;
+}
+
+static void cmd_controls(int argc, WCHAR **argv) {
+    if (argc > 1 && !lstrcmpW(argv[1], L"close")) {
+        if (controls_win) PostMessageW(controls_win, WM_CLOSE, 0, 0);
+        return;
+    }
+    if (!controls_win) {
+        HANDLE ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+        CloseHandle(CreateThread(NULL, 0, controls_thread, ready, 0, NULL));
+        WaitForSingleObject(ready, 5000);
+        CloseHandle(ready);
+    }
+    if (controls_win) {
+        tree_depth = 0;
+        tree(controls_win);
+    } else {
+        say(L"error: no window\n");
+    }
+}
+
+
 /* --- Main loop --- */
 
 /* Split a line into words; "quoted words" may hold spaces. rest[i] is the line as sent from
@@ -793,6 +892,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"theme")) cmd_theme(argc, argv);
     else if (!lstrcmpW(argv[0], L"text")) cmd_text(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
+    else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");
         flush();

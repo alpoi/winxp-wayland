@@ -1,0 +1,13 @@
+# As gtk3-controls, with the pointer over the first horizontal scroll bar's right arrow (a
+# pressed one is beyond the VMs' tools).
+xp probe controls
+vm run gtk-test --gtk 3 controls
+sleep 2
+xp move 384 146
+xp move 385 147
+vm move 517 228
+sleep 1
+diff right 377 139 17 17 --at 509,220
+diff left 194 139 17 17 --at 326,220
+undo xp probe controls close
+undo vm kill gtk-test

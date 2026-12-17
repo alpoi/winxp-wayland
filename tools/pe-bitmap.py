@@ -8,7 +8,7 @@ Standard library only.
   pe-bitmap.py list FILE                          list resource types and names
   pe-bitmap.py save FILE TYPE NAME OUT.png [--transparent RRGGBB] [--frame I/N]
                                              [--rows RANGES] [--cols RANGES]
-                                             [--glyph NAME] [--height H]
+                                             [--glyph NAME] [--height H] [--width W]
   pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
   pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
@@ -25,7 +25,8 @@ NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
 --glyph NAME draws bitmap NAME centred over the image, after --frame (taking the same frame of
   NAME's stacked frames) and before --rows and --cols. Its magenta is transparent. This is how
   XP draws a caption button: a background with a glyph on it.
---height H then pads the image with transparent rows to H rows.
+--height H then pads the image with transparent rows to H rows, and --width W with transparent
+  columns to W columns: the gap between tiles, as between a progress bar's chunks.
 """
 
 import struct
@@ -270,6 +271,10 @@ def main(argv):
         pad = int(opts[opts.index("--height") + 1]) - height
         rows = rows + [[(0, 0, 0, 0)] * width for _ in range(pad)]
         height += pad
+    if "--width" in opts:
+        pad = int(opts[opts.index("--width") + 1]) - width
+        rows = [list(row) + [(0, 0, 0, 0)] * pad for row in rows]
+        width += pad
     write_png(out, width, height, rows)
 
 

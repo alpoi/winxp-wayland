@@ -101,12 +101,12 @@ scrollbar {
   background-color: #f7f7f3;
 }
 
-scrollbar.vertical > range > trough > slider {
+scrollbar.vertical slider {
   min-width: 15px;
   min-height: 8px;
 }
 
-scrollbar.horizontal > range > trough > slider {
+scrollbar.horizontal slider {
   min-width: 8px;
   min-height: 15px;
 }

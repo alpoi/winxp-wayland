@@ -1,0 +1,2 @@
+/* xpprobe's manifest: comctl32 6, so the controls it opens (probe.c, controls) are themed. */
+1 24 "probe.manifest"

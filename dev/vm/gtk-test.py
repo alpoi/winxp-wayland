@@ -3,6 +3,7 @@
 
   gtk-test [--gtk 3|4] find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
   gtk-test [--gtk 3|4] notepad    Notepad's window: its menu bar over an empty text view
+  gtk-test [--gtk 3|4] controls   scroll bars and progress bars, as xp.sh probe controls opens
   gtk-test [--gtk 3|4] settings   print the GTK settings the session gives programs
 
 Run it in the test VM's session with dev/vm/ctl run gtk-test ...; nix/vm.nix wraps it with
@@ -19,7 +20,7 @@ version = "4.0"
 if args[:1] == ["--gtk"] and len(args) > 1:
     version = {"3": "3.0", "4": "4.0"}[args[1]]
     args = args[2:]
-if len(args) != 1 or args[0] not in ("find", "notepad", "settings"):
+if len(args) != 1 or args[0] not in ("find", "notepad", "controls", "settings"):
     sys.exit(__doc__.strip())
 gi.require_version("Gtk", version)
 gi.require_version("Gdk", version)
@@ -212,6 +213,32 @@ def notepad():
     return win
 
 
+def controls():
+    # As dev/vm/xp-probe/probe.c's controls window: client 330x175. A Win32 scroll bar's range
+    # 0..max is upper max + 1 here, and one with nothing to scroll is disabled.
+    win = window("Controls", 330, 175)
+    items = []
+    for orientation, x, y, w, h in [
+        (Gtk.Orientation.VERTICAL, 10, 10, 17, 150),
+        (Gtk.Orientation.VERTICAL, 37, 10, 17, 150),
+        (Gtk.Orientation.VERTICAL, 64, 10, 17, 150),
+        (Gtk.Orientation.HORIZONTAL, 91, 10, 200, 17),
+        (Gtk.Orientation.HORIZONTAL, 91, 37, 200, 17),
+        (Gtk.Orientation.HORIZONTAL, 91, 64, 200, 17),
+    ]:
+        upper, page, value = [(100, 20, 30), (1, 1, 0), (1000, 10, 500)][len(items) % 3]
+        adjustment = Gtk.Adjustment(value=value, lower=0, upper=upper, page_size=page)
+        bar = Gtk.Scrollbar(orientation=orientation, adjustment=adjustment)
+        bar.set_sensitive(upper > page)
+        items.append((bar, x, y, w, h))
+    for y, fraction in [(91, 0), (119, 0.37), (147, 1)]:
+        items.append((Gtk.ProgressBar(fraction=fraction), 91, y, 200, 18))
+    vertical = Gtk.ProgressBar(fraction=0.37, orientation=Gtk.Orientation.VERTICAL, inverted=True)
+    items.append((vertical, 301, 10, 18, 150))
+    fixed(win, items)
+    return win
+
+
 def settings():
     if GTK4:
         Gtk.init()
@@ -232,7 +259,7 @@ def quit():
 if args[0] == "settings":
     settings()
     sys.exit()
-win = {"find": find, "notepad": notepad}[args[0]]()
+win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()
 if GTK4:
     loop = GLib.MainLoop()
     win.present()

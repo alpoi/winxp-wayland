@@ -1,0 +1,13 @@
+# As gtk3-controls, with the pointer over the first vertical scroll bar's thumb. GTK places the
+# thumb 1px before XP's (it rounds down, XP to nearest), so the box is 1px higher here.
+# XP sometimes misses a single move, so its pointer moves twice.
+xp probe controls
+vm run gtk-test --gtk 3 controls
+sleep 2
+xp move 120 201
+xp move 121 202
+vm move 253 282
+sleep 1
+diff thumb 113 191 17 23 --at 245,271
+undo xp probe controls close
+undo vm kill gtk-test

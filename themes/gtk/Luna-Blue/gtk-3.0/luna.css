@@ -47,3 +47,111 @@ button:disabled {
   border-image-source: url("../luna/button-disabled.png");
   background-image: url("../luna/button-disabled-middle.png");
 }
+
+/* Scroll bars' arrow buttons: GTK 3's steppers, 17x17 bitmaps. Not the push buttons' drawing.
+ * GTK disables a stepper that can go no further, where XP keeps it: only a disabled scroll bar
+ * greys its arrows. .up and .down are left and right in a horizontal scroll bar. */
+scrollbar {
+  -GtkScrollbar-has-backward-stepper: true;
+  -GtkScrollbar-has-forward-stepper: true;
+}
+
+scrollbar button,
+scrollbar button:hover,
+scrollbar button:active,
+scrollbar button:disabled {
+  min-width: 17px;
+  min-height: 17px;
+  padding: 0;
+  border-image-source: none;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: auto;
+  background-clip: border-box;
+  -gtk-icon-source: none;
+}
+
+scrollbar.vertical button.up,
+scrollbar.vertical button.up:disabled {
+  background-image: url("../luna/scroll-up-normal.png");
+}
+
+scrollbar.vertical button.up:hover {
+  background-image: url("../luna/scroll-up-hot.png");
+}
+
+scrollbar.vertical button.up:active {
+  background-image: url("../luna/scroll-up-pressed.png");
+}
+
+scrollbar.vertical:disabled button.up {
+  background-image: url("../luna/scroll-up-disabled.png");
+}
+
+scrollbar.vertical button.down,
+scrollbar.vertical button.down:disabled {
+  background-image: url("../luna/scroll-down-normal.png");
+}
+
+scrollbar.vertical button.down:hover {
+  background-image: url("../luna/scroll-down-hot.png");
+}
+
+scrollbar.vertical button.down:active {
+  background-image: url("../luna/scroll-down-pressed.png");
+}
+
+scrollbar.vertical:disabled button.down {
+  background-image: url("../luna/scroll-down-disabled.png");
+}
+
+scrollbar.horizontal button.up,
+scrollbar.horizontal button.up:disabled {
+  background-image: url("../luna/scroll-left-normal.png");
+}
+
+scrollbar.horizontal button.up:hover {
+  background-image: url("../luna/scroll-left-hot.png");
+}
+
+scrollbar.horizontal button.up:active {
+  background-image: url("../luna/scroll-left-pressed.png");
+}
+
+scrollbar.horizontal:disabled button.up {
+  background-image: url("../luna/scroll-left-disabled.png");
+}
+
+scrollbar.horizontal button.down,
+scrollbar.horizontal button.down:disabled {
+  background-image: url("../luna/scroll-right-normal.png");
+}
+
+scrollbar.horizontal button.down:hover {
+  background-image: url("../luna/scroll-right-hot.png");
+}
+
+scrollbar.horizontal button.down:active {
+  background-image: url("../luna/scroll-right-pressed.png");
+}
+
+scrollbar.horizontal:disabled button.down {
+  background-image: url("../luna/scroll-right-disabled.png");
+}
+
+/* Progress bars' track: a border image (see ../luna.css). */
+progressbar trough {
+  border-image-repeat: stretch;
+}
+
+progressbar.horizontal trough {
+  border-image-source: url("../luna/progress-track-horizontal.png");
+  border-image-slice: 4 4 3 4;
+  border-image-width: 4px 4px 3px 4px;
+}
+
+progressbar.vertical trough {
+  border-image-source: url("../luna/progress-track-vertical.png");
+  border-image-slice: 4 3 4 4;
+  border-image-width: 4px 3px 4px 4px;
+}

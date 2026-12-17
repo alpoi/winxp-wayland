@@ -1,0 +1,20 @@
+# Scroll bars and progress bars at fixed values (dev/vm/xp.sh probe controls) against the same
+# in GTK 3 (dev/vm/gtk-test.py --gtk 3 controls). labwc centres the window: its client area
+# at 235,210, XP's at 103,129, so ours is 132,81 further.
+xp probe controls
+vm run gtk-test --gtk 3 controls
+sleep 2
+both move 700 560
+sleep 1
+diff vscroll 113 139 17 150 --at 245,220
+diff vdisabled 140 139 17 150 --at 272,220
+diff vsmall 167 139 17 150 --at 299,220
+diff hscroll 194 139 200 17 --at 326,220
+diff hdisabled 194 166 200 17 --at 326,247
+diff hsmall 194 193 200 17 --at 326,274
+diff progress0 194 220 200 18 --at 326,301
+diff progress37 194 248 200 18 --at 326,329
+diff progress100 194 276 200 18 --at 326,357
+diff vprogress 404 139 18 150 --at 536,220
+undo xp probe controls close
+undo vm kill gtk-test

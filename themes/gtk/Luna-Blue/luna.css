@@ -125,3 +125,156 @@ radio:checked:active {
 radio:checked:disabled {
   background-image: url("luna/radio-checked-disabled.png");
 }
+
+
+/* Scroll bars ([ScrollBar]), measured on dev/vm/xp.sh probe controls. Each GTK draws the arrow
+ * buttons its own way (gtk-3.0/luna.css, gtk-4.0/luna.css). The shaft is one row (or column)
+ * repeated. The thumb is its ends, 4px each, over its middle stretched (XP stretches the
+ * middle 12 rows by nearest neighbour; a linear stretch comes within 3 levels), and the
+ * gripper centred, rounded down, where the thumb's ends leave room for it. GTK doesn't round a
+ * background's position, so the gripper is half a pixel back: sharp on a thumb of odd length,
+ * blurred on one of even length. A scroll bar with nothing to scroll is disabled, with no
+ * thumb. */
+scrollbar trough {
+  border: none;
+  background-color: transparent;
+}
+
+scrollbar.vertical trough {
+  background-repeat: repeat-y;
+  background-image: url("luna/scroll-shaft-vertical-normal.png");
+}
+
+scrollbar.horizontal trough {
+  background-repeat: repeat-x;
+  background-image: url("luna/scroll-shaft-horizontal-normal.png");
+}
+
+scrollbar.vertical:disabled trough {
+  background-image: url("luna/scroll-shaft-vertical-disabled.png");
+}
+
+scrollbar.horizontal:disabled trough {
+  background-image: url("luna/scroll-shaft-horizontal-disabled.png");
+}
+
+scrollbar slider {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-clip: content-box, border-box, border-box, border-box;
+}
+
+scrollbar.vertical slider {
+  min-width: 17px;
+  min-height: 0;
+  padding: 4px 0;
+  background-position: 4px calc(50% - 0.5px), 0 0, 0 100%, 0 4px;
+  background-size: auto, auto, auto, 100% calc(100% - 8px);
+  background-image: url("luna/scroll-gripper-vertical-normal.png"),
+    url("luna/scroll-thumb-vertical-normal-start.png"),
+    url("luna/scroll-thumb-vertical-normal-end.png"),
+    url("luna/scroll-thumb-vertical-normal-middle.png");
+}
+
+scrollbar.vertical slider:hover {
+  background-image: url("luna/scroll-gripper-vertical-hot.png"),
+    url("luna/scroll-thumb-vertical-hot-start.png"),
+    url("luna/scroll-thumb-vertical-hot-end.png"),
+    url("luna/scroll-thumb-vertical-hot-middle.png");
+}
+
+scrollbar.vertical slider:active {
+  background-image: url("luna/scroll-gripper-vertical-pressed.png"),
+    url("luna/scroll-thumb-vertical-pressed-start.png"),
+    url("luna/scroll-thumb-vertical-pressed-end.png"),
+    url("luna/scroll-thumb-vertical-pressed-middle.png");
+}
+
+scrollbar.horizontal slider {
+  min-width: 0;
+  min-height: 17px;
+  padding: 0 4px;
+  background-position: calc(50% - 0.5px) 4px, 0 0, 100% 0, 4px 0;
+  background-size: auto, auto, auto, calc(100% - 8px) 100%;
+  background-image: url("luna/scroll-gripper-horizontal-normal.png"),
+    url("luna/scroll-thumb-horizontal-normal-start.png"),
+    url("luna/scroll-thumb-horizontal-normal-end.png"),
+    url("luna/scroll-thumb-horizontal-normal-middle.png");
+}
+
+scrollbar.horizontal slider:hover {
+  background-image: url("luna/scroll-gripper-horizontal-hot.png"),
+    url("luna/scroll-thumb-horizontal-hot-start.png"),
+    url("luna/scroll-thumb-horizontal-hot-end.png"),
+    url("luna/scroll-thumb-horizontal-hot-middle.png");
+}
+
+scrollbar.horizontal slider:active {
+  background-image: url("luna/scroll-gripper-horizontal-pressed.png"),
+    url("luna/scroll-thumb-horizontal-pressed-start.png"),
+    url("luna/scroll-thumb-horizontal-pressed-end.png"),
+    url("luna/scroll-thumb-horizontal-pressed-middle.png");
+}
+
+scrollbar:disabled slider {
+  background-image: none;
+}
+
+
+/* Progress bars ([Progress]): the track is a nine-slice over white, its middle being one color;
+ * each GTK draws it its own way (gtk-3.0/luna.css, gtk-4.0/luna.css). The border, transparent
+ * under the image, puts the chunks in place (GTK 3 ignores the trough's padding when it places
+ * them). Chunks start 4px in from the track's start and 3px from its sides, and run to 1px from
+ * its end: a tile of a 6px chunk and a 2px gap, repeated. XP fills whole chunks, rounding up
+ * (MulDiv of the position by the whole bar's length), where GTK stops at its fraction of the
+ * inside, so the last chunk can come out cut short. */
+progressbar trough {
+  padding: 0;
+  border-style: solid;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: #ffffff;
+  background-image: none;
+}
+
+/* The trough's size is its own: GTK centres the progress in it. */
+progressbar.horizontal trough {
+  min-width: 0;
+  min-height: 12px;
+  border-width: 3px 1px 3px 4px;
+}
+
+progressbar.vertical trough {
+  min-width: 12px;
+  min-height: 0;
+  border-width: 1px 3px 4px;
+}
+
+progressbar progress {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+progressbar.horizontal progress {
+  min-width: 0;
+  min-height: 12px;
+  background-repeat: repeat-x;
+  background-image: url("luna/progress-chunk-horizontal.png");
+}
+
+/* Chunks fill from the bottom: the tile's gap hangs off the bottom, so a chunk ends there. */
+progressbar.vertical progress {
+  min-width: 12px;
+  min-height: 0;
+  background-repeat: repeat-y;
+  background-position: 0 calc(100% + 2px);
+  background-image: url("luna/progress-chunk-vertical.png");
+}
