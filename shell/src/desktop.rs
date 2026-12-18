@@ -739,7 +739,7 @@ fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<S
                 let s = state.borrow();
                 match s.focused.filter(|i| s.selected.contains(i)) {
                     Some(i) => icon_menu(&area, &edit, &state, &s, i),
-                    None => desktop_menu(&area, &state),
+                    None => desktop_menu(&area, &edit, &state, (x, y)),
                 }
             };
             popup_menu::popup_at(&area, x, y, entries);
@@ -748,9 +748,15 @@ fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<S
     area.add_controller(click);
 }
 
-/// The desktop's own menu, XP's items (`xp.sh probe items`). Arranging by anything but name,
-/// pasting and making new items are still to come; Properties would be the display's.
-fn desktop_menu(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> Vec<Entry> {
+/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Arranging by
+/// anything but name, pasting and shortcuts are still to come; Properties would be the
+/// display's.
+fn desktop_menu(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    at: (f64, f64),
+) -> Vec<Entry> {
     let item =
         |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
     let off = |label| item(label, false, Box::new(|| {}));
@@ -796,10 +802,158 @@ fn desktop_menu(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> Vec<Entr
         off("_Paste"),
         off("Paste _Shortcut"),
         Entry::Separator,
-        Entry::Item(MenuItem::submenu("Ne_w", false, Vec::new())),
+        Entry::Item(MenuItem::submenu(
+            "Ne_w",
+            true,
+            new_menu(area, edit, state, at),
+        )),
         Entry::Separator,
         off("P_roperties"),
     ]
+}
+
+/// The New submenu: a folder, a shortcut (still to come: XP's Create Shortcut wizard), then a
+/// file from each of the templates folder's files, by name, as XP lists its `ShellNew` types.
+fn new_menu(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    at: (f64, f64),
+) -> Vec<Entry> {
+    let new = |label: String, icon: gio::Icon, make: Box<dyn Fn() -> Option<gio::File>>| {
+        let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
+        Entry::Item(MenuItem {
+            icon: Some(icon),
+            ..MenuItem::new(label, true, move || {
+                if let Some(file) = make() {
+                    created(&area, &edit, &state, &file, at);
+                }
+            })
+        })
+    };
+    let mut entries = vec![
+        new(
+            "_Folder".into(),
+            themed("folder"),
+            Box::new(|| {
+                let file = new_file("New Folder", "");
+                file.make_directory(None::<&gio::Cancellable>)
+                    .map_err(|e| eprintln!("winxp-shell: cannot make {}: {e}", file.uri()))
+                    .ok()
+                    .map(|()| file)
+            }),
+        ),
+        Entry::Item(MenuItem {
+            icon: Some(themed("emblem-symbolic-link")),
+            ..MenuItem::new("_Shortcut", false, || {})
+        }),
+    ];
+    let templates = templates();
+    if !templates.is_empty() {
+        entries.push(Entry::Separator);
+    }
+    for (template, info) in templates {
+        let name = info.display_name();
+        let (stem, ext) = name
+            .rsplit_once('.')
+            .filter(|(stem, _)| !stem.is_empty())
+            .map_or((name.as_str(), String::new()), |(stem, ext)| {
+                (stem, format!(".{ext}"))
+            });
+        let label = stem.replace('_', "__");
+        let stem = format!("New {stem}");
+        // By its name: GIO calls an empty file, as XP's templates are, a zero-size one.
+        let (content_type, _) = gio::content_type_guess(Some(name.as_str()), None);
+        let icon = gio::content_type_get_icon(&content_type);
+        entries.push(new(
+            label,
+            icon,
+            Box::new(move || {
+                let file = new_file(&stem, &ext);
+                template
+                    .copy(
+                        &file,
+                        gio::FileCopyFlags::NONE,
+                        None::<&gio::Cancellable>,
+                        None,
+                    )
+                    .map_err(|e| eprintln!("winxp-shell: cannot make {}: {e}", file.uri()))
+                    .ok()
+                    .map(|()| file)
+            }),
+        ));
+    }
+    entries
+}
+
+/// The templates folder's files, by name: what the New submenu makes besides folders.
+fn templates() -> Vec<(gio::File, gio::FileInfo)> {
+    let Some(dir) = glib::user_special_dir(glib::UserDirectory::Templates) else {
+        return Vec::new();
+    };
+    let dir = gio::File::for_path(dir);
+    let Ok(entries) = dir.enumerate_children(
+        "standard::*",
+        gio::FileQueryInfoFlags::NONE,
+        None::<&gio::Cancellable>,
+    ) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter(|info| {
+            !info.is_hidden() && !info.is_backup() && info.file_type() == gio::FileType::Regular
+        })
+        .map(|info| (dir.child(info.name()), info))
+        .collect();
+    files.sort_by(|(_, a), (_, b)| logical_cmp(&a.display_name(), &b.display_name()));
+    files
+}
+
+/// A file in the desktop folder named `stem` and `ext` that isn't there yet, numbered as XP
+/// numbers them: "New Folder", "New Folder (2)", "New Folder (3)" ...
+fn new_file(stem: &str, ext: &str) -> gio::File {
+    let dir = desktop_dir();
+    let name = |n: u32| match n {
+        1 => format!("{stem}{ext}"),
+        n => format!("{stem} ({n}){ext}"),
+    };
+    (1..)
+        .map(|n| dir.child(name(n)))
+        .find(|file| !file.query_exists(None::<&gio::Cancellable>))
+        .unwrap_or_else(|| dir.child(name(1)))
+}
+
+/// A new icon's file was made from the menu opened at `at`: XP puts the icon in the cell
+/// nearest that point, as if its top-left corner were there, unless another icon has it,
+/// selects it alone and renames it.
+fn created(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    file: &gio::File,
+    at: (f64, f64),
+) {
+    let Some(key) = file.basename().map(|b| b.to_string_lossy().into_owned()) else {
+        return;
+    };
+    let i = {
+        let mut s = state.borrow_mut();
+        if let Some(grid) = s.grid {
+            let cell = grid.snap(at.0 as i32, at.1 as i32);
+            if !s.cells.values().any(|&c| c == cell) {
+                s.cells.insert(key.clone(), cell);
+            }
+        }
+        reload(area, &mut s);
+        let Some(i) = s.items.iter().position(|it| it.key == key) else {
+            return;
+        };
+        s.selected = BTreeSet::from([i]);
+        (s.focused, s.anchor) = (Some(i), Some(i));
+        i
+    };
+    begin_rename(area, edit, state, i);
 }
 
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind

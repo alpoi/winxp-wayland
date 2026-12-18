@@ -16,6 +16,7 @@
   labwc,
   libcanberra-gtk3,
   fontconfig,
+  xdg-user-dirs,
 }:
 
 let
@@ -67,6 +68,7 @@ stdenv.mkDerivation {
           libcanberra-gtk3
           fontconfig
           dconf
+          xdg-user-dirs
         ]
       }:$out/bin
   '';

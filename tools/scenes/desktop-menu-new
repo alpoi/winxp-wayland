@@ -1,0 +1,14 @@
+# The desktop menu's New submenu, opened by resting the pointer on it: Folder and Shortcut,
+# then a file of each type, each with its small icon. XP's types are its registry's; ours are
+# the templates folder's, so this puts two of XP's there (the widest label sets the width):
+# ours list Compressed (zipped) Folder and Text Document, by name, where XP's are 7th and 5th.
+vm run touch '/home/winxp/Templates/Compressed (zipped) Folder.zip' '/home/winxp/Templates/Text Document.txt'
+include desktop-menu
+both move 450 397
+sleep 1.5
+diff folder 521 386 199 22
+diff text 521 512 199 19 --at 521,455
+diff zipped 521 550 199 19 --at 521,436
+undo both key esc
+undo sleep 0.3
+undo vm run rm '/home/winxp/Templates/Compressed (zipped) Folder.zip' '/home/winxp/Templates/Text Document.txt'

@@ -430,6 +430,17 @@ popover.xp-menu > contents {
   color: inherit;
   margin-bottom: 2px;
 }
+/* Explorer's owner-drawn items (the New submenu's): 19px, the text centred, and black when
+   selected. */
+.xp-menu button.icon {
+  min-height: 19px;
+}
+.xp-menu button.icon.selected:not(.disabled) {
+  color: #000;
+}
+.xp-menu button.icon label {
+  margin-bottom: 0;
+}
 .xp-menu .separator {
   min-height: 1px;
   margin: 3px 1px 5px 1px;

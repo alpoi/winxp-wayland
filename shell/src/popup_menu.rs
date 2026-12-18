@@ -13,12 +13,17 @@
 //! items, measured against XP's desktop menu (`xp.sh probe items`): a submenu's arrow is a 4x7
 //! triangle 6px from the item's right edge, within the 21px after the labels, so it adds no
 //! width; a checked item's mark sits in the 17px before the label.
+//!
+//! Items with icons are drawn as Explorer owner-draws its New submenu's (`xp.sh probe items`):
+//! 19px tall, the 16px icon 6px in and 1px down, the text 28px in, centred vertically, and 31px
+//! after the widest label; their mnemonics are always underlined, and a selected item's text
+//! stays black.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib, pango};
 
 use crate::all_programs::{SHOW_DELAY, Selection};
 
@@ -108,10 +113,12 @@ fn fill(
 }
 
 pub struct Item {
-    /// The label, its mnemonic after `_`.
-    pub label: &'static str,
+    /// The label, its mnemonic after `_`; `__` is a `_` itself.
+    pub label: String,
     pub accel: Option<&'static str>,
     pub glyph: Option<Glyph>,
+    /// A 16px icon before the label, as in Explorer's owner-drawn items.
+    pub icon: Option<gio::Icon>,
     pub enabled: bool,
     /// Drawn in bold: what double-clicking would do.
     pub default: bool,
@@ -124,11 +131,12 @@ pub struct Item {
 
 impl Item {
     /// A plain item: no accelerator, glyph or submenu.
-    pub fn new(label: &'static str, enabled: bool, action: impl Fn() + 'static) -> Self {
+    pub fn new(label: impl Into<String>, enabled: bool, action: impl Fn() + 'static) -> Self {
         Item {
-            label,
+            label: label.into(),
             accel: None,
             glyph: None,
+            icon: None,
             enabled,
             default: false,
             checked: false,
@@ -138,7 +146,7 @@ impl Item {
     }
 
     /// An item that opens a submenu of `entries`.
-    pub fn submenu(label: &'static str, enabled: bool, entries: Vec<Entry>) -> Self {
+    pub fn submenu(label: impl Into<String>, enabled: bool, entries: Vec<Entry>) -> Self {
         Item {
             submenu: Some(entries),
             ..Item::new(label, enabled, || {})
@@ -149,6 +157,23 @@ impl Item {
 pub enum Entry {
     Item(Item),
     Separator,
+}
+
+/// A label as it shows, without its `_` markers, and the byte range of its mnemonic.
+pub fn parse_label(label: &str) -> (String, Option<(usize, usize)>) {
+    let mut text = String::with_capacity(label.len());
+    let mut mnemonic = None;
+    let mut chars = label.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '_' {
+            text.push(c);
+        } else if chars.peek() == Some(&'_') {
+            text.push(chars.next().unwrap_or('_'));
+        } else if let Some(&m) = chars.peek().filter(|_| mnemonic.is_none()) {
+            mnemonic = Some((text.len(), text.len() + m.len_utf8()));
+        }
+    }
+    (text, mnemonic)
 }
 
 /// Open a menu of `entries` with its bottom-left corner at `x`, `y` in `parent`, as XP opens
@@ -259,6 +284,9 @@ fn build(
     let accels = entries
         .iter()
         .any(|e| matches!(e, Entry::Item(Item { accel: Some(_), .. })));
+    let icons = entries
+        .iter()
+        .any(|e| matches!(e, Entry::Item(Item { icon: Some(_), .. })));
     let labels = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let selection = Rc::new(Selection::default());
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -277,8 +305,29 @@ fn build(
             // Check marks and arrows sit 2px lower in the taller items with glyphs.
             let dy = if item.glyph.is_some() { 2 } else { 0 };
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            if icons {
+                let image = gtk::Image::builder()
+                    .pixel_size(16)
+                    .width_request(16)
+                    .height_request(16)
+                    .margin_start(6)
+                    .margin_end(6)
+                    .margin_top(1)
+                    .valign(gtk::Align::Start)
+                    .build();
+                if let Some(icon) = &item.icon {
+                    image.set_from_gicon(icon);
+                }
+                row.append(&image);
+            }
             let gutter = gtk::DrawingArea::builder()
-                .content_width(if glyphs { 22 } else { 17 })
+                .content_width(if icons {
+                    0
+                } else if glyphs {
+                    22
+                } else {
+                    17
+                })
                 .build();
             let (glyph, checked) = (item.glyph, item.checked);
             if glyph.is_some() || checked {
@@ -292,10 +341,16 @@ fn build(
                 });
             }
             row.append(&gutter);
-            let label = gtk::Label::builder()
-                .label(item.label.replace('_', ""))
-                .xalign(0.0)
-                .build();
+            let (text, mnemonic) = parse_label(&item.label);
+            let label = gtk::Label::builder().label(text).xalign(0.0).build();
+            if let Some((start, end)) = mnemonic.filter(|_| icons) {
+                let attrs = pango::AttrList::new();
+                let mut underline = pango::AttrInt::new_underline(pango::Underline::Low);
+                underline.set_start_index(start as u32);
+                underline.set_end_index(end as u32);
+                attrs.insert(underline);
+                label.set_attributes(Some(&attrs));
+            }
             labels.add_widget(&label);
             row.append(&label);
             if accels {
@@ -307,7 +362,9 @@ fn build(
                     .build();
                 row.append(&accel);
             } else {
-                let end = gtk::DrawingArea::builder().content_width(21).build();
+                let end = gtk::DrawingArea::builder()
+                    .content_width(if icons { 31 } else { 21 })
+                    .build();
                 if item.submenu.is_some() {
                     end.set_draw_func(move |area, cr, _, _| fill(area, cr, ARROW, dy));
                 }
@@ -317,6 +374,9 @@ fn build(
             let mut classes = vec!["item"];
             if item.glyph.is_some() {
                 classes.push("glyph");
+            }
+            if icons {
+                classes.push("icon");
             }
             if !item.enabled {
                 classes.push("disabled");
@@ -374,7 +434,7 @@ fn build(
                     action();
                 }
             });
-            selection.add(&button, item.label);
+            selection.add(&button, &item.label);
             list.append(&button);
             rows.push(Row {
                 button,

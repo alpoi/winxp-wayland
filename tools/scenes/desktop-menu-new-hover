@@ -1,0 +1,6 @@
+# The New submenu's Folder under the pointer: XP's highlight behind it, but the text stays
+# black and the icon as it is, as Explorer owner-draws these items.
+include desktop-menu-new
+both move 600 397
+sleep 0.8
+diff folder-hover 521 386 199 22

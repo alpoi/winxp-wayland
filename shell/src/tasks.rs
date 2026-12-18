@@ -604,7 +604,7 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     if !minimized && !activated {
         toplevels.activate(id);
     }
-    let item = |label, glyph, enabled, default, action: fn(&Toplevels, &Id)| {
+    let item = |label: &'static str, glyph, enabled, default, action: fn(&Toplevels, &Id)| {
         let (toplevels, id) = (toplevels.clone(), id.clone());
         Item {
             glyph,

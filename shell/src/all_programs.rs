@@ -210,9 +210,8 @@ pub struct Selection {
 impl Selection {
     /// An item's mnemonic: the letter after `_` in its label, or its first.
     fn key(label: &str) -> Option<char> {
-        label
-            .split_once('_')
-            .map_or(label, |(_, rest)| rest)
+        let (text, mnemonic) = crate::popup_menu::parse_label(label);
+        text[mnemonic.map_or(0, |(start, _)| start)..]
             .chars()
             .next()
             .map(|c| c.to_lowercase().next().unwrap_or(c))

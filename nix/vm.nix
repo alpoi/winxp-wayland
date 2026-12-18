@@ -96,6 +96,7 @@ in
     config.programs.winxp-wayland.package.labwc
     libcanberra-gtk3
     dconf
+    xdg-user-dirs
   ];
 
   virtualisation = {

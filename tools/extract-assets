@@ -59,14 +59,19 @@ USER_PICTURES=(
   kick liftoff palmtree pnkflowr redflowr skater snwflake soccer
 )
 
-# "shell32.dll icon group=icon name". Each was matched pixel for pixel against XP's own Start menu
-# (16px in All Programs, 24px among the places), so these are the icons XP shows there.
+# "[FILE.dll:]icon group=icon name", from shell32.dll unless FILE is given. Each was matched pixel
+# for pixel against XP's own Start menu (16px in All Programs, 24px among the places), desktop
+# and menus (tools/find-icon.py), so these are the icons XP shows there.
 ICONS=(
   "235=folder-documents" "21=document-open-recent" "236=folder-pictures" "237=folder-music"
   "16=computer" "137=preferences-system" "138=printer" "24=help-browser" "23=system-search"
   "25=system-run"
   # The desktop's: the Recycle Bin, empty and full, and a folder.
   "32=user-trash" "33=user-trash-full" "4=folder"
+  # The New submenu's Shortcut: the link overlay alone.
+  "30=emblem-symbolic-link"
+  # File types, by the names GIO gives their content types.
+  "152=text-x-generic" "zipfldr.dll:101=application-zip"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
 )
@@ -517,16 +522,17 @@ else
 fi
 
 echo "Icons -> $ICON_DIR"
-shell32="$(find_file shell32.dll)"
 if ! command -v python3 >/dev/null; then
   echo "  skipped: needs python3 (run inside nix develop)"
 else
   SIZES=(16 24 32 48)
   for size in "${SIZES[@]}"; do mkdir -p "$ICON_DIR/${size}x$size"; done
   for entry in "${ICONS[@]}"; do
-    group="${entry%%=*}" name="${entry#*=}" n=0
+    group="${entry%%=*}" name="${entry#*=}" dll=shell32.dll n=0
+    if [[ "$group" == *:* ]]; then dll="${group%%:*}" group="${group#*:}"; fi
+    pe="$(find_file "$dll")"
     for size in "${SIZES[@]}"; do
-      if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" icon "$shell32" "$group" "$size" "$ICON_DIR/${size}x$size/$name.png" 2>/dev/null; then
+      if [[ -n "$pe" ]] && python3 -I "$REPO/tools/pe-bitmap.py" icon "$pe" "$group" "$size" "$ICON_DIR/${size}x$size/$name.png" 2>/dev/null; then
         n=$((n + 1))
       fi
     done

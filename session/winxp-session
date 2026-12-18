@@ -93,6 +93,10 @@ profile="${XDG_RUNTIME_DIR:-/tmp}/winxp-dconf-profile"
 printf 'user-db:user\nfile-db:%s\n' "$db" > "$profile"
 export DCONF_PROFILE="$profile"
 
+# The user's folders (Documents, Templates ...) made and named in user-dirs.dirs, as XP's My
+# Documents always is: the shell reads the templates folder for the desktop menu's New.
+xdg-user-dirs-update
+
 # Toolkit theming
 export GTK_THEME="${GTK_THEME:-Luna-Blue}"
 export QT_QPA_PLATFORM="wayland;xcb"
