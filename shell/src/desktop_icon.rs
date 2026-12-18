@@ -12,8 +12,8 @@ pub const CELL_WIDTH: i32 = 80;
 pub const CELL_HEIGHT: i32 = 81;
 pub const ICON_SIZE: i32 = 32;
 /// The icon's place in its cell, centred.
-const ICON_X: i32 = (CELL_WIDTH - ICON_SIZE) / 2;
-const ICON_Y: i32 = 2;
+pub const ICON_X: i32 = (CELL_WIDTH - ICON_SIZE) / 2;
+pub const ICON_Y: i32 = 2;
 /// Where clicks hit the icon: 8px either side of it, down to the label.
 const HIT_X: i32 = ICON_X - 8;
 const HIT_WIDTH: i32 = ICON_SIZE + 16;
@@ -40,6 +40,8 @@ const EDIT_PAD_Y: i32 = 2;
 const EDIT_MIN_WIDTH: i32 = 30;
 /// As its text grows, the box grows up to this width, never shrinking.
 const EDIT_MAX_WIDTH: i32 = 81;
+/// A cut icon's opacity.
+const CUT_ALPHA: f64 = 0.5;
 /// COLOR_HIGHLIGHT: a selected label's background, half of a selected icon's colour.
 const HIGHLIGHT: [u8; 3] = [0x31, 0x6a, 0xc5];
 
@@ -178,6 +180,8 @@ pub struct Look {
     pub lit: bool,
     /// The whole label, as the focused icon shows it.
     pub full: bool,
+    /// The icon at half opacity, untinted, as XP shows a cut file's (LVIS_CUT).
+    pub cut: bool,
 }
 
 impl Look {
@@ -185,18 +189,21 @@ impl Look {
         tinted: false,
         lit: false,
         full: false,
+        cut: false,
     };
     /// A selected icon; only the focused one shows its whole label.
     pub const SELECTED: Look = Look {
         tinted: true,
         lit: true,
         full: true,
+        cut: false,
     };
     /// The icon a drag would drop into (LVIS_DROPHILITED): lit, its label as unselected.
     pub const DROP_TARGET: Look = Look {
         tinted: true,
         lit: true,
         full: false,
+        cut: false,
     };
     /// XP's drag image, before its opacity: the label as selected, the icon not; only the
     /// focused icon's label whole.
@@ -204,6 +211,7 @@ impl Look {
         tinted: false,
         lit: true,
         full: true,
+        cut: false,
     };
 }
 
@@ -341,8 +349,8 @@ impl Placed {
     ) -> Result<(), cairo::Error> {
         if let Some(pixbuf) = icon {
             let r = self.icon_rect();
-            cr.set_source_surface(icon_surface(pixbuf, look.tinted)?, r.x.into(), r.y.into())?;
-            cr.paint()?;
+            cr.set_source_surface(icon_surface(pixbuf, look)?, r.x.into(), r.y.into())?;
+            cr.paint_with_alpha(if look.cut { CUT_ALPHA } else { 1.0 })?;
         }
         let rect = self.label_rect(look.full);
         let label = if look.full { &self.full } else { &self.label };
@@ -475,8 +483,11 @@ fn add_shadow(surface: &mut cairo::ImageSurface) -> Result<(), cairo::Error> {
 
 /// The icon as a premultiplied surface. A selected icon is half the highlight colour where
 /// it's more than half opaque (premultiplied: (colour × alpha + highlight) / 2, which can
-/// outshine its alpha, as XP's does); elsewhere it's as drawn unselected.
-fn icon_surface(pixbuf: &Pixbuf, selected: bool) -> Result<cairo::ImageSurface, cairo::Error> {
+/// outshine its alpha, as XP's does); elsewhere it's as drawn unselected. A cut icon, never
+/// tinted, has its colour premultiplied twice, as XP's (its see-through edges darker), to be
+/// drawn at half opacity.
+fn icon_surface(pixbuf: &Pixbuf, look: Look) -> Result<cairo::ImageSurface, cairo::Error> {
+    let selected = look.tinted && !look.cut;
     let (width, height) = (pixbuf.width(), pixbuf.height());
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
     let stride = surface.stride() as usize;
@@ -494,6 +505,8 @@ fn icon_surface(pixbuf: &Pixbuf, selected: bool) -> Result<cairo::ImageSurface, 
                     let premul = u32::from(s[c]) * a;
                     *out = if selected && a > 128 {
                         (premul + 255 * u32::from(HIGHLIGHT[c]) + 255) / 510
+                    } else if look.cut {
+                        (premul * a + 255 * 255 / 2) / (255 * 255)
                     } else {
                         (premul + 127) / 255
                     };

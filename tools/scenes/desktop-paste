@@ -1,0 +1,24 @@
+# Wxyz copied with Ctrl+C, then Paste from the desktop's menu opened at 390,123: "Copy of
+# Wxyz" goes where a drop would put it, as if its icon's top-left corner (24,2 into the cell)
+# were at that point: the cell at 400,81. It's selected alone.
+include desktop
+both click 120 100
+both key ctrl-c
+sleep 0.5
+both click 390 123 right
+sleep 1.5
+both move 430 169
+sleep 0.5
+both click 430 169
+sleep 2
+both move 500 300
+sleep 1
+diff pasted 320 60 200 100
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c rmdir "%USERPROFILE%\Desktop\Copy of Wxyz"'
+undo xp key ret
+undo sleep 2
+undo vm run rmdir '/home/winxp/Desktop/Copy of Wxyz'
+include desktop-keys

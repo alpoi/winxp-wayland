@@ -1,0 +1,23 @@
+# New Folder cut with Ctrl+X, then Paste from the desktop's menu opened at 600,300: it moves
+# to the cell at 560,324 (as desktop-paste places it), selected, and the clipboard is emptied:
+# the menu's Paste grays again.
+include desktop
+both click 120 20
+both key ctrl-x
+sleep 0.5
+both click 600 300 right
+sleep 1.5
+both move 640 354
+sleep 0.5
+both click 640 354
+sleep 2
+both move 500 200
+sleep 0.5
+both click 500 200 right
+sleep 1.5
+diff icons 0 0 240 570
+diff moved 540 300 120 100
+diff menu 500 200 124 140
+undo both key esc
+undo sleep 0.5
+include desktop-keys

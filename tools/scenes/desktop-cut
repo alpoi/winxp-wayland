@@ -1,0 +1,14 @@
+# New Folder and Wxyz cut with Ctrl+X, then New Folder clicked: a cut icon is drawn at half
+# opacity over the wallpaper, and selected, only its label is lit, the icon untinted.
+include desktop
+both click 120 20
+both click 120 100 --ctrl
+both key ctrl-x
+sleep 0.5
+both click 120 20
+both move 500 300
+sleep 0.5
+both move 510 300
+sleep 1
+diff icons 80 0 80 160
+include desktop-keys

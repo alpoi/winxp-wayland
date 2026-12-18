@@ -1,0 +1,18 @@
+# Wxyz copied with Ctrl+C and pasted with Ctrl+V: "Copy of Wxyz" takes the first free cell,
+# 80,162, and the selection stays on Wxyz.
+include desktop
+both click 120 100
+both key ctrl-c
+sleep 0.5
+both key ctrl-v
+sleep 2
+both move 500 300
+sleep 1
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c rmdir "%USERPROFILE%\Desktop\Copy of Wxyz"'
+undo xp key ret
+undo sleep 2
+undo vm run rmdir '/home/winxp/Desktop/Copy of Wxyz'
+include desktop-keys

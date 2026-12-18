@@ -30,7 +30,10 @@ use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::desktop_grid::{self, Cell, Grid, Insert};
-use crate::desktop_icon::{self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
+use crate::desktop_icon::{
+    self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
+};
+use crate::file_clipboard::{self, Target};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box;
 
@@ -56,11 +59,6 @@ struct Item {
     target: Option<Target>,
     /// What the desktop folder says of its file, which Arrange Icons By sorts by.
     info: Option<gio::FileInfo>,
-}
-
-enum Target {
-    Folder(gio::File),
-    Trash,
 }
 
 #[derive(Clone)]
@@ -96,6 +94,8 @@ struct State {
     drag: Option<(usize, (f64, f64))>,
     /// The icon a drag would drop into, lit as XP's drop target.
     hover: Option<usize>,
+    /// The URIs of the files cut to the clipboard, whose icons show faded.
+    cut: BTreeSet<String>,
     /// Arrange Icons By's Auto Arrange: the icons fill the cells in their order.
     auto_arrange: bool,
     /// The column Arrange Icons By last sorted by, which its menu marks while Auto Arrange is
@@ -134,7 +134,7 @@ impl Band {
 impl State {
     /// How icon `i` is drawn: `active` when the desktop has the focus.
     fn look(&self, i: usize, active: bool) -> Look {
-        if active && self.selected.contains(&i) {
+        let look = if active && self.selected.contains(&i) {
             Look {
                 full: self.focused == Some(i),
                 ..Look::SELECTED
@@ -143,6 +143,13 @@ impl State {
             Look::DROP_TARGET
         } else {
             Look::NORMAL
+        };
+        Look {
+            cut: self.items[i]
+                .file
+                .as_ref()
+                .is_some_and(|f| self.cut.contains(f.uri().as_str())),
+            ..look
         }
     }
 
@@ -410,6 +417,19 @@ pub fn build(app: &gtk::Application) {
                     }
                     return glib::Propagation::Stop;
                 }
+                gdk::Key::x | gdk::Key::X if ctrl => {
+                    cut_or_copy(&area, &mut s, true);
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::c | gdk::Key::C if ctrl => {
+                    cut_or_copy(&area, &mut s, false);
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::v | gdk::Key::V if ctrl => {
+                    drop(s);
+                    paste(&area, &state, Target::Folder(desktop_dir()), None);
+                    return glib::Propagation::Stop;
+                }
                 gdk::Key::a | gdk::Key::A if ctrl => {
                     s.selected = (0..s.items.len()).collect();
                     area.queue_draw();
@@ -465,6 +485,7 @@ pub fn build(app: &gtk::Application) {
     });
     area.add_controller(keys);
     add_drag(&area, &state);
+    watch_clipboard(&area, &state);
 
     {
         let mut s = state.borrow_mut();
@@ -796,8 +817,8 @@ fn open_menu(
     popup_menu::popup_at(area, at.0, at.1, entries, keyboard);
 }
 
-/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Pasting and
-/// shortcuts are still to come; Properties would be the display's.
+/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Shortcuts are
+/// still to come; Properties would be the display's.
 fn desktop_menu(
     area: &gtk::DrawingArea,
     edit: &gtk::TextView,
@@ -858,7 +879,10 @@ fn desktop_menu(
         )),
         item("R_efresh", true, refresh),
         Entry::Separator,
-        off("_Paste"),
+        item("_Paste", file_clipboard::has_files(&area.clipboard()), {
+            let (area, state) = (area.clone(), state.clone());
+            Box::new(move || paste(&area, &state, Target::Folder(desktop_dir()), Some(at)))
+        }),
         off("Paste _Shortcut"),
         Entry::Separator,
         Entry::Item(MenuItem::submenu(
@@ -1017,8 +1041,8 @@ fn created(
 
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
-/// XP does. Open, Explore, Delete (to the Recycle Bin) and Rename work; the rest are still to
-/// come.
+/// XP does, and Paste on what takes files while the clipboard holds some. Open, Explore, Cut,
+/// Copy, Paste, Delete (to the Recycle Bin) and Rename work; the rest are still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
     edit: &gtk::TextView,
@@ -1064,18 +1088,44 @@ fn icon_menu(
             }
         }),
     );
+    let to_clipboard = |label, cut| {
+        let (area, state) = (area.clone(), state.clone());
+        item(
+            label,
+            true,
+            Box::new(move || cut_or_copy(&area, &mut state.borrow_mut(), cut)),
+        )
+    };
+    let paste_here = s.items[i]
+        .target
+        .clone()
+        .filter(|_| file_clipboard::has_files(&area.clipboard()))
+        .map(|target| {
+            let (area, state) = (area.clone(), state.clone());
+            item(
+                "_Paste",
+                true,
+                Box::new(move || paste(&area, &state, target.clone(), None)),
+            )
+        });
     let mut entries = vec![open];
     match s.items[i].key.as_str() {
-        "/My Documents" => entries.extend([
-            explore,
-            off("S_earch..."),
-            Entry::Separator,
-            off("_Copy"),
-            Entry::Separator,
-            off("Create _Shortcut"),
-            off("_Delete"),
-            off("Rena_me"),
-        ]),
+        "/My Documents" => entries.extend(
+            [
+                explore,
+                off("S_earch..."),
+                Entry::Separator,
+                to_clipboard("_Copy", false),
+            ]
+            .into_iter()
+            .chain(paste_here)
+            .chain([
+                Entry::Separator,
+                off("Create _Shortcut"),
+                off("_Delete"),
+                off("Rena_me"),
+            ]),
+        ),
         "/My Computer" => entries.extend([
             explore,
             off("S_earch..."),
@@ -1088,12 +1138,13 @@ fn icon_menu(
             off("_Delete"),
             off("Rena_me"),
         ]),
-        "/Recycle Bin" => entries.extend([
-            explore,
-            off("Empty Recycle _Bin"),
-            Entry::Separator,
-            off("Create _Shortcut"),
-        ]),
+        "/Recycle Bin" => {
+            entries.extend([explore, off("Empty Recycle _Bin")]);
+            if let Some(paste) = paste_here {
+                entries.extend([Entry::Separator, paste]);
+            }
+            entries.extend([Entry::Separator, off("Create _Shortcut")]);
+        }
         _ => {
             if s.items[i].folder {
                 entries.extend([explore, off("S_earch..."), Entry::Separator]);
@@ -1109,13 +1160,11 @@ fn icon_menu(
             entries.extend([
                 Entry::Item(MenuItem::submenu("Se_nd To", false, Vec::new())),
                 Entry::Separator,
-                off("Cu_t"),
-                off("_Copy"),
-                Entry::Separator,
-                off("Create _Shortcut"),
-                delete,
-                rename,
+                to_clipboard("Cu_t", true),
+                to_clipboard("_Copy", false),
             ]);
+            entries.extend(paste_here);
+            entries.extend([Entry::Separator, off("Create _Shortcut"), delete, rename]);
         }
     }
     entries.extend([Entry::Separator, off("P_roperties")]);
@@ -1873,6 +1922,107 @@ fn insert_mark(state: &State, x: f64, y: f64) -> Option<(i32, i32)> {
     }
 }
 
+/// The file an icon's Copy puts on the clipboard: its own, or My Documents' folder.
+fn source(item: &Item) -> Option<gio::File> {
+    item.file
+        .clone()
+        .or_else(|| match (item.key.as_str(), &item.target) {
+            ("/My Documents", Some(Target::Folder(dir))) => Some(dir.clone()),
+            _ => None,
+        })
+}
+
+/// Cut or copy the selected icons' files to the clipboard: XP's Cut and Copy, and Ctrl+X and
+/// Ctrl+C. Cut files' icons fade until they're pasted or the clipboard changes.
+fn cut_or_copy(area: &gtk::DrawingArea, state: &mut State, cut: bool) {
+    let files: Vec<gio::File> = state
+        .selected
+        .iter()
+        .filter_map(|&i| {
+            let item = &state.items[i];
+            if cut { item.file.clone() } else { source(item) }
+        })
+        .collect();
+    if files.is_empty() {
+        return;
+    }
+    file_clipboard::set(&area.clipboard(), &files, cut);
+    state.cut = match cut {
+        true => files.iter().map(|f| f.uri().into()).collect(),
+        false => BTreeSet::new(),
+    };
+    area.queue_draw();
+}
+
+/// Paste the clipboard's files into `target`: XP's Paste, and Ctrl+V. From the desktop's menu,
+/// opened at `at`, they go where a drop would put them, as if the first one's icon's top-left
+/// corner were at `at`, pushing other icons on, and they're selected; from Ctrl+V new icons
+/// take the first free cells, the selection staying, as XP's do. Pasting cut files empties the
+/// clipboard.
+fn paste(
+    area: &gtk::DrawingArea,
+    state: &Rc<RefCell<State>>,
+    target: Target,
+    at: Option<(f64, f64)>,
+) {
+    let (area, state) = (area.clone(), state.clone());
+    glib::spawn_future_local(async move {
+        let clipboard = area.clipboard();
+        let Some(clip) = file_clipboard::read(&clipboard).await else {
+            return;
+        };
+        let here = matches!(&target, Target::Folder(dir) if dir.equal(&desktop_dir()));
+        let names = file_clipboard::paste(clip.files, clip.cut, target).await;
+        if clip.cut {
+            file_clipboard::clear(&clipboard);
+            state.borrow_mut().cut.clear();
+            area.queue_draw();
+        }
+        let (true, Some((x, y))) = (here, at) else {
+            return;
+        };
+        let mut s = state.borrow_mut();
+        reload(&area, &mut s);
+        let pasted: Vec<usize> = names
+            .iter()
+            .filter_map(|name| s.items.iter().position(|it| &it.key == name))
+            .collect();
+        let Some(&first) = pasted.first() else {
+            return;
+        };
+        if let (Some(grid), false) = (s.grid, s.auto_arrange) {
+            let to = grid.snap(x as i32 - ICON_X, y as i32 - ICON_Y);
+            let mut cells: Vec<Cell> = s.items.iter().map(|it| s.cells[&it.key]).collect();
+            desktop_grid::drop_several(grid, &mut cells, &pasted, first, to);
+            set_cells(&mut s, &cells);
+        }
+        s.selected = pasted.iter().copied().collect();
+        (s.focused, s.anchor) = (Some(first), Some(first));
+        area.queue_draw();
+    });
+}
+
+/// Follow the clipboard: the files cut to it, by this or another program, show faded.
+fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
+    let (area, state) = (area.downgrade(), Rc::downgrade(state));
+    area.upgrade()
+        .expect("the desktop's area")
+        .clipboard()
+        .connect_changed(move |clipboard| {
+            let (clipboard, area, state) = (clipboard.clone(), area.clone(), state.clone());
+            glib::spawn_future_local(async move {
+                let cut = match file_clipboard::read(&clipboard).await {
+                    Some(clip) if clip.cut => clip.files.iter().map(|f| f.uri().into()).collect(),
+                    _ => BTreeSet::new(),
+                };
+                if let (Some(area), Some(state)) = (area.upgrade(), state.upgrade()) {
+                    state.borrow_mut().cut = cut;
+                    area.queue_draw();
+                }
+            });
+        });
+}
+
 /// Move a file into a folder, or to the Recycle Bin. The desktop's watch sees it go.
 fn move_into(file: &gio::File, target: &Target) {
     let uri = file.uri();
@@ -1956,6 +2106,9 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
                 }
                 if focused {
                     line.push_str(" focused");
+                }
+                if state.look(i, active).cut {
+                    line.push_str(" cut");
                 }
                 let _ = write!(line, " {:?}", item.name);
                 line

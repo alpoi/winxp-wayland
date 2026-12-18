@@ -10,6 +10,7 @@ mod desktop;
 mod desktop_grid;
 mod desktop_icon;
 mod dialogs;
+mod file_clipboard;
 mod group_menu;
 mod luna;
 mod popup_menu;

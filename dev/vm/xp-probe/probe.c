@@ -729,9 +729,10 @@ static void listview_items(HWND w, struct remote *r) {
                 say(L"-");
             }
         }
-        st = (UINT)send(w, LVM_GETITEMSTATE, i, LVIS_SELECTED | LVIS_FOCUSED);
+        st = (UINT)send(w, LVM_GETITEMSTATE, i, LVIS_SELECTED | LVIS_FOCUSED | LVIS_CUT);
         if (st & LVIS_SELECTED) say(L" selected");
         if (st & LVIS_FOCUSED) say(L" focused");
+        if (st & LVIS_CUT) say(L" cut");
         memset(&it, 0, sizeof it);
         it.iSubItem = 0;
         it.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
