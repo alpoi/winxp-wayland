@@ -179,7 +179,7 @@ pub fn parse_label(label: &str) -> (String, Option<(usize, usize)>) {
 /// Open a menu of `entries` with its bottom-left corner at `x`, `y` in `parent`, as XP opens
 /// menus from the taskbar (above the pointer, when there's no room below it).
 pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>) {
-    let menu = build(entries, None, Weak::new());
+    let menu = build(entries, None, Weak::new(), false);
     menu.popover.set_position(gtk::PositionType::Top);
     menu.popover
         .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
@@ -189,10 +189,17 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>
 /// Open a menu of `entries` at `x`, `y` in `parent` as XP opens a context menu there
 /// (TrackPopupMenu): its top-left corner at the point, or its right edge or its bottom there
 /// when it would go off the screen. `parent`'s coordinates must be the screen's, as the
-/// desktop's are. Its submenus open beside their items as XP's do.
-pub fn popup_at(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>) {
+/// desktop's are. Its submenus open beside their items as XP's do. Opened from the keyboard,
+/// it and its submenus underline their mnemonics, as XP's.
+pub fn popup_at(
+    parent: &impl IsA<gtk::Widget>,
+    x: f64,
+    y: f64,
+    entries: Vec<Entry>,
+    keyboard: bool,
+) {
     let parent = parent.upcast_ref();
-    let menu = build(entries, None, Weak::new());
+    let menu = build(entries, None, Weak::new(), keyboard);
     menu.popover.set_parent(parent);
     let screen = parent
         .native()
@@ -208,8 +215,10 @@ pub fn popup_at(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Ent
     let top = if y + h > screen.1 { y - h } else { y }.max(0);
     menu.placed.set(Some((left, top, w, h)));
     menu.screen.set(screen);
+    // Below a pixel, moved up onto it: a rect above the surface's top would be clamped to it.
     menu.popover
-        .set_pointing_to(Some(&gdk::Rectangle::new(left, top - 1, 1, 1)));
+        .set_pointing_to(Some(&gdk::Rectangle::new(left, top, 1, 1)));
+    menu.popover.set_offset(0, -1);
     menu.popover.unparent();
     show(parent, menu);
 }
@@ -262,11 +271,13 @@ struct Menu {
 }
 
 /// Build a menu of `entries`, and its submenus' menus, parented to their items. `root` is the
-/// popover of the menu they open from, which their items close.
+/// popover of the menu they open from, which their items close. `underline` underlines every
+/// item's mnemonic.
 fn build(
     entries: Vec<Entry>,
     root: Option<&glib::WeakRef<gtk::Popover>>,
     parent: Weak<Menu>,
+    underline: bool,
 ) -> Rc<Menu> {
     let popover = gtk::Popover::builder()
         .has_arrow(false)
@@ -343,7 +354,7 @@ fn build(
             row.append(&gutter);
             let (text, mnemonic) = parse_label(&item.label);
             let label = gtk::Label::builder().label(text).xalign(0.0).build();
-            if let Some((start, end)) = mnemonic.filter(|_| icons) {
+            if let Some((start, end)) = mnemonic.filter(|_| icons || underline) {
                 let attrs = pango::AttrList::new();
                 let mut underline = pango::AttrInt::new_underline(pango::Underline::Low);
                 underline.set_start_index(start as u32);
@@ -407,7 +418,7 @@ fn build(
             button.add_controller(motion);
 
             let submenu = item.submenu.map(|entries| {
-                let submenu = build(entries, Some(&root), me.clone());
+                let submenu = build(entries, Some(&root), me.clone(), underline);
                 submenu.popover.set_parent(&button);
                 let weak = me.clone();
                 submenu.popover.connect_closed(move |_| {

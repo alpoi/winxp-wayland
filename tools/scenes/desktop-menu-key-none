@@ -1,0 +1,12 @@
+# Shift+F10 with nothing selected opens the desktop's menu at the screen's corner.
+include desktop
+include desktop-keys
+both click 120 20
+both click 400 300
+both move 400 310
+sleep 0.5
+both key shift-f10
+sleep 1.5
+diff menu 0 0 132 140
+undo both key esc
+undo sleep 0.5

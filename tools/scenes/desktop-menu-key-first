@@ -1,0 +1,18 @@
+# The Menu key (QEMU's compose) with the focus moved off the selection (Ctrl+Down) opens the
+# selection's menu at the first selected icon, My Computer, not the focused one. Its items differ
+# (PLAN.md), and so does the focused label: XP shows it whole.
+include desktop
+include desktop-keys
+both click 40 100
+both click 120 20 --ctrl
+both click 40 180 --ctrl
+both move 400 300
+sleep 0.5
+both key ctrl-down
+sleep 0.5
+both key compose
+sleep 1.5
+diff menu 40 99 126 131
+diff icons 0 0 160 340
+undo both key esc
+undo sleep 0.5

@@ -383,6 +383,11 @@ pub fn build(app: &gtk::Application) {
             }
             let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
             let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+            if key == gdk::Key::Menu || (key == gdk::Key::F10 && shift) {
+                drop(s);
+                open_menu_by_key(&area, &edit, &state);
+                return glib::Propagation::Stop;
+            }
             match key {
                 gdk::Key::F2 => {
                     let focused = s.focused.filter(|i| s.selected.contains(i));
@@ -737,17 +742,44 @@ fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<S
     click.connect_released({
         let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
         move |_, _, x, y| {
-            let entries = {
+            let i = {
                 let s = state.borrow();
-                match s.focused.filter(|i| s.selected.contains(i)) {
-                    Some(i) => icon_menu(&area, &edit, &state, &s, i),
-                    None => desktop_menu(&area, &edit, &state, (x, y)),
-                }
+                s.focused.filter(|i| s.selected.contains(i))
             };
-            popup_menu::popup_at(&area, x, y, entries);
+            open_menu(&area, &edit, &state, i, (x, y), false);
         }
     });
     area.add_controller(click);
+}
+
+/// Shift+F10 and the Menu key: the focused icon's menu if it's selected, else the first
+/// selected one's, at the middle of its icon; with none selected, the desktop's at its corner.
+fn open_menu_by_key(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<State>>) {
+    let (i, (x, y)) = {
+        let s = state.borrow();
+        let i = s
+            .focused
+            .filter(|i| s.selected.contains(i))
+            .or_else(|| s.selected.first().copied());
+        (i, i.map_or((0, 0), |i| s.placed[i].menu_point()))
+    };
+    open_menu(area, edit, state, i, (x.into(), y.into()), true);
+}
+
+/// Icon `i`'s menu, for the selection, or the desktop's, its top-left corner at `at`.
+fn open_menu(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    i: Option<usize>,
+    at: (f64, f64),
+    keyboard: bool,
+) {
+    let entries = match i {
+        Some(i) => icon_menu(area, edit, state, &state.borrow(), i),
+        None => desktop_menu(area, edit, state, at),
+    };
+    popup_menu::popup_at(area, at.0, at.1, entries, keyboard);
 }
 
 /// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Arranging by

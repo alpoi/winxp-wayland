@@ -253,6 +253,12 @@ impl Rect {
 }
 
 impl Placed {
+    /// Where its menu opens from the keyboard: the middle of the list view's icon rect
+    /// (`LVIR_ICON`, the cell's width by the space above the label), as XP's.
+    pub fn menu_point(&self) -> (i32, i32) {
+        (self.x + CELL_WIDTH / 2, self.y + (LABEL_Y - 2) / 2)
+    }
+
     pub fn icon_rect(&self) -> Rect {
         Rect {
             x: self.x + ICON_X,
