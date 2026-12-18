@@ -43,15 +43,20 @@ Each piece below says what it covers, then what **differs** from XP, what is **u
 
 ### Taskbar (`shell/`)
 
-Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Scenes: `taskbar`, `clock`, `task-*`.
+Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Tray icons (`tray.rs`): the shell is the StatusNotifierWatcher and its host; programs' icons (by name from the icon theme, else their pixels), with an attention icon, tooltips, Activate on click, the secondary action on middle click, the wheel, and their dbusmenu menus on right click. Scenes: `taskbar`, `clock`, `task-*`, `tray*` (XP's Volume, Safely Remove Hardware and Security Alerts icons, all shown; ours from `dev/vm/tray-test.py`, which shows the same).
 
 - **Differs:**
   - "start" glyphs (FreeType vs GDI); the Start button's flag by 1 level.
   - Move, Size, Cascade and Tile are disabled (labwc gives clients no way).
   - The tray's background is stretched over less width than XP's.
+  - Tray icons by 1 level in most of their pixels: XP draws each opaque channel of 128 or less 1 level brighter, as (c·255 + 384) / 256, and its blend of the see-through ones differs by 1 too.
+  - XP shows the default item of a tray icon's menu (what double-clicking does) in bold; a dbusmenu has none, so ours shows none, and the menu is narrower by the bold's width. Its items' icons are left out: XP's programs' tray menus are plain.
+  - A passive item (SNI `Status`) is hidden; XP shows every icon, or with Hide inactive icons (its default) hides those its user hasn't used lately behind a button.
+  - Tray tooltips' shadow by 1 to 3 levels (as the menus'). XP shows an icon's tooltip again only after another's; ours whenever the pointer rests.
   - The clock's long-date tooltip outside English locales: XP has a pattern per locale (`xp.sh probe locale 0x407`: "Donnerstag, 17. Dezember 2026"; French "jeudi 17 décembre 2026"; Japanese "2026年12月17日", unpadded), ours derives one from glibc's short date ("17 Dezember 2026"; Japanese padded, "12月07日").
 - **Unchecked:** which group XP ungroups when the most recently active one wouldn't fit but another would (ours stops).
-- **Missing:** tray icons; a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
+- **Unchecked:** what XP does with an icon's double click (ours: two Activates); the tray icons' tooltips over two lines (an item's description).
+- **Missing:** Hide inactive icons and its button; balloon tips (phase 5); XP's Volume, network and Safely Remove Hardware icons (only what programs register shows); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
 - **Without assets:** the look-alike group menu is untested.
 
 ### Start menu
@@ -99,7 +104,7 @@ Scenes: `desktop-*` (all but `desktop-arrange-*` and the Auto Arrange ones, `des
   - XP shows a focused icon's whole label while it isn't selected (moved to with Ctrl+arrows); ours cuts it to two lines, as an unselected one's.
   - The menus' drop shadow by 1 or 2 levels in most of its pixels (as the taskbar's menus').
 - **Unchecked:** where XP puts a new item when the cell nearest the menu's point is taken (ours: the first free cell); how XP draws a disabled owner-drawn item; a launcher's (shortcut's) menu (ours: a file's); the menu for icons of different kinds selected together, but for one case (Differs); where XP's menu goes when taller than the screen; whether XP's right-drag makes a rubber band; whether XP trims spaces from both ends of a new name, as ours does; where the rename box goes when the name grows past 81px while typing; which icon XP's arrow keys go to when none is in the same column or row that way (ours stays); Shift+arrows (ours: the range as Shift+click's), Ctrl+arrows (ours: the focus alone; XP too, scene `desktop-menu-key-first`), Ctrl+Space and Ctrl+A; which icon XP's desktop focuses before any is clicked (ours: none); how XP's drag image shows many icons; where XP puts icons dragged together onto others; where icons go when the screen shrinks (ours: off-grid icons to the first free cells). With Auto Arrange on: where several dragged icons go (ours: together at the mark, in their order) and where XP's mark shows for them; the mark over a launcher (ours: as over a file); where a file added to the folder by another program goes (ours: last, as New's); whether XP keeps Auto Arrange and the column across Explorer's restarts (ours does); which column the menu marks before any is chosen (ours: Name). Where several pasted icons go (ours: the first as one alone, the others as far from it as they were, as dragged together); copied files pasted onto the Recycle Bin (ours: moved there); Ctrl+V of cut files already on the desktop (ours: they stay, and the clipboard empties).
-- **Missing:** next step 6.
+- **Missing:** next step 5.
 - **Without assets:** untested; the session installs no icon theme (nor Adwaita, which the extracted theme inherits).
 
 ### Window frames (`themes/labwc/Luna-Blue/`)
@@ -141,7 +146,7 @@ msgina's, at its place, on a full-screen overlay layer surface that takes the ke
 
 `tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). Checked in labwc and GTK 4 with `tools/cursor-diff.py`.
 
-- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 4).
+- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 3).
 - **Unchecked:** the cross's shadow (none, by the I-beam's rule).
 - **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow.
 - **Without assets:** no look-alike cursors.
@@ -201,12 +206,11 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
-2. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-3. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-4. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-5. **Qt theme**, matching the GTK one.
-6. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
+1. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+2. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+3. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+4. **Qt theme**, matching the GTK one.
+5. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases
 

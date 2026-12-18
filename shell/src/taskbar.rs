@@ -7,7 +7,7 @@ use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
 use crate::start_menu::StartMenu;
 use crate::stretched::Stretched;
-use crate::{clock, luna, tasks};
+use crate::{clock, luna, tasks, tray};
 
 pub const HEIGHT: i32 = 30;
 
@@ -34,6 +34,7 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     bar.append(&tasks::build());
 
     let tray = gtk::Box::builder().css_classes(["tray"]).build();
+    tray.append(&tray::new(app.dbus_connection()));
     tray.append(&clock::new());
     bar.append(&tray_background(tray));
 

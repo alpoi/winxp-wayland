@@ -1,0 +1,692 @@
+//! The notification area's icons: programs' StatusNotifierItems, shown as XP shows its tray
+//! icons. The shell is both the StatusNotifierWatcher, which programs register their items
+//! with, and the host that shows them, so it needs nothing else on the bus.
+//!
+//! Measured against XP's tray (`xp.sh probe items` on its "Notification Area" toolbar): each
+//! icon is drawn at 16px in an 18px square, the squares side by side from the tray's content
+//! margin to the clock, 6px down. A new icon goes on the left of the others, as XP adds them
+//! (scene `tray`). A click or right-click acts on release, as XP's programs do; the menu opens
+//! as XP's programs open theirs, with TrackPopupMenu at the pointer (scene `tray-menu`).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib, pango};
+
+use crate::popup_menu::{self, Entry, Item as MenuItem};
+
+const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+const WATCHER_PATH: &str = "/StatusNotifierWatcher";
+const ITEM: &str = "org.kde.StatusNotifierItem";
+const ITEM_PATH: &str = "/StatusNotifierItem";
+const DBUSMENU: &str = "com.canonical.dbusmenu";
+const TIMEOUT_MS: i32 = 5000;
+
+const WATCHER_XML: &str = r#"<node><interface name="org.kde.StatusNotifierWatcher">
+  <method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method>
+  <method name="RegisterStatusNotifierHost"><arg type="s" direction="in"/></method>
+  <property name="RegisteredStatusNotifierItems" type="as" access="read"/>
+  <property name="IsStatusNotifierHostRegistered" type="b" access="read"/>
+  <property name="ProtocolVersion" type="i" access="read"/>
+  <signal name="StatusNotifierItemRegistered"><arg type="s"/></signal>
+  <signal name="StatusNotifierItemUnregistered"><arg type="s"/></signal>
+  <signal name="StatusNotifierHostRegistered"/>
+  <signal name="StatusNotifierHostUnregistered"/>
+</interface></node>"#;
+
+struct Tray {
+    connection: gio::DBusConnection,
+    icons: gtk::Box,
+    /// By the key programs registered them under ("bus name/object path").
+    items: RefCell<HashMap<String, Rc<Item>>>,
+    watches: RefCell<HashMap<String, gio::WatcherId>>,
+    tip: Rc<Tip>,
+}
+
+/// One program's icon.
+struct Item {
+    connection: gio::DBusConnection,
+    /// The owner's unique name.
+    bus: String,
+    path: String,
+    image: gtk::Image,
+    /// Its dbusmenu's object path.
+    menu: RefCell<Option<String>>,
+    /// The item would rather show its menu than be activated.
+    is_menu: Cell<bool>,
+    tooltip: RefCell<Option<String>>,
+    tip: Rc<Tip>,
+    _changes: RefCell<Option<gio::SignalSubscription>>,
+}
+
+/// The icons' tooltip, placed as XP's toolbar places its tooltips when there's no room below
+/// the pointer: its left edge at the pointer, its bottom on the icon's top. GTK's own would be
+/// centred on the icon. Measured against XP's Volume icon's: 40x17 for "Volume", with a drop
+/// shadow as its menus' (the clock's has none).
+struct Tip {
+    popover: gtk::Popover,
+    label: gtk::Label,
+    /// The icon it's shown for.
+    shown: RefCell<Option<gtk::Widget>>,
+    timer: RefCell<Option<glib::SourceId>>,
+}
+
+/// XP's initial tooltip delay, the double-click time.
+const TIP_DELAY_MS: u64 = 500;
+
+impl Tip {
+    fn new(icons: &gtk::Box) -> Rc<Tip> {
+        let label = gtk::Label::new(None);
+        let popover = gtk::Popover::builder()
+            .has_arrow(false)
+            .autohide(false)
+            .can_target(false)
+            .position(gtk::PositionType::Top)
+            .halign(gtk::Align::Start)
+            .css_classes(["tray-tip"])
+            .child(&label)
+            .build();
+        popover.set_parent(icons);
+        Rc::new(Tip {
+            popover,
+            label,
+            shown: RefCell::default(),
+            timer: RefCell::default(),
+        })
+    }
+
+    /// The pointer moved to `x` over `icon`: once it rests, show `text` there. Moving to
+    /// another icon while it shows moves it at once.
+    fn moved(self: &Rc<Self>, icon: &gtk::Widget, x: f64, text: Option<String>) {
+        let Some(text) = text else {
+            self.hide();
+            return;
+        };
+        let shown = self.shown.borrow().clone();
+        match shown {
+            Some(w) if &w == icon => {}
+            Some(_) => self.show(icon, x, &text),
+            None => {
+                self.cancel();
+                let (tip, icon) = (Rc::downgrade(self), icon.downgrade());
+                let id = glib::timeout_add_local_once(
+                    std::time::Duration::from_millis(TIP_DELAY_MS),
+                    move || {
+                        if let (Some(tip), Some(icon)) = (tip.upgrade(), icon.upgrade()) {
+                            tip.timer.take();
+                            tip.show(&icon, x, &text);
+                        }
+                    },
+                );
+                *self.timer.borrow_mut() = Some(id);
+            }
+        }
+    }
+
+    fn show(&self, icon: &gtk::Widget, x: f64, text: &str) {
+        let Some(parent) = self.popover.parent() else {
+            return;
+        };
+        let Some(at) = icon.compute_point(&parent, &gtk::graphene::Point::new(x as f32, 0.0))
+        else {
+            return;
+        };
+        self.label.set_text(text);
+        // XP keeps it 1px from the screen's right edge. Its width: the text, 2px of padding
+        // and a 1px border each side.
+        let width = self.label.measure(gtk::Orientation::Horizontal, -1).1 + 6;
+        let (origin, screen) = (screen_origin(&parent), screen_width(&parent));
+        let x = (at.x() as i32).min(screen - 1 - width - origin.0);
+        // Above a pixel's row: the popover's bottom goes 1px below the rect's top.
+        self.popover
+            .set_pointing_to(Some(&gdk::Rectangle::new(x, at.y() as i32 - 1, 1, 1)));
+        *self.shown.borrow_mut() = Some(icon.clone());
+        self.popover.popup();
+    }
+
+    fn hide(&self) {
+        self.cancel();
+        if self.shown.take().is_some() {
+            self.popover.popdown();
+        }
+    }
+
+    fn cancel(&self) {
+        if let Some(id) = self.timer.take() {
+            id.remove();
+        }
+    }
+}
+
+/// The icons' box, which goes before the clock, empty until programs register their items.
+pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
+    let icons = gtk::Box::builder().css_classes(["tray-icons"]).build();
+    let Some(connection) = connection else {
+        eprintln!("winxp-shell: no session bus, so no tray icons");
+        return icons;
+    };
+    let tray = Rc::new(Tray {
+        connection: connection.clone(),
+        icons: icons.clone(),
+        items: RefCell::default(),
+        watches: RefCell::default(),
+        tip: Tip::new(&icons),
+    });
+    if let Err(e) = serve(&tray) {
+        eprintln!("winxp-shell: can't serve {WATCHER}: {e}");
+        return icons;
+    }
+    gio::bus_own_name_on_connection(
+        &connection,
+        WATCHER,
+        gio::BusNameOwnerFlags::NONE,
+        |connection, _| {
+            // Programs that started first register again when a host appears.
+            let _ = connection.emit_signal(
+                None,
+                WATCHER_PATH,
+                WATCHER,
+                "StatusNotifierHostRegistered",
+                None,
+            );
+        },
+        |_, name| eprintln!("winxp-shell: {name} is another program's, so no tray icons"),
+    );
+    icons
+}
+
+fn serve(tray: &Rc<Tray>) -> Result<(), glib::Error> {
+    let info = gio::DBusNodeInfo::for_xml(WATCHER_XML)?;
+    let interface = info
+        .lookup_interface(WATCHER)
+        .expect("the watcher's interface");
+    // The registration lasts as long as the shell, and keeps the tray.
+    let (calls, props) = (tray.clone(), tray.clone());
+    tray.connection
+        .register_object(WATCHER_PATH, &interface)
+        .method_call(move |_, sender, _, _, method, params, invocation| {
+            if let ("RegisterStatusNotifierItem", Some(sender)) = (method, sender)
+                && let Some(service) = params.child_value(0).get::<String>()
+            {
+                calls.register(sender, &service);
+            }
+            invocation.return_value(None);
+        })
+        .property(move |_, _, _, _, name| match name {
+            "RegisteredStatusNotifierItems" => props
+                .items
+                .borrow()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+                .to_variant(),
+            "IsStatusNotifierHostRegistered" => true.to_variant(),
+            _ => 0i32.to_variant(),
+        })
+        .build()?;
+    Ok(())
+}
+
+impl Tray {
+    /// An item registered by `sender`, as a bus name (its object at /StatusNotifierItem) or,
+    /// as libappindicator does, as an object path on the sender's connection.
+    fn register(self: &Rc<Self>, sender: &str, service: &str) {
+        let (bus, path) = if service.starts_with('/') {
+            (sender, service)
+        } else {
+            (service, ITEM_PATH)
+        };
+        let key = format!("{bus}{path}");
+        if self.watches.borrow().contains_key(&key) {
+            return;
+        }
+        let (appeared, vanished) = (Rc::downgrade(self), Rc::downgrade(self));
+        let (key_a, key_v, path) = (key.clone(), key.clone(), path.to_string());
+        let id = gio::bus_watch_name_on_connection(
+            &self.connection,
+            bus,
+            gio::BusNameWatcherFlags::NONE,
+            move |_, _, owner| {
+                if let Some(tray) = appeared.upgrade() {
+                    tray.add(&key_a, owner, &path);
+                }
+            },
+            move |_, _| {
+                if let Some(tray) = vanished.upgrade() {
+                    tray.remove(&key_v);
+                }
+            },
+        );
+        self.watches.borrow_mut().insert(key, id);
+    }
+
+    fn add(&self, key: &str, owner: &str, path: &str) {
+        if self.items.borrow().contains_key(key) {
+            return;
+        }
+        let item = Item::new(&self.connection, owner, path, self.tip.clone());
+        self.icons.prepend(&item.image);
+        self.items.borrow_mut().insert(key.to_string(), item);
+        let _ = self.connection.emit_signal(
+            None,
+            WATCHER_PATH,
+            WATCHER,
+            "StatusNotifierItemRegistered",
+            Some(&(key,).to_variant()),
+        );
+    }
+
+    fn remove(&self, key: &str) {
+        if let Some(id) = self.watches.borrow_mut().remove(key) {
+            gio::bus_unwatch_name(id);
+        }
+        let Some(item) = self.items.borrow_mut().remove(key) else {
+            return;
+        };
+        if self.tip.shown.borrow().as_ref() == Some(item.image.upcast_ref()) {
+            self.tip.hide();
+        }
+        self.icons.remove(&item.image);
+        let _ = self.connection.emit_signal(
+            None,
+            WATCHER_PATH,
+            WATCHER,
+            "StatusNotifierItemUnregistered",
+            Some(&(key,).to_variant()),
+        );
+    }
+}
+
+impl Item {
+    fn new(connection: &gio::DBusConnection, bus: &str, path: &str, tip: Rc<Tip>) -> Rc<Item> {
+        let image = gtk::Image::builder()
+            .pixel_size(16)
+            .valign(gtk::Align::Center)
+            .css_classes(["tray-icon"])
+            .visible(false)
+            .build();
+        let item = Rc::new(Item {
+            connection: connection.clone(),
+            bus: bus.to_string(),
+            path: path.to_string(),
+            image,
+            menu: RefCell::default(),
+            is_menu: Cell::new(false),
+            tooltip: RefCell::default(),
+            tip,
+            _changes: RefCell::default(),
+        });
+        // Any of its New* signals: read it all again.
+        let weak = Rc::downgrade(&item);
+        *item._changes.borrow_mut() = Some(connection.subscribe_to_signal(
+            Some(bus),
+            Some(ITEM),
+            None,
+            Some(path),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_| {
+                if let Some(item) = weak.upgrade() {
+                    glib::spawn_future_local(async move { item.refresh().await });
+                }
+            },
+        ));
+        item.connect_pointer();
+        glib::spawn_future_local({
+            let item = item.clone();
+            async move { item.refresh().await }
+        });
+        item
+    }
+
+    async fn refresh(&self) {
+        let reply = self
+            .connection
+            .call_future(
+                Some(&self.bus),
+                &self.path,
+                "org.freedesktop.DBus.Properties",
+                "GetAll",
+                Some(&(ITEM,).to_variant()),
+                Some(glib::VariantTy::new("(a{sv})").expect("a type")),
+                gio::DBusCallFlags::NONE,
+                TIMEOUT_MS,
+            )
+            .await;
+        let props = match reply {
+            Ok(reply) => glib::VariantDict::new(Some(&reply.child_value(0))),
+            Err(e) => {
+                eprintln!("winxp-shell: tray item {}{}: {e}", self.bus, self.path);
+                return;
+            }
+        };
+        let string = |key: &str| {
+            props
+                .lookup::<String>(key)
+                .ok()
+                .flatten()
+                .filter(|s| !s.is_empty())
+        };
+        let status = string("Status").unwrap_or_default();
+        let attention = status == "NeedsAttention";
+        let theme_path = string("IconThemePath");
+        let name = attention
+            .then(|| string("AttentionIconName"))
+            .flatten()
+            .or_else(|| string("IconName"));
+        let pixmap = attention
+            .then(|| props.lookup_value("AttentionIconPixmap", None))
+            .flatten()
+            .and_then(|v| texture(&v))
+            .or_else(|| {
+                props
+                    .lookup_value("IconPixmap", None)
+                    .and_then(|v| texture(&v))
+            });
+        self.set_icon(name.as_deref(), theme_path.as_deref(), pixmap);
+        let tooltip = props
+            .lookup_value("ToolTip", None)
+            .and_then(|v| tooltip_text(&v))
+            .or_else(|| string("Title"));
+        *self.tooltip.borrow_mut() = tooltip;
+        *self.menu.borrow_mut() = props
+            .lookup::<glib::variant::ObjectPath>("Menu")
+            .ok()
+            .flatten()
+            .map(|p| p.as_str().to_string())
+            .filter(|p| p != "/");
+        self.is_menu
+            .set(props.lookup::<bool>("ItemIsMenu").ok().flatten() == Some(true));
+        // A passive item asks not to be shown while it has nothing to say.
+        self.image.set_visible(status != "Passive");
+    }
+
+    /// The icon by name from the icon theme (or a file), else the pixels it sent.
+    fn set_icon(&self, name: Option<&str>, theme_path: Option<&str>, pixmap: Option<gdk::Texture>) {
+        let theme = gtk::IconTheme::for_display(&self.image.display());
+        if let Some(dir) = theme_path
+            && !theme.search_path().iter().any(|p| p.as_os_str() == dir)
+        {
+            theme.add_search_path(dir);
+        }
+        match name {
+            Some(file) if file.starts_with('/') => match gdk::Texture::from_filename(file) {
+                Ok(t) => self.image.set_paintable(Some(&t)),
+                Err(_) => self.image.set_paintable(pixmap.as_ref()),
+            },
+            Some(name) if theme.has_icon(name) || pixmap.is_none() => {
+                self.image.set_icon_name(Some(name));
+            }
+            _ => self.image.set_paintable(pixmap.as_ref()),
+        }
+    }
+
+    /// Left click activates it (or opens its menu, if it would rather), middle click is its
+    /// secondary action, right click opens its menu, and the wheel scrolls it.
+    fn connect_pointer(self: &Rc<Self>) {
+        let motion = gtk::EventControllerMotion::new();
+        let weak = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, _| {
+            if let Some(item) = weak.upgrade() {
+                let text = item.tooltip.borrow().clone();
+                item.tip.moved(item.image.upcast_ref(), x, text);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        motion.connect_leave(move |_| {
+            if let Some(item) = weak.upgrade() {
+                item.tip.hide();
+            }
+        });
+        self.image.add_controller(motion);
+
+        let click = gtk::GestureClick::builder().button(0).build();
+        let weak = Rc::downgrade(self);
+        click.connect_pressed(move |_, _, _, _| {
+            if let Some(item) = weak.upgrade() {
+                item.tip.hide();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        click.connect_released(move |gesture, _, x, y| {
+            let Some(item) = weak.upgrade() else {
+                return;
+            };
+            let button = gesture.current_button();
+            glib::spawn_future_local(async move { item.clicked(button, x, y).await });
+        });
+        self.image.add_controller(click);
+
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::BOTH_AXES | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        let weak: Weak<Item> = Rc::downgrade(self);
+        scroll.connect_scroll(move |_, dx, dy| {
+            if let Some(item) = weak.upgrade() {
+                // A notch is 120, as Windows and Qt count it, upwards positive.
+                let (delta, orientation) = if dy != 0.0 {
+                    (-dy, "vertical")
+                } else {
+                    (-dx, "horizontal")
+                };
+                item.call(
+                    ITEM,
+                    "Scroll",
+                    (delta as i32 * 120, orientation).to_variant(),
+                );
+            }
+            glib::Propagation::Stop
+        });
+        self.image.add_controller(scroll);
+    }
+
+    async fn clicked(self: Rc<Self>, button: u32, x: f64, y: f64) {
+        let (ox, oy) = screen_origin(self.image.upcast_ref());
+        let at = (ox + x as i32, oy + y as i32);
+        let has_menu = self.menu.borrow().is_some();
+        match button {
+            gdk::BUTTON_PRIMARY if self.is_menu.get() && has_menu => self.show_menu(x, y).await,
+            gdk::BUTTON_PRIMARY => {
+                // Items that only have a menu (libappindicator's) refuse Activate.
+                if self
+                    .call_future(ITEM, "Activate", at.to_variant())
+                    .await
+                    .is_err()
+                    && has_menu
+                {
+                    self.show_menu(x, y).await;
+                }
+            }
+            gdk::BUTTON_MIDDLE => self.call(ITEM, "SecondaryActivate", at.to_variant()),
+            gdk::BUTTON_SECONDARY if has_menu => self.show_menu(x, y).await,
+            gdk::BUTTON_SECONDARY => self.call(ITEM, "ContextMenu", at.to_variant()),
+            _ => {}
+        }
+    }
+
+    /// Its dbusmenu, read when it opens, at `x`, `y` in the icon.
+    async fn show_menu(self: &Rc<Self>, x: f64, y: f64) {
+        let Some(path) = self.menu.borrow().clone() else {
+            return;
+        };
+        let _ = self
+            .call_on(&path, DBUSMENU, "AboutToShow", (0i32,).to_variant())
+            .await;
+        let names: Vec<String> = Vec::new();
+        let layout = match self
+            .call_on(
+                &path,
+                DBUSMENU,
+                "GetLayout",
+                (0i32, -1i32, names).to_variant(),
+            )
+            .await
+        {
+            Ok(reply) => reply.child_value(1),
+            Err(e) => {
+                eprintln!("winxp-shell: tray menu {}{path}: {e}", self.bus);
+                return;
+            }
+        };
+        let entries = self.entries(&path, &layout);
+        if entries.is_empty() {
+            return;
+        }
+        let origin = screen_origin(self.image.upcast_ref());
+        popup_menu::popup_at(&self.image, origin, x, y, entries, false);
+    }
+
+    /// A dbusmenu node's children, `(ia{sv}av)` each, as menu entries.
+    fn entries(self: &Rc<Self>, path: &str, node: &glib::Variant) -> Vec<Entry> {
+        node.child_value(2)
+            .iter()
+            .filter_map(|child| {
+                let child = child.as_variant()?;
+                let id = child.child_value(0).get::<i32>()?;
+                let props = glib::VariantDict::new(Some(&child.child_value(1)));
+                let string = |key: &str| props.lookup::<String>(key).ok().flatten();
+                let flag = |key: &str| props.lookup::<bool>(key).ok().flatten();
+                if flag("visible") == Some(false) {
+                    return None;
+                }
+                if string("type").as_deref() == Some("separator") {
+                    return Some(Entry::Separator);
+                }
+                let label = string("label").unwrap_or_default();
+                let enabled = flag("enabled") != Some(false);
+                let children = self.entries(path, &child);
+                let mut item = if string("children-display").as_deref() == Some("submenu")
+                    || !children.is_empty()
+                {
+                    MenuItem::submenu(label, enabled, children)
+                } else {
+                    let (item, path) = (Rc::downgrade(self), path.to_string());
+                    MenuItem::new(label, enabled, move || {
+                        if let Some(item) = item.upgrade() {
+                            let event = (id, "clicked", 0i32.to_variant(), 0u32).to_variant();
+                            item.call_at(&path, DBUSMENU, "Event", event);
+                        }
+                    })
+                };
+                let on = props.lookup::<i32>("toggle-state").ok().flatten() == Some(1);
+                match string("toggle-type").as_deref() {
+                    Some("checkmark") => item.checked = on,
+                    Some("radio") => item.bullet = on,
+                    _ => {}
+                }
+                // Its icon is left out: XP's programs' tray menus are plain menus.
+                Some(Entry::Item(item))
+            })
+            .collect()
+    }
+
+    fn call(&self, interface: &str, method: &str, args: glib::Variant) {
+        self.call_at(&self.path, interface, method, args);
+    }
+
+    /// A call whose answer doesn't matter.
+    fn call_at(&self, path: &str, interface: &str, method: &str, args: glib::Variant) {
+        let future = self.call_on(path, interface, method, args);
+        glib::spawn_future_local(async move {
+            let _ = future.await;
+        });
+    }
+
+    fn call_future(
+        &self,
+        interface: &str,
+        method: &str,
+        args: glib::Variant,
+    ) -> impl Future<Output = Result<glib::Variant, glib::Error>> + 'static {
+        self.call_on(&self.path, interface, method, args)
+    }
+
+    fn call_on(
+        &self,
+        path: &str,
+        interface: &str,
+        method: &str,
+        args: glib::Variant,
+    ) -> impl Future<Output = Result<glib::Variant, glib::Error>> + 'static {
+        self.connection.call_future(
+            Some(&self.bus),
+            path,
+            interface,
+            method,
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NONE,
+            TIMEOUT_MS,
+        )
+    }
+}
+
+/// The best of an item's pixmaps, `a(iiay)`, for 16px: the smallest at least as large, else
+/// the largest. Each is ARGB32 in network byte order.
+fn texture(pixmaps: &glib::Variant) -> Option<gdk::Texture> {
+    let all: Vec<(i32, i32, glib::Variant)> = pixmaps
+        .iter()
+        .filter_map(|p| {
+            let (w, h) = (
+                p.child_value(0).get::<i32>()?,
+                p.child_value(1).get::<i32>()?,
+            );
+            let data = p.child_value(2);
+            (w > 0 && h > 0 && data.n_children() == (w * h * 4) as usize).then_some((w, h, data))
+        })
+        .collect();
+    let (w, h, data) = all
+        .iter()
+        .filter(|(w, _, _)| *w >= 16)
+        .min_by_key(|(w, _, _)| *w)
+        .or_else(|| all.iter().max_by_key(|(w, _, _)| *w))?;
+    let bytes = glib::Bytes::from(data.fixed_array::<u8>().ok()?);
+    Some(
+        gdk::MemoryTexture::new(*w, *h, gdk::MemoryFormat::A8r8g8b8, &bytes, *w as usize * 4)
+            .upcast(),
+    )
+}
+
+/// A `ToolTip`, `(sa(iiay)ss)`, as XP's one string: its title, then its description, which
+/// may be markup, on the next line.
+fn tooltip_text(tooltip: &glib::Variant) -> Option<String> {
+    let title = tooltip.child_value(2).get::<String>().unwrap_or_default();
+    let description = tooltip.child_value(3).get::<String>().unwrap_or_default();
+    let description = pango::parse_markup(&description, '\0')
+        .map(|(_, text, _)| text.to_string())
+        .unwrap_or(description);
+    let text = [title, description]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (!text.is_empty()).then_some(text)
+}
+
+fn screen_width(widget: &gtk::Widget) -> i32 {
+    widget
+        .native()
+        .and_then(|n| n.surface())
+        .and_then(|s| widget.display().monitor_at_surface(&s))
+        .map_or(i32::MAX, |m| m.geometry().width())
+}
+
+/// Where `widget`'s top-left corner is on the screen: its window is the taskbar, along the
+/// screen's bottom.
+fn screen_origin(widget: &gtk::Widget) -> (i32, i32) {
+    let Some(root) = widget.root() else {
+        return (0, 0);
+    };
+    let root = root.upcast_ref::<gtk::Widget>();
+    let at = widget
+        .compute_point(root, &gtk::graphene::Point::new(0.0, 0.0))
+        .unwrap_or_else(|| gtk::graphene::Point::new(0.0, 0.0));
+    let height = root
+        .native()
+        .and_then(|n| n.surface())
+        .and_then(|s| root.display().monitor_at_surface(&s))
+        .map_or(0, |m| m.geometry().height());
+    (at.x() as i32, height - root.height() + at.y() as i32)
+}

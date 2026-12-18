@@ -59,6 +59,8 @@ dev/vm/ctl poweroff
 
 `ctl reload` makes an incremental debug build into `build/stage/` (`make stage`) and builds the patched labwc into `build/labwc`; the guest sees both at once, runs them in preference to the packaged session, and its greetd is restarted to log straight in again. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
 
+`tray-test` (`dev/vm/tray-test.py`) shows XP's three tray icons as StatusNotifierItems, with XP's menus (`--more` adds one with every kind of menu item), and prints what the shell asks of them; `ctl run` discards output, so run it as `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'` to read it.
+
 `gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session.
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.

@@ -194,11 +194,12 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>
 
 /// Open a menu of `entries` at `x`, `y` in `parent` as XP opens a context menu there
 /// (TrackPopupMenu): its top-left corner at the point, or its right edge or its bottom there
-/// when it would go off the screen. `parent`'s coordinates must be the screen's, as the
-/// desktop's are. Its submenus open beside their items as XP's do. Opened from the keyboard,
-/// it and its submenus underline their mnemonics, as XP's.
+/// when it would go off the screen. `origin` is `parent`'s top-left corner on the screen. Its
+/// submenus open beside their items as XP's do. Opened from the keyboard, it and its submenus
+/// underline their mnemonics, as XP's.
 pub fn popup_at(
     parent: &impl IsA<gtk::Widget>,
+    origin: (i32, i32),
     x: f64,
     y: f64,
     entries: Vec<Entry>,
@@ -216,15 +217,23 @@ pub fn popup_at(
             (g.width(), g.height())
         });
     let (w, h) = menu.size();
-    let (x, y) = (x as i32, y as i32);
+    let (x, y) = (origin.0 + x as i32, origin.1 + y as i32);
     let left = if x + w > screen.0 { x - w } else { x }.max(0);
     let top = if y + h > screen.1 { y - h } else { y }.max(0);
     menu.placed.set(Some((left, top, w, h)));
     menu.screen.set(screen);
-    // Below a pixel, moved up onto it: a rect above the surface's top would be clamped to it.
-    menu.popover
-        .set_pointing_to(Some(&gdk::Rectangle::new(left, top, 1, 1)));
-    menu.popover.set_offset(0, -1);
+    // A rect outside the surface would be clamped into it, so the menu hangs from one inside:
+    // below a pixel, moved up onto it, or above its bottom row when it's above the surface.
+    let (px, py) = (left - origin.0, top - origin.1);
+    if py < 0 {
+        menu.popover.set_position(gtk::PositionType::Top);
+        menu.popover
+            .set_pointing_to(Some(&gdk::Rectangle::new(px, py + h, 1, 1)));
+    } else {
+        menu.popover
+            .set_pointing_to(Some(&gdk::Rectangle::new(px, py, 1, 1)));
+        menu.popover.set_offset(0, -1);
+    }
     menu.popover.unparent();
     show(parent, menu);
 }

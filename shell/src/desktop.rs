@@ -814,7 +814,7 @@ fn open_menu(
         Some(i) => icon_menu(area, edit, state, &state.borrow(), i),
         None => desktop_menu(area, edit, state, at),
     };
-    popup_menu::popup_at(area, at.0, at.1, entries, keyboard);
+    popup_menu::popup_at(area, (0, 0), at.0, at.1, entries, keyboard);
 }
 
 /// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Shortcuts are

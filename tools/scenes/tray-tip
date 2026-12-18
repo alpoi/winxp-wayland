@@ -1,0 +1,11 @@
+# The Volume icon's tooltip: its left edge at the pointer, its bottom on the icon's top, with a
+# drop shadow. XP shows a tool's tooltip again only after another's, so this goes there from
+# Safely Remove Hardware's, which shows at once.
+include tray
+both move 726 585
+sleep 2
+both move 708 583
+sleep 0.2
+both move 708 585
+sleep 1
+diff tip 708 559 45 22

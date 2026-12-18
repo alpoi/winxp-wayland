@@ -31,8 +31,8 @@ let
     exec winxp-session
   '';
 
-  # dev/vm/gtk-test.py, run from the shared repo, so editing it rebuilds nothing: Python with
-  # PyGObject, and the typelibs of both GTKs.
+  # dev/vm/gtk-test.py and tray-test.py, run from the shared repo, so editing them rebuilds
+  # nothing: Python with PyGObject, and the typelibs of both GTKs.
   gtkTest = pkgs.stdenv.mkDerivation {
     name = "gtk-test";
     dontUnpack = true;
@@ -48,6 +48,8 @@ let
     installPhase = ''
       makeWrapper ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 $out/bin/gtk-test \
         --add-flags /mnt/winxp/dev/vm/gtk-test.py
+      makeWrapper ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 $out/bin/tray-test \
+        --add-flags /mnt/winxp/dev/vm/tray-test.py
     '';
   };
 in

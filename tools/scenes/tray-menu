@@ -1,0 +1,10 @@
+# The Volume icon's menu, opened on releasing the right button, as XP's programs open theirs:
+# TrackPopupMenu at the pointer, flipped to fit, so its bottom-right corner is there. XP's
+# first item is its default, in bold; a dbusmenu has none.
+include tray
+both move 708 585
+sleep 0.5
+both click 708 585 right
+sleep 1
+diff menu 544 545 169 45
+undo both key esc

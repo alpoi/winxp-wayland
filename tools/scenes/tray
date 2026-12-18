@@ -1,0 +1,38 @@
+# The notification area with XP's three icons, Volume, Safely Remove Hardware and Windows
+# Security Alerts, and ours from tray-test, which shows the same. XP hides inactive icons
+# behind a button by default, so this shows them all (EnableAutoTray 0, read when Explorer
+# starts), and undoes it afterwards.
+xp key meta_l-r
+sleep 2
+xp type cmd
+xp key ret
+sleep 2
+xp type 'reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer /v EnableAutoTray /t REG_DWORD /d 0 /f & taskkill /f /im explorer.exe & ping -n 6 127.0.0.1 >nul & start explorer & exit'
+xp key ret
+sleep 1
+xp move 300 300
+sleep 1
+xp move 310 300
+sleep 16
+# Explorer starts with "Your computer might be at risk" over the tray: close it.
+xp click 744 499
+vm run tray-test
+sleep 2
+both move 400 300
+sleep 1
+diff tray 680 570 73 30
+undo vm kill tray-test
+undo xp key meta_l-r
+undo sleep 2
+undo xp type cmd
+undo xp key ret
+undo sleep 2
+undo xp type 'reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer /v EnableAutoTray /f & taskkill /f /im explorer.exe & ping -n 6 127.0.0.1 >nul & start explorer & exit'
+undo xp key ret
+undo sleep 1
+undo xp move 300 300
+undo sleep 1
+undo xp move 310 300
+undo sleep 16
+undo xp click 744 499
+undo sleep 1

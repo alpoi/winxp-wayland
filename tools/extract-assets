@@ -84,6 +84,11 @@ ICONS=(
   "wmploc.dll:466=audio-x-generic" "wmploc.dll:466=video-x-generic"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
+  # The notification area's, under the names tray icons ask for: Volume (one icon whatever the
+  # level), Safely Remove Hardware and Windows Security Alerts.
+  "mmsys.cpl:3004=audio-volume-high" "mmsys.cpl:3004=audio-volume-medium"
+  "mmsys.cpl:3004=audio-volume-low" "stobject.dll:210=media-eject"
+  "xpsp2res.dll:6106=security-low"
 )
 
 # "user32.dll cursor group=cursor name and its aliases". XP's default pointers (the "Windows
