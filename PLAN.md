@@ -230,7 +230,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). |
-| Scenes in a row | The shell that `desktop-keys`' undo restarts (`vm run winxp-shell`) shows no task buttons, so `task-menu` and the like fail after it until `ctl reload`. |
+| Scenes in a row | Work: `ctl run` gives programs labwc's environment for its children, `WAYLAND_DISPLAY` included, so the shell `desktop-keys`' undo restarts has its task list (`desktop-menu-rename`, then `task-menu --ours`). |
 | `tools/compare` baselines | `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 

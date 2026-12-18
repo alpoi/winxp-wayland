@@ -290,10 +290,29 @@ def main(argv):
     elif cmd == "run":
         if not args:
             usage()
-        # labwc's own environment (GTK_THEME, FONTCONFIG_FILE, XDG_DATA_DIRS ...), which an ssh
-        # login lacks. setsid -f detaches the program, so ssh returns.
-        env = "while IFS= read -r -d '' kv; do export \"$kv\"; done < /proc/$(pgrep -xo labwc)/environ"
-        ssh(f"{env}; setsid -f {shlex.join(args)} >/dev/null 2>&1 </dev/null")
+        # The environment labwc gives the programs it starts, in place of the ssh login's: its
+        # own (GTK_THEME, FONTCONFIG_FILE, XDG_DATA_DIRS ...); the variables it sets once running
+        # (WAYLAND_DISPLAY, DISPLAY, LABWC_PID ...), which aren't in /proc/PID/environ but which
+        # it imports into systemd, so the ones systemd has and it lacks; and its config dir's
+        # environment file. Without WAYLAND_DISPLAY, GTK still finds wayland-0 but the shell's
+        # task list (wayland-client's connect_to_env) doesn't. setsid -f detaches the program,
+        # so ssh returns.
+        script = r"""
+            pid=$(pgrep -xo labwc)
+            mapfile -d '' -t env < /proc/$pid/environ
+            own=$(printf '%s\n' "${env[@]%%=*}")
+            while IFS= read -r kv; do
+                if ! grep -qxF "${kv%%=*}" <<< "$own"; then env+=("$kv"); fi
+            done < <(XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user show-environment)
+            dir=$(tr '\0' '\n' < /proc/$pid/cmdline | sed -n '/^--config-dir$/{n;p;q}')
+            dir=${dir:-${XDG_CONFIG_HOME:-$HOME/.config}/labwc}
+            if [ -f "$dir/environment" ]; then
+                mapfile -t -O ${#env[@]} env < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$dir/environment")
+            fi
+            exec env -i "${env[@]}" setsid -f "$@" >/dev/null 2>&1 </dev/null
+        """
+        # ssh joins its arguments into one remote command line: pass the program's as bash -c's.
+        ssh(f"bash -c {shlex.quote(script)} run {shlex.join(args)}")
 
     elif cmd == "kill":
         if len(args) != 1:

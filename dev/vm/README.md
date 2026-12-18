@@ -48,7 +48,7 @@ dev/vm/ctl click 40 20 --ctrl     # click, drag, down and up hold Ctrl or Shift 
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
-dev/vm/ctl run gtk-test find      # start a program in the session, with its environment
+dev/vm/ctl run gtk-test find      # start a program in the session, with what labwc gives its own
 dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
 dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
