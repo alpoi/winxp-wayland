@@ -1,0 +1,38 @@
+# Not a scene of its own: the desktop that the desktop-arrange-* scenes include. My Documents,
+# My Computer and the Recycle Bin, then two folders and three files, made in the order Zdir,
+# b.wav, Adir, c.html, a.txt, 2s apart, so that each of Arrange Icons By's columns orders them
+# differently: by name a b c, size (100, 3000, 2000 bytes) b a c, type c a b (HTML, text,
+# wave), modified b c a. Types whose names sort alike in XP and in shared-mime-info.
+xp key meta_l-r
+sleep 2
+xp type cmd
+xp key ret
+sleep 2
+xp type 'cd /d %USERPROFILE%\Desktop & mkdir Zdir & fsutil file createnew b.wav 100 & ping -n 3 127.0.0.1>nul & mkdir Adir & fsutil file createnew c.html 3000 & ping -n 3 127.0.0.1>nul & fsutil file createnew a.txt 2000 & reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {20D04FE0-3AEA-1069-A2D8-08002B30309D} /t REG_DWORD /d 0 /f & reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {450D8FBA-AD25-11D0-98A8-0800361B1103} /t REG_DWORD /d 0 /f & exit'
+xp key ret
+sleep 10
+xp click 600 300
+xp key f5
+sleep 2
+vm run mkdir /home/winxp/Desktop/Zdir
+vm run truncate -s 100 /home/winxp/Desktop/b.wav
+sleep 2
+vm run mkdir /home/winxp/Desktop/Adir
+vm run truncate -s 3000 /home/winxp/Desktop/c.html
+sleep 2
+vm run truncate -s 2000 /home/winxp/Desktop/a.txt
+sleep 1
+both click 600 300
+both move 500 300
+undo xp key meta_l-r
+undo sleep 2
+undo xp type cmd
+undo xp key ret
+undo sleep 2
+undo xp type 'cd /d %USERPROFILE%\Desktop & rmdir Zdir Adir & del a.txt b.wav c.html & reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {20D04FE0-3AEA-1069-A2D8-08002B30309D} /f & reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel /v {450D8FBA-AD25-11D0-98A8-0800361B1103} /f & exit'
+undo xp key ret
+undo sleep 2
+undo xp click 600 300
+undo xp key f5
+undo sleep 2
+undo vm run rm -r /home/winxp/Desktop/Zdir /home/winxp/Desktop/Adir /home/winxp/Desktop/a.txt /home/winxp/Desktop/b.wav /home/winxp/Desktop/c.html

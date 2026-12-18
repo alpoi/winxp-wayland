@@ -54,6 +54,8 @@ struct Item {
     file: Option<gio::File>,
     /// Where files dropped on it go.
     target: Option<Target>,
+    /// What the desktop folder says of its file, which Arrange Icons By sorts by.
+    info: Option<gio::FileInfo>,
 }
 
 enum Target {
@@ -766,14 +768,10 @@ fn desktop_menu(
             ..MenuItem::new(label, false, || {})
         })
     };
-    let by_name: Box<dyn Fn()> = Box::new({
+    let by = |column| -> Box<dyn Fn()> {
         let (area, state) = (area.clone(), state.clone());
-        move || {
-            let mut s = state.borrow_mut();
-            s.cells.clear();
-            arrange(&area, &mut s);
-        }
-    });
+        Box::new(move || arrange_by(&area, &mut state.borrow_mut(), column))
+    };
     let refresh: Box<dyn Fn()> = Box::new({
         let (area, state) = (area.clone(), state.clone());
         move || reload(&area, &mut state.borrow_mut())
@@ -783,10 +781,10 @@ fn desktop_menu(
             "Arrange _Icons By",
             true,
             vec![
-                item("_Name", true, by_name),
-                off("_Size"),
-                off("_Type"),
-                off("_Modified"),
+                item("_Name", true, by(Column::Name)),
+                item("_Size", true, by(Column::Size)),
+                item("_Type", true, by(Column::Type)),
+                item("_Modified", true, by(Column::Modified)),
                 Entry::Separator,
                 off("Show in _Groups"),
                 off("_Auto Arrange"),
@@ -864,7 +862,7 @@ fn new_menu(
         let stem = format!("New {stem}");
         // By its name: GIO calls an empty file, as XP's templates are, a zero-size one.
         let (content_type, _) = gio::content_type_guess(Some(name.as_str()), None);
-        let icon = gio::content_type_get_icon(&content_type);
+        let icon = file_icon(gio::content_type_get_icon(&content_type));
         entries.push(new(
             label,
             icon,
@@ -1210,6 +1208,7 @@ fn items() -> Vec<Item> {
             folder: true,
             file: None,
             target: Some(Target::Folder(documents)),
+            info: None,
         },
         Item {
             key: "/My Computer".into(),
@@ -1219,6 +1218,7 @@ fn items() -> Vec<Item> {
             folder: true,
             file: None,
             target: None,
+            info: None,
         },
         Item {
             key: "/Recycle Bin".into(),
@@ -1232,6 +1232,7 @@ fn items() -> Vec<Item> {
             folder: true,
             file: None,
             target: Some(Target::Trash),
+            info: None,
         },
     ];
     let dir = desktop_dir();
@@ -1242,7 +1243,7 @@ fn items() -> Vec<Item> {
         eprintln!("winxp-shell: cannot make {}: {e}", dir.uri());
     }
     let mut own: Vec<Item> = match dir.enumerate_children(
-        "standard::*",
+        "standard::*,time::modified,time::modified-usec",
         gio::FileQueryInfoFlags::NONE,
         None::<&gio::Cancellable>,
     ) {
@@ -1285,21 +1286,39 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
             folder,
             file: Some(file.clone()),
             target,
+            info: Some(info.clone()),
         });
     }
     Some(Item {
         key,
         name: info.display_name().into(),
-        icon: info.icon()?,
+        icon: file_icon(info.icon()?),
         open: Open::Uri(file.uri().into()),
         folder,
         file: Some(file.clone()),
         target,
+        info: Some(info.clone()),
     })
 }
 
 fn themed(name: &str) -> gio::Icon {
     gio::ThemedIcon::new(name).upcast()
+}
+
+/// A file type's icon, in colour (without GIO's symbolic names), and where the icon theme has
+/// none of its names, XP's for a type it has no program for: `application-x-generic`.
+fn file_icon(icon: gio::Icon) -> gio::Icon {
+    let Some(themed) = icon.downcast_ref::<gio::ThemedIcon>() else {
+        return icon;
+    };
+    let names = themed.names();
+    let names: Vec<&str> = names
+        .iter()
+        .map(|n| n.as_str())
+        .filter(|n| !n.ends_with("-symbolic"))
+        .chain(["application-x-generic"])
+        .collect();
+    gio::ThemedIcon::from_names(&names).upcast()
 }
 
 /// The icon at 32x32 from the icon theme, in its own colours.
@@ -1357,6 +1376,63 @@ fn logical_cmp(a: &str, b: &str) -> Ordering {
             }
         }
     }
+}
+
+/// What Arrange Icons By sorts by.
+#[derive(Clone, Copy)]
+enum Column {
+    Name,
+    Size,
+    Type,
+    Modified,
+}
+
+/// Fill the columns with the icons, sorted by `column` as XP sorts them: its own icons first,
+/// then folders, then files, each ascending (the smallest, the oldest), ties by name. Choosing
+/// the same column again doesn't reverse it, and the menu marks none.
+fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
+    let Some(grid) = state.grid else {
+        return;
+    };
+    // `items` are already in XP's order by name, so a stable sort keeps ties by name.
+    let size = |item: &Item| match &item.info {
+        Some(info) if !item.folder => info.size(),
+        _ => 0,
+    };
+    let kind = |item: &Item| {
+        item.info
+            .as_ref()
+            .and_then(|info| info.content_type())
+            .map(|t| gio::content_type_get_description(&t).to_string())
+            .unwrap_or_default()
+    };
+    let modified = |item: &Item| {
+        item.info
+            .as_ref()
+            .and_then(gio::FileInfo::modification_date_time)
+            .map_or(0, |t| t.to_unix_usec())
+    };
+    let mut order: Vec<usize> = (0..state.items.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&state.items[a], &state.items[b]);
+        let rank = |item: &Item| (item.info.is_some(), !item.folder);
+        rank(a).cmp(&rank(b)).then_with(|| match column {
+            Column::Name => Ordering::Equal,
+            Column::Size => size(a).cmp(&size(b)),
+            Column::Type => logical_cmp(&kind(a), &kind(b)),
+            Column::Modified => modified(a).cmp(&modified(b)),
+        })
+    });
+    let keys: Vec<&str> = order.iter().map(|&i| state.items[i].key.as_str()).collect();
+    let mut cells = vec![(0, 0); order.len()];
+    for (&i, cell) in order
+        .iter()
+        .zip(desktop_grid::place(grid, &keys, &HashMap::new()))
+    {
+        cells[i] = cell;
+    }
+    set_cells(state, &cells);
+    area.queue_draw();
 }
 
 /// Put each icon in its cell: where it was, or the first free one. Their cells are saved
