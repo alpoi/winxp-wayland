@@ -23,7 +23,7 @@ shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpape
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
-dev/                   nested-run script, NixOS test VM, XP reference VM and its probe
+dev/                   NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
 ```
 
@@ -191,7 +191,6 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 | Session, module, portals | Work. The session makes the XDG user folders (`xdg-user-dirs-update`). |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. |
-| `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
 ## Next steps, in order
 

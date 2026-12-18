@@ -56,8 +56,7 @@
         ];
       };
 
-      # nix develop: build tools plus labwc for dev/nested.sh, QEMU for the VMs, and the asset
-      # extractor's tools.
+      # nix develop: build tools, QEMU for the VMs, and the asset extractor's tools.
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.winxp-shell ];
@@ -67,7 +66,6 @@
             clippy
             rustfmt
             rust-analyzer
-            self.packages.${pkgs.stdenv.hostPlatform.system}.labwc
             libcanberra-gtk3
             qemu
             p7zip

@@ -565,5 +565,5 @@ else
   done
 fi
 
-echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/nested.sh and"
-echo "dev/vm/run.sh use extracted/share. On NixOS, extract with --to /var/lib/winxp-wayland/assets."
+echo "Done. Assets are in $DATA. The session reads them from \$WINXP_ASSETS; dev/vm/run.sh"
+echo "uses extracted/share. On NixOS, extract with --to /var/lib/winxp-wayland/assets."

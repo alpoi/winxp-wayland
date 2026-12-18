@@ -34,7 +34,7 @@ install-data:
 	cp -r session/xdg $(SHARE)/winxp/
 	install -Dm644 session/dconf/winxp $(SHARE)/winxp/dconf/winxp
 
-# Install a debug build into build/stage for nested testing (dev/nested.sh).
+# Install a debug build into build/stage, which the test VM runs (dev/vm/ctl reload).
 # Extracted XP assets are never installed: winxp-session reads them from $$WINXP_ASSETS.
 stage:
 	$(MAKE) install DESTDIR=$(CURDIR)/build/stage PREFIX=/usr PROFILE=dev
