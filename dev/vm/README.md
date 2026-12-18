@@ -42,7 +42,7 @@ To change the VM itself (memory, packages, the 800×600 screen), edit `nix/vm.ni
 ```sh
 dev/vm/ctl wait                   # until the session is up
 dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
-dev/vm/ctl click 40 755           # pixel coordinates on the guest's screen
+dev/vm/ctl click 40 585           # pixel coordinates on the guest's screen
 dev/vm/ctl down 40 20             # press the left button there (up X Y releases it): a drag in parts
 dev/vm/ctl click 40 20 --ctrl     # click, drag, down and up hold Ctrl or Shift while they run
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
@@ -99,11 +99,11 @@ dev/vm/xp.sh probe controls [close]         # open (or close) a window of scroll
 dev/vm/xp.sh probe foreground SciCalc       # ask a window (HWND, or the backmost of a class) forward: XP refuses, flashing its button
 ```
 
-`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns and the desktop's icons (list views: each item's icon and label rects too, and the view's spacing and colours), its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles. A VM started before the probe existed lacks its drive and serial port: shut XP down and boot it again.
+`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns and the desktop's icons (list views: each item's icon and label rects too, and the view's spacing and colours), its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 
-The VM uses hardware that XP has drivers for (Cirrus graphics, Sound Blaster 16), and it has no network access. XP doesn't detect the Sound Blaster, an ISA card: after installing, add it with the Add Hardware wizard (`hdwwiz.cpl`: already connected, Add a new hardware device, select from a list, Sound, video and game controllers, Creative Technology Ltd., Sound Blaster 16 or AWE32 or compatible (WDM)). Screenshots show Microsoft's artwork, so they stay in the git-ignored `extracted/`.
+The VM uses hardware that XP has drivers for (Cirrus graphics, Sound Blaster 16), and it has no network access. XP doesn't detect the Sound Blaster, an ISA card: after installing, add it with the Add Hardware wizard (`hdwwiz.cpl`: already connected, Add a new hardware device, select from a list, Sound, video and game controllers, Creative Technology Ltd., Sound Blaster 16 or AWE32 or compatible (WDM)).
 
 To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors, shut the VM down and run:
 
@@ -113,7 +113,6 @@ To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors
 
 ## Troubleshooting
 
-- **Black screen or a labwc renderer error.** In the guest, `export WLR_RENDERER=pixman` before launching, or add it to `nix/vm.nix` with `environment.sessionVariables`.
 - **Session logs.** `dev/vm/ssh.sh journalctl -b` for the system, `dev/vm/ssh.sh journalctl --user -b` for the session.
 - **Shared folders fail to mount.** NixOS VMs share folders with virtiofsd, which runs as your user on the host. Check its errors in `run.sh`'s output.
 - **No sound.** Check that the host has `/mnt/wslg/PulseServer`, and that `pactl info` in the guest shows a sink.

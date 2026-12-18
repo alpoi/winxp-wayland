@@ -3,7 +3,7 @@
 A Wayland desktop environment for NixOS that looks, sounds and feels like Windows XP.
 It is built on [labwc](https://labwc.github.io/), with a custom Rust and GTK4 shell, and packaged as a Nix flake.
 
-> Status: in progress. With your own XP's assets extracted, the taskbar, Start menu and window frames match XP pixel for pixel; apps aren't themed yet. See [PLAN.md](PLAN.md).
+> Status: in progress. See [PLAN.md](PLAN.md) for what matches XP and what doesn't yet.
 
 ## Using it on NixOS
 
@@ -37,8 +37,7 @@ nix flake check           # build, cargo fmt + clippy, and the test VM's system
 nix develop               # shell with the Rust toolchain, GTK4, labwc, QEMU and the extractor's tools
 ```
 
-- **Nested, inside an existing Wayland session (including WSLg):** `nix develop -c dev/nested.sh`
-- **Full session in a NixOS VM:** `dev/vm/run.sh`. See [dev/vm/README.md](dev/vm/README.md)
+To try the full session in a NixOS VM, run `dev/vm/run.sh` (see [dev/vm/README.md](dev/vm/README.md)).
 
 ## Microsoft assets
 
@@ -50,9 +49,7 @@ tools/extract-assets --from-iso /path/to/winxp.iso
 tools/extract-assets --from-dir /mnt/xp/WINDOWS     # an installed XP's WINDOWS folder
 ```
 
-Besides wallpapers, fonts and sounds, this pulls the Luna theme's bitmaps out of `luna.msstyles` and `explorer.exe`, and XP's icons out of `shell32.dll`, which the taskbar, Start menu and window frames use to match XP pixel for pixel.
-
-By default they go into `extracted/share/` in this repo, which git ignores and which the nested session and the test VM use. On a NixOS machine, extract them into the folder the module reads instead:
+By default they go into `extracted/share/` in this repo, which git ignores and which the test VM uses. On a NixOS machine, extract them into the folder the module reads instead:
 
 ```sh
 sudo tools/extract-assets --from-iso /path/to/winxp.iso --to /var/lib/winxp-wayland/assets
