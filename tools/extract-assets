@@ -70,8 +70,18 @@ ICONS=(
   "32=user-trash" "33=user-trash-full" "4=folder"
   # The New submenu's Shortcut: the link overlay alone.
   "30=emblem-symbolic-link"
-  # File types, by the names GIO gives their content types.
-  "152=text-x-generic" "zipfldr.dll:101=application-zip"
+  # File types, by the names GIO gives their content types: the icons XP shows on its desktop
+  # for each type it registers (its programs' own, from system32 where it has the same icon),
+  # and for a type it has no program for, XP's unknown file's (application-x-generic, which
+  # shell/src/desktop.rs falls back to). XP gives every audio and video type it plays Media
+  # Player's.
+  "1=application-x-generic" "152=text-x-generic" "151=text-css" "153=application-x-bat"
+  "zipfldr.dll:101=application-zip" "cabview.dll:1=application-vnd.ms-cab-compressed"
+  "url.dll:102=text-html" "msxml3.dll:128=application-xml" "wscript.exe:102=text-javascript"
+  "regedit.exe:101=text-x-ms-regedit" "wordpad.exe:154=application-msword"
+  "wordpad.exe:154=application-rtf" "shimgvw.dll:2=image-bmp" "shimgvw.dll:3=image-gif"
+  "shimgvw.dll:3=image-png" "shimgvw.dll:4=image-jpeg" "shimgvw.dll:5=image-tiff"
+  "wmploc.dll:466=audio-x-generic" "wmploc.dll:466=video-x-generic"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
 )
