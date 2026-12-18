@@ -1,0 +1,8 @@
+# With Auto Arrange on, c dropped 6px into b's cell: put before b, the icons after it moving down.
+include desktop-auto-arrange
+both drag 120 15 40 330
+sleep 1.5
+both move 600 200
+sleep 0.5
+diff column 0 243 80 324
+diff empty 80 0 720 567

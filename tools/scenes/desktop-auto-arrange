@@ -1,0 +1,39 @@
+# Arrange Icons By > Auto Arrange turned on, the icons scattered first: they fill the columns in
+# the order their cells had, down the columns (My Documents, My Computer, Recycle Bin, Zdir, b,
+# Adir, a, c). Each cell's icon is diffed; the labels differ by their extensions, which XP hides.
+include desktop-arrange
+both click 600 300 right
+sleep 1
+both click 650 311
+sleep 1
+both click 500 311
+sleep 1.5
+both drag 40 420 280 177
+sleep 1
+both drag 40 258 200 15
+sleep 1
+both drag 120 15 440 420
+sleep 1
+both click 600 300 right
+sleep 1
+both click 650 311
+sleep 1
+both click 500 405
+sleep 1.5
+both move 600 200
+sleep 0.5
+diff icon1 0 0 80 36
+diff icon2 0 81 80 36
+diff icon3 0 162 80 36
+diff icon4 0 243 80 36
+diff icon5 0 324 80 36
+diff icon6 0 405 80 36
+diff icon7 0 486 80 36
+diff icon8 80 0 80 36
+diff empty 160 0 640 567
+undo both click 600 300 right
+undo sleep 1
+undo both click 650 311
+undo sleep 1
+undo both click 500 405
+undo sleep 1

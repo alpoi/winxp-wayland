@@ -29,8 +29,8 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::desktop_grid::{self, Cell, Grid};
-use crate::desktop_icon::{self, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
+use crate::desktop_grid::{self, Cell, Grid, Insert};
+use crate::desktop_icon::{self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box;
 
@@ -96,6 +96,13 @@ struct State {
     drag: Option<(usize, (f64, f64))>,
     /// The icon a drag would drop into, lit as XP's drop target.
     hover: Option<usize>,
+    /// Arrange Icons By's Auto Arrange: the icons fill the cells in their order.
+    auto_arrange: bool,
+    /// The column Arrange Icons By last sorted by, which its menu marks while Auto Arrange is
+    /// on.
+    sorted: Column,
+    /// Where a drag with Auto Arrange on shows XP's insert mark: the top-left of its cell.
+    mark: Option<(i32, i32)>,
     rename: Option<Rename>,
     /// The icon whose label was pressed while it alone was selected: let go, it's renamed
     /// unless a double-click follows.
@@ -459,7 +466,11 @@ pub fn build(app: &gtk::Application) {
     area.add_controller(keys);
     add_drag(&area, &state);
 
-    state.borrow_mut().cells = load_cells();
+    {
+        let mut s = state.borrow_mut();
+        s.cells = load_cells();
+        (s.auto_arrange, s.sorted) = load_view();
+    }
     watch(&area, &state);
     reload(&area, &mut state.borrow_mut());
     DESKTOP.with(|d| d.replace(Some((area.downgrade(), state))));
@@ -499,6 +510,9 @@ fn draw(
     if let (true, true, Some(i)) = (active, state.cues, state.focused) {
         let full = state.look(i, active).full;
         desktop_icon::focus_rect(cr, state.placed[i].label_rect(full))?;
+    }
+    if let Some((x, y)) = state.mark {
+        desktop_icon::insert_mark(cr, x, y)?;
     }
     if let Some(band) = &state.band {
         desktop_icon::focus_rect(cr, band.rect())?;
@@ -782,9 +796,8 @@ fn open_menu(
     popup_menu::popup_at(area, at.0, at.1, entries, keyboard);
 }
 
-/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Arranging by
-/// anything but name, pasting and shortcuts are still to come; Properties would be the
-/// display's.
+/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Pasting and
+/// shortcuts are still to come; Properties would be the display's.
 fn desktop_menu(
     area: &gtk::DrawingArea,
     edit: &gtk::TextView,
@@ -800,10 +813,26 @@ fn desktop_menu(
             ..MenuItem::new(label, false, || {})
         })
     };
-    let by = |column| -> Box<dyn Fn()> {
-        let (area, state) = (area.clone(), state.clone());
-        Box::new(move || arrange_by(&area, &mut state.borrow_mut(), column))
+    let (auto, sorted) = {
+        let s = state.borrow();
+        (s.auto_arrange, s.sorted)
     };
+    let by = |label, column| {
+        let (area, state) = (area.clone(), state.clone());
+        Entry::Item(MenuItem {
+            bullet: auto && sorted == column,
+            ..MenuItem::new(label, true, move || {
+                arrange_by(&area, &mut state.borrow_mut(), column);
+            })
+        })
+    };
+    let auto_arrange = Entry::Item(MenuItem {
+        checked: auto,
+        ..MenuItem::new("_Auto Arrange", true, {
+            let (area, state) = (area.clone(), state.clone());
+            move || toggle_auto_arrange(&area, &mut state.borrow_mut())
+        })
+    });
     let refresh: Box<dyn Fn()> = Box::new({
         let (area, state) = (area.clone(), state.clone());
         move || reload(&area, &mut state.borrow_mut())
@@ -813,13 +842,13 @@ fn desktop_menu(
             "Arrange _Icons By",
             true,
             vec![
-                item("_Name", true, by(Column::Name)),
-                item("_Size", true, by(Column::Size)),
-                item("_Type", true, by(Column::Type)),
-                item("_Modified", true, by(Column::Modified)),
+                by("_Name", Column::Name),
+                by("_Size", Column::Size),
+                by("_Type", Column::Type),
+                by("_Modified", Column::Modified),
                 Entry::Separator,
                 off("Show in _Groups"),
-                off("_Auto Arrange"),
+                auto_arrange,
                 checked("A_lign to Grid"),
                 Entry::Separator,
                 checked("Show _Desktop Icons"),
@@ -955,8 +984,8 @@ fn new_file(stem: &str, ext: &str) -> gio::File {
 }
 
 /// A new icon's file was made from the menu opened at `at`: XP puts the icon in the cell
-/// nearest that point, as if its top-left corner were there, unless another icon has it,
-/// selects it alone and renames it.
+/// nearest that point, as if its top-left corner were there, unless another icon has it (or
+/// Auto Arrange is on: then last), selects it alone and renames it.
 fn created(
     area: &gtk::DrawingArea,
     edit: &gtk::TextView,
@@ -969,7 +998,7 @@ fn created(
     };
     let i = {
         let mut s = state.borrow_mut();
-        if let Some(grid) = s.grid {
+        if let (Some(grid), false) = (s.grid, s.auto_arrange) {
             let cell = grid.snap(at.0 as i32, at.1 as i32);
             if !s.cells.values().any(|&c| c == cell) {
                 s.cells.insert(key.clone(), cell);
@@ -1411,8 +1440,9 @@ fn logical_cmp(a: &str, b: &str) -> Ordering {
 }
 
 /// What Arrange Icons By sorts by.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default, PartialEq)]
 enum Column {
+    #[default]
     Name,
     Size,
     Type,
@@ -1421,11 +1451,13 @@ enum Column {
 
 /// Fill the columns with the icons, sorted by `column` as XP sorts them: its own icons first,
 /// then folders, then files, each ascending (the smallest, the oldest), ties by name. Choosing
-/// the same column again doesn't reverse it, and the menu marks none.
+/// the same column again doesn't reverse it. The menu marks it while Auto Arrange is on.
 fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
     let Some(grid) = state.grid else {
         return;
     };
+    state.sorted = column;
+    save_view(state);
     // `items` are already in XP's order by name, so a stable sort keeps ties by name.
     let size = |item: &Item| match &item.info {
         Some(info) if !item.folder => info.size(),
@@ -1467,14 +1499,18 @@ fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
     area.queue_draw();
 }
 
-/// Put each icon in its cell: where it was, or the first free one. Their cells are saved
-/// when that changes them.
+/// Put each icon in its cell: where it was, or the first free one; with Auto Arrange on, in
+/// their order. Their cells are saved when that changes them.
 fn arrange(area: &gtk::DrawingArea, state: &mut State) {
     let Some(grid) = state.grid else {
         return;
     };
     let keys: Vec<&str> = state.items.iter().map(|i| i.key.as_str()).collect();
-    let cells = desktop_grid::place(grid, &keys, &state.cells);
+    let cells = if state.auto_arrange {
+        desktop_grid::auto_place(grid, &keys, &state.cells)
+    } else {
+        desktop_grid::place(grid, &keys, &state.cells)
+    };
     set_cells(state, &cells);
     area.queue_draw();
 }
@@ -1495,6 +1531,53 @@ fn set_cells(state: &mut State, cells: &[Cell]) {
         state.cells = known;
         save_cells(&state.cells);
     }
+}
+
+/// Turned on, Auto Arrange fills the cells with the icons in the order their cells had, down
+/// the columns; turned off, they stay. Saved, as XP keeps it.
+fn toggle_auto_arrange(area: &gtk::DrawingArea, state: &mut State) {
+    state.auto_arrange = !state.auto_arrange;
+    save_view(state);
+    arrange(area, state);
+}
+
+const COLUMNS: [(Column, &str); 4] = [
+    (Column::Name, "name"),
+    (Column::Size, "size"),
+    (Column::Type, "type"),
+    (Column::Modified, "modified"),
+];
+
+fn view_path() -> std::path::PathBuf {
+    crate::state_path("desktop-view")
+}
+
+/// The saved view: whether Auto Arrange is on, and the column last sorted by, as
+/// `auto-arrange on` and `sort name` lines.
+fn load_view() -> (bool, Column) {
+    let text = std::fs::read_to_string(view_path()).unwrap_or_default();
+    let mut view = (false, Column::Name);
+    for line in text.lines() {
+        match line.split_once(' ') {
+            Some(("auto-arrange", on)) => view.0 = on == "on",
+            Some(("sort", name)) => {
+                if let Some(&(column, _)) = COLUMNS.iter().find(|(_, n)| *n == name) {
+                    view.1 = column;
+                }
+            }
+            _ => {}
+        }
+    }
+    view
+}
+
+fn save_view(state: &State) {
+    let on = if state.auto_arrange { "on" } else { "off" };
+    let sort = COLUMNS
+        .iter()
+        .find(|(c, _)| *c == state.sorted)
+        .map_or("name", |(_, n)| n);
+    crate::save_state(&view_path(), &format!("auto-arrange {on}\nsort {sort}\n"));
 }
 
 fn cells_path() -> std::path::PathBuf {
@@ -1577,7 +1660,7 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         move |source, _, _| {
             let mut s = state.borrow_mut();
             s.drag = None;
-            s.hover = None;
+            (s.hover, s.mark) = (None, None);
             if let Some(area) = source.widget() {
                 area.queue_draw();
             }
@@ -1594,8 +1677,9 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         move |target: &gtk::DropTargetAsync, _: &gdk::Drop, x: f64, y: f64| {
             let mut s = state.borrow_mut();
             let hover = drop_target(&s, x, y);
-            if hover != s.hover {
-                s.hover = hover;
+            let mark = insert_mark(&s, x, y);
+            if (hover, mark) != (s.hover, s.mark) {
+                (s.hover, s.mark) = (hover, mark);
                 if let Some(area) = target.widget() {
                     area.queue_draw();
                 }
@@ -1608,7 +1692,8 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     target.connect_drag_leave({
         let state = state.clone();
         move |target, _| {
-            state.borrow_mut().hover = None;
+            let mut s = state.borrow_mut();
+            (s.hover, s.mark) = (None, None);
             if let Some(area) = target.widget() {
                 area.queue_draw();
             }
@@ -1722,16 +1807,70 @@ fn dropped(area: &gtk::DrawingArea, state: &mut State, x: f64, y: f64) {
         }
         return;
     }
+    let moved: Vec<usize> = state.selected.iter().copied().collect();
+    if state.auto_arrange {
+        let cells: Vec<Cell> = state.placed.iter().map(cell_of).collect();
+        if let Some(cells) =
+            insertion(state, x, y).and_then(|at| desktop_grid::insert(grid, &cells, &moved, at))
+        {
+            set_cells(state, &cells);
+            area.queue_draw();
+        }
+        return;
+    }
     let p = &state.placed[i];
     let to = grid.snap(
         p.x + (x - from_x).round() as i32,
         p.y + (y - from_y).round() as i32,
     );
     let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-    let moved: Vec<usize> = state.selected.iter().copied().collect();
     desktop_grid::drop_several(grid, &mut cells, &moved, i, to);
     set_cells(state, &cells);
     area.queue_draw();
+}
+
+fn cell_of(p: &Placed) -> Cell {
+    (p.x / CELL_WIDTH, p.y / CELL_HEIGHT)
+}
+
+/// With Auto Arrange on, where the dragged icons would go dropped at `x`,`y`, as XP's insert
+/// mark shows: before the icon whose cell is there, or after it once the pointer is more than
+/// halfway down the cell (41px of 81); last where no icon is. None over an icon that takes
+/// drops (a folder, My Computer, the Recycle Bin), where XP shows no mark.
+fn insertion(state: &State, x: f64, y: f64) -> Option<Insert> {
+    let (x, y) = (x.floor() as i32, y.floor() as i32);
+    let cell = (x.div_euclid(CELL_WIDTH), y.div_euclid(CELL_HEIGHT));
+    let Some(j) = state.placed.iter().position(|p| cell_of(p) == cell) else {
+        return Some(Insert::End);
+    };
+    if state.items[j].folder {
+        return None;
+    }
+    Some(if (y - cell.1 * CELL_HEIGHT) * 2 > CELL_HEIGHT {
+        Insert::After(j)
+    } else {
+        Insert::Before(j)
+    })
+}
+
+/// Where XP's insert mark shows while icons are dragged at `x`,`y`: at the top of the cell of
+/// the icon they'd go before, or of the cell below the one they'd go after; nowhere where
+/// they'd go last, or where dropping them changes nothing.
+fn insert_mark(state: &State, x: f64, y: f64) -> Option<(i32, i32)> {
+    if !state.auto_arrange {
+        return None;
+    }
+    let grid = state.grid?;
+    state.drag?;
+    let at = insertion(state, x, y)?;
+    let cells: Vec<Cell> = state.placed.iter().map(cell_of).collect();
+    let moved: Vec<usize> = state.selected.iter().copied().collect();
+    desktop_grid::insert(grid, &cells, &moved, at)?;
+    match at {
+        Insert::Before(j) => Some((state.placed[j].x, state.placed[j].y)),
+        Insert::After(j) => Some((state.placed[j].x, state.placed[j].y + CELL_HEIGHT)),
+        Insert::End => None,
+    }
 }
 
 /// Move a file into a folder, or to the Recycle Bin. The desktop's watch sees it go.

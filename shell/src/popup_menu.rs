@@ -87,6 +87,9 @@ const CHECK: &[(i32, i32, i32, i32)] = &[
     (6, 12, 1, 1),
 ];
 
+/// XP's bullet beside the chosen item of a group, in place of the check mark.
+const BULLET: &[(i32, i32, i32, i32)] = &[(6, 5, 4, 1), (5, 6, 6, 4), (6, 10, 4, 1)];
+
 /// XP's submenu arrow, a 4x7 triangle, as rectangles from the start of the 21px that follow
 /// the labels, in a 17px item: 6px from the item's right edge.
 const ARROW: &[(i32, i32, i32, i32)] =
@@ -124,6 +127,8 @@ pub struct Item {
     pub default: bool,
     /// Drawn with XP's check mark.
     pub checked: bool,
+    /// Drawn with XP's bullet, as the chosen one of a group.
+    pub bullet: bool,
     /// The submenu the item opens, with an arrow, instead of doing anything itself.
     pub submenu: Option<Vec<Entry>>,
     pub action: Box<dyn Fn()>,
@@ -140,6 +145,7 @@ impl Item {
             enabled,
             default: false,
             checked: false,
+            bullet: false,
             submenu: None,
             action: Box::new(action),
         }
@@ -340,14 +346,17 @@ fn build(
                     17
                 })
                 .build();
-            let (glyph, checked) = (item.glyph, item.checked);
-            if glyph.is_some() || checked {
+            let (glyph, checked, bullet) = (item.glyph, item.checked, item.bullet);
+            if glyph.is_some() || checked || bullet {
                 gutter.set_draw_func(move |area, cr, _, _| {
                     if let Some(glyph) = glyph {
                         fill(area, cr, glyph.rects(), 0);
                     }
                     if checked {
                         fill(area, cr, CHECK, dy);
+                    }
+                    if bullet {
+                        fill(area, cr, BULLET, dy);
                     }
                 });
             }

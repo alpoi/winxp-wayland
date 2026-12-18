@@ -1,8 +1,9 @@
 //! Where the desktop's icons sit, as XP's desktop list view places them with Align to Grid on
-//! and Auto Arrange off (its defaults: `LVS_EX_SNAPTOGRID`, no `LVS_AUTOARRANGE`): each icon
-//! in a cell of the grid, kept where it was put, new icons in the first free cell, and moved
-//! icons snapped to the nearest cell. Measured by dragging icons on XP's desktop and reading
-//! their places with `dev/vm/xp.sh probe items`.
+//! (its default, `LVS_EX_SNAPTOGRID`). With Auto Arrange off (also its default, no
+//! `LVS_AUTOARRANGE`), each icon in a cell of the grid, kept where it was put, new icons in the
+//! first free cell, and moved icons snapped to the nearest cell. With it on, the icons fill the
+//! cells in an order, and a drop puts icons in it at the insert mark. Measured by dragging icons
+//! on XP's desktop and reading their places with `dev/vm/xp.sh probe items`.
 
 use std::collections::HashMap;
 
@@ -147,6 +148,64 @@ pub fn drop_several(grid: Grid, cells: &mut [Cell], moved: &[usize], dragged: us
     }
 }
 
+/// The icons in the order Auto Arrange keeps them: by their cells down the columns, as XP
+/// orders them when it's turned on; icons without one after, in order.
+fn auto_order(keys: &[&str], known: &HashMap<String, Cell>) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..keys.len()).collect();
+    // Tuples compare column first.
+    order.sort_by_key(|&i| known.get(keys[i]).map_or((i32::MAX, i32::MAX), |&c| c));
+    order
+}
+
+/// Icons in `order` fill the cells from the first, down the columns.
+fn fill(grid: Grid, order: &[usize]) -> Vec<Cell> {
+    let last = grid.cols * grid.rows - 1;
+    let mut cells = vec![(0, 0); order.len()];
+    for (n, &i) in order.iter().enumerate() {
+        cells[i] = grid.cell((n as i32).min(last));
+    }
+    cells
+}
+
+/// The cells of icons `keys` with Auto Arrange on: in their order, with no gaps, so new icons
+/// come last.
+pub fn auto_place(grid: Grid, keys: &[&str], known: &HashMap<String, Cell>) -> Vec<Cell> {
+    fill(grid, &auto_order(keys, known))
+}
+
+/// Where icons dragged with Auto Arrange on go, as XP's insert mark shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Insert {
+    Before(usize),
+    After(usize),
+    /// Dropped where no icon is: after the last.
+    End,
+}
+
+/// The cells the icons `moved` give the others, with Auto Arrange on, put together at
+/// `at`, in their order; the others keep theirs. None when that changes nothing, where XP
+/// shows no insert mark, or when `at` is one of them.
+pub fn insert(grid: Grid, cells: &[Cell], moved: &[usize], at: Insert) -> Option<Vec<Cell>> {
+    if let Insert::Before(j) | Insert::After(j) = at
+        && moved.contains(&j)
+    {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..cells.len()).collect();
+    order.sort_by_key(|&i| cells[i]);
+    let (mut going, mut staying): (Vec<usize>, Vec<usize>) =
+        order.iter().partition(|i| moved.contains(i));
+    let n = match at {
+        Insert::Before(j) => staying.iter().position(|&i| i == j)?,
+        Insert::After(j) => staying.iter().position(|&i| i == j)? + 1,
+        Insert::End => staying.len(),
+    };
+    let tail = staying.split_off(n);
+    staying.append(&mut going);
+    staying.extend(tail);
+    (staying != order).then(|| fill(grid, &staying))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,6 +285,81 @@ mod tests {
         let mut cells = [(1, 1), (1, 0), (3, 3)];
         drop_several(GRID, &mut cells, &[0, 1], 0, (0, 0));
         assert_eq!(cells, [(0, 1), (0, 0), (3, 3)]);
+    }
+
+    /// XP's desktop with Auto Arrange: the icons in XP's order, My Documents, My Computer,
+    /// Recycle Bin, Adir, Zdir, a, b, c.
+    #[test]
+    fn auto_arranges_as_xp() {
+        let keys = ["D", "M", "R", "Adir", "Zdir", "a", "b", "c"];
+        let scattered = [
+            (0, 0),
+            (0, 1),
+            (0, 2),
+            (2, 0),
+            (0, 4),
+            (3, 2),
+            (0, 6),
+            (5, 5),
+        ];
+        let known = keys
+            .iter()
+            .zip(scattered)
+            .map(|(k, c)| ((*k).to_owned(), c))
+            .collect();
+        // Turned on: in order of their cells down the columns.
+        let cells = auto_place(GRID, &keys, &known);
+        assert_eq!(
+            cells,
+            [
+                (0, 0),
+                (0, 1),
+                (0, 2),
+                (0, 5),
+                (0, 3),
+                (0, 6),
+                (0, 4),
+                (1, 0)
+            ]
+        );
+        // Zdir dropped where no icon is: last.
+        let cells = insert(GRID, &cells, &[4], Insert::End).unwrap();
+        assert_eq!(
+            cells,
+            [
+                (0, 0),
+                (0, 1),
+                (0, 2),
+                (0, 4),
+                (1, 0),
+                (0, 5),
+                (0, 3),
+                (0, 6)
+            ]
+        );
+        // My Computer before b, then c before b, a after c, b before c.
+        let cells = insert(GRID, &cells, &[1], Insert::Before(6)).unwrap();
+        let cells = insert(GRID, &cells, &[7], Insert::Before(6)).unwrap();
+        let cells = insert(GRID, &cells, &[5], Insert::After(7)).unwrap();
+        let cells = insert(GRID, &cells, &[6], Insert::Before(7)).unwrap();
+        assert_eq!(
+            cells,
+            [
+                (0, 0),
+                (0, 2),
+                (0, 1),
+                (0, 6),
+                (1, 0),
+                (0, 5),
+                (0, 3),
+                (0, 4)
+            ]
+        );
+        // Where it is already: after the icon before it, before the one after, or on itself.
+        assert_eq!(insert(GRID, &cells, &[6], Insert::After(1)), None);
+        assert_eq!(insert(GRID, &cells, &[6], Insert::Before(7)), None);
+        assert_eq!(insert(GRID, &cells, &[6], Insert::Before(6)), None);
+        assert_eq!(insert(GRID, &cells, &[4], Insert::End), None);
     }
 
     #[test]

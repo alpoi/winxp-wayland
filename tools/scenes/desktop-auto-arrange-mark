@@ -1,0 +1,13 @@
+# With Auto Arrange on, a held by its label over b's cell, past halfway down it: the insert mark
+# at the top of the next cell, after b.
+include desktop-auto-arrange
+both down 40 532
+sleep 0.2
+both move 60 450
+both move 40 373
+both move 40 375
+sleep 1
+diff mark 0 398 80 12
+undo both move 40 530
+undo both up 40 532
+undo sleep 0.5

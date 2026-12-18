@@ -387,6 +387,22 @@ impl Placed {
 /// Draw a rectangle's edge as XP's DrawFocusRect does, for the focused icon's label and the
 /// rubber band: every other pixel inverted, those where x + y is odd in the context's user
 /// space (the screen's, on the desktop).
+/// XP's insert mark, where icons dragged with Auto Arrange on would go, at the top of the cell
+/// at `x`,`y`: a white line 2px high across the cell, from rows `y` and `y`+1, ended by bars
+/// 6px high and 2px wide, their outer column 2px past the line above and below.
+pub fn insert_mark(cr: &cairo::Context, x: i32, y: i32) -> Result<(), cairo::Error> {
+    let rect = |x: i32, y: i32, w: i32, h: i32| {
+        cr.rectangle(x.into(), y.into(), w.into(), h.into());
+    };
+    rect(x, y, CELL_WIDTH, 2);
+    for (outer, inner) in [(x, x + 1), (x + CELL_WIDTH - 1, x + CELL_WIDTH - 2)] {
+        rect(outer, y - 2, 1, 6);
+        rect(inner, y - 1, 1, 4);
+    }
+    cr.set_source_rgb(1.0, 1.0, 1.0);
+    cr.fill()
+}
+
 pub fn focus_rect(cr: &cairo::Context, r: Rect) -> Result<(), cairo::Error> {
     if r.width <= 0 || r.height <= 0 {
         return Ok(());
