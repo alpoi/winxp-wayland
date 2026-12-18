@@ -8,13 +8,19 @@
 //! accelerators, 21px follow the widest label, the default item's in bold; with them, the
 //! accelerators start 23px after it and 19px follow the widest, in the regular font: XP's menu
 //! was 154px wide with Maximize in bold, 148px with Restore.
+//!
+//! Context menus (`popup_at`) open at a point as XP's do, and their submenus beside their
+//! items, measured against XP's desktop menu (`xp.sh probe items`): a submenu's arrow is a 4x7
+//! triangle 6px from the item's right edge, within the 21px after the labels, so it adds no
+//! width; a checked item's mark sits in the 17px before the label.
 
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 
-use crate::all_programs::Selection;
+use crate::all_programs::{SHOW_DELAY, Selection};
 
 /// The glyphs XP draws beside a window menu's items, from its Marlett font.
 #[derive(Clone, Copy)]
@@ -63,6 +69,44 @@ impl Glyph {
     }
 }
 
+/// XP's check mark beside a checked item, as rectangles from a 17px item's top-left.
+const CHECK: &[(i32, i32, i32, i32)] = &[
+    (10, 6, 1, 1),
+    (9, 7, 2, 1),
+    (4, 8, 1, 1),
+    (8, 8, 3, 1),
+    (4, 9, 2, 1),
+    (7, 9, 3, 1),
+    (4, 10, 5, 1),
+    (5, 11, 3, 1),
+    (6, 12, 1, 1),
+];
+
+/// XP's submenu arrow, a 4x7 triangle, as rectangles from the start of the 21px that follow
+/// the labels, in a 17px item: 6px from the item's right edge.
+const ARROW: &[(i32, i32, i32, i32)] =
+    &[(11, 4, 1, 7), (12, 5, 1, 5), (13, 6, 1, 3), (14, 7, 1, 1)];
+
+/// Fill `rects`, `dy` lower, in the area's text colour.
+fn fill(
+    area: &gtk::DrawingArea,
+    cr: &gtk::cairo::Context,
+    rects: &[(i32, i32, i32, i32)],
+    dy: i32,
+) {
+    let c = area.color();
+    cr.set_source_rgba(
+        c.red().into(),
+        c.green().into(),
+        c.blue().into(),
+        c.alpha().into(),
+    );
+    for &(x, y, w, h) in rects {
+        cr.rectangle(x.into(), (y + dy).into(), w.into(), h.into());
+    }
+    let _ = cr.fill();
+}
+
 pub struct Item {
     /// The label, its mnemonic after `_`.
     pub label: &'static str,
@@ -71,7 +115,35 @@ pub struct Item {
     pub enabled: bool,
     /// Drawn in bold: what double-clicking would do.
     pub default: bool,
+    /// Drawn with XP's check mark.
+    pub checked: bool,
+    /// The submenu the item opens, with an arrow, instead of doing anything itself.
+    pub submenu: Option<Vec<Entry>>,
     pub action: Box<dyn Fn()>,
+}
+
+impl Item {
+    /// A plain item: no accelerator, glyph or submenu.
+    pub fn new(label: &'static str, enabled: bool, action: impl Fn() + 'static) -> Self {
+        Item {
+            label,
+            accel: None,
+            glyph: None,
+            enabled,
+            default: false,
+            checked: false,
+            submenu: None,
+            action: Box::new(action),
+        }
+    }
+
+    /// An item that opens a submenu of `entries`.
+    pub fn submenu(label: &'static str, enabled: bool, entries: Vec<Entry>) -> Self {
+        Item {
+            submenu: Some(entries),
+            ..Item::new(label, enabled, || {})
+        }
+    }
 }
 
 pub enum Entry {
@@ -82,19 +154,104 @@ pub enum Entry {
 /// Open a menu of `entries` with its bottom-left corner at `x`, `y` in `parent`, as XP opens
 /// menus from the taskbar (above the pointer, when there's no room below it).
 pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>) {
-    let popover = gtk::Popover::builder()
-        .has_arrow(false)
-        .autohide(true)
-        .position(gtk::PositionType::Top)
-        .halign(gtk::Align::Start)
-        .css_classes(["xp-menu"])
-        .build();
+    let menu = build(entries, None, Weak::new());
+    menu.popover.set_position(gtk::PositionType::Top);
+    menu.popover
+        .set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    show(parent.upcast_ref(), menu);
+}
+
+/// Open a menu of `entries` at `x`, `y` in `parent` as XP opens a context menu there
+/// (TrackPopupMenu): its top-left corner at the point, or its right edge or its bottom there
+/// when it would go off the screen. `parent`'s coordinates must be the screen's, as the
+/// desktop's are. Its submenus open beside their items as XP's do.
+pub fn popup_at(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>) {
+    let parent = parent.upcast_ref();
+    let menu = build(entries, None, Weak::new());
+    menu.popover.set_parent(parent);
+    let screen = parent
+        .native()
+        .and_then(|n| n.surface())
+        .and_then(|s| parent.display().monitor_at_surface(&s))
+        .map_or((i32::MAX, i32::MAX), |m| {
+            let g = m.geometry();
+            (g.width(), g.height())
+        });
+    let (w, h) = menu.size();
+    let (x, y) = (x as i32, y as i32);
+    let left = if x + w > screen.0 { x - w } else { x }.max(0);
+    let top = if y + h > screen.1 { y - h } else { y }.max(0);
+    menu.placed.set(Some((left, top, w, h)));
+    menu.screen.set(screen);
+    menu.popover
+        .set_pointing_to(Some(&gdk::Rectangle::new(left, top - 1, 1, 1)));
+    menu.popover.unparent();
+    show(parent, menu);
+}
+
+fn show(parent: &gtk::Widget, menu: Rc<Menu>) {
+    let popover = menu.popover.clone();
     popover.set_parent(parent);
-    popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    popover.connect_closed(|p| {
+    // Keeps the menu, and its submenus, until it closes.
+    let kept = RefCell::new(Some(menu.clone()));
+    popover.connect_closed(move |p| {
+        kept.take();
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
     });
+
+    // Submenus take no grab, so the keyboard stays here: pass keys to the menu it's in.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = Rc::downgrade(&menu);
+    keys.connect_key_pressed(move |_, key, _, _| match weak.upgrade() {
+        Some(menu) => menu.deepest(key == gdk::Key::Escape).key(key),
+        None => glib::Propagation::Proceed,
+    });
+    popover.add_controller(keys);
+    popover.popup();
+}
+
+/// An item's button, and its submenu.
+struct Row {
+    button: gtk::Button,
+    enabled: bool,
+    submenu: Option<Rc<Menu>>,
+}
+
+/// A menu, open or not, with its submenus' menus.
+struct Menu {
+    popover: gtk::Popover,
+    list: gtk::Box,
+    selection: Rc<Selection>,
+    rows: Vec<Row>,
+    /// The menu it's a submenu of.
+    parent: Weak<Menu>,
+    /// The row whose submenu is open.
+    open: Cell<Option<usize>>,
+    /// Opens or closes a submenu once the pointer has rested on an item.
+    timer: RefCell<Option<glib::SourceId>>,
+    /// Where it is on the screen (x, y, width, height), when `popup_at` placed it.
+    placed: Cell<Option<(i32, i32, i32, i32)>>,
+    screen: Cell<(i32, i32)>,
+}
+
+/// Build a menu of `entries`, and its submenus' menus, parented to their items. `root` is the
+/// popover of the menu they open from, which their items close.
+fn build(
+    entries: Vec<Entry>,
+    root: Option<&glib::WeakRef<gtk::Popover>>,
+    parent: Weak<Menu>,
+) -> Rc<Menu> {
+    let popover = gtk::Popover::builder()
+        .has_arrow(false)
+        // A submenu takes no grab: the keyboard stays with the menu it opens from.
+        .autohide(root.is_none())
+        .position(gtk::PositionType::Bottom)
+        .halign(gtk::Align::Start)
+        .css_classes(["xp-menu"])
+        .build();
+    let root = root.cloned().unwrap_or_else(|| popover.downgrade());
 
     let glyphs = entries
         .iter()
@@ -106,110 +263,304 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>
     let selection = Rc::new(Selection::default());
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list.add_css_class("items");
-    for entry in entries {
-        let item = match entry {
-            Entry::Separator => {
-                list.append(&gtk::Box::builder().css_classes(["separator"]).build());
-                continue;
-            }
-            Entry::Item(item) => item,
-        };
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let gutter = gtk::DrawingArea::builder()
-            .content_width(if glyphs { 22 } else { 17 })
-            .build();
-        if let Some(glyph) = item.glyph {
-            gutter.set_draw_func(move |area, cr, _, _| {
-                let c = area.color();
-                cr.set_source_rgba(
-                    c.red().into(),
-                    c.green().into(),
-                    c.blue().into(),
-                    c.alpha().into(),
-                );
-                for &(x, y, w, h) in glyph.rects() {
-                    cr.rectangle(x.into(), y.into(), w.into(), h.into());
+    Rc::new_cyclic(|me: &Weak<Menu>| {
+        let mut rows = Vec::new();
+        for entry in entries {
+            let item = match entry {
+                Entry::Separator => {
+                    list.append(&gtk::Box::builder().css_classes(["separator"]).build());
+                    continue;
                 }
-                let _ = cr.fill();
+                Entry::Item(item) => item,
+            };
+            let index = rows.len();
+            // Check marks and arrows sit 2px lower in the taller items with glyphs.
+            let dy = if item.glyph.is_some() { 2 } else { 0 };
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let gutter = gtk::DrawingArea::builder()
+                .content_width(if glyphs { 22 } else { 17 })
+                .build();
+            let (glyph, checked) = (item.glyph, item.checked);
+            if glyph.is_some() || checked {
+                gutter.set_draw_func(move |area, cr, _, _| {
+                    if let Some(glyph) = glyph {
+                        fill(area, cr, glyph.rects(), 0);
+                    }
+                    if checked {
+                        fill(area, cr, CHECK, dy);
+                    }
+                });
+            }
+            row.append(&gutter);
+            let label = gtk::Label::builder()
+                .label(item.label.replace('_', ""))
+                .xalign(0.0)
+                .build();
+            labels.add_widget(&label);
+            row.append(&label);
+            if accels {
+                label.set_margin_end(23);
+                let accel = gtk::Label::builder()
+                    .label(item.accel.unwrap_or(""))
+                    .xalign(0.0)
+                    .margin_end(19)
+                    .build();
+                row.append(&accel);
+            } else {
+                let end = gtk::DrawingArea::builder().content_width(21).build();
+                if item.submenu.is_some() {
+                    end.set_draw_func(move |area, cr, _, _| fill(area, cr, ARROW, dy));
+                }
+                row.append(&end);
+            }
+
+            let mut classes = vec!["item"];
+            if item.glyph.is_some() {
+                classes.push("glyph");
+            }
+            if !item.enabled {
+                classes.push("disabled");
+            }
+            if item.default {
+                classes.push("default");
+            }
+            let button = gtk::Button::builder()
+                .child(&row)
+                .focusable(false)
+                .css_classes(classes)
+                .build();
+            // XP's menus take either mouse button.
+            let right = gtk::GestureClick::builder().button(3).build();
+            right.connect_released(|g, _, _, _| {
+                if let Some(b) = g.widget().and_downcast::<gtk::Button>() {
+                    b.emit_clicked();
+                }
+            });
+            button.add_controller(right);
+            let motion = gtk::EventControllerMotion::new();
+            let weak = me.clone();
+            motion.connect_enter(move |_, _, _| {
+                if let Some(me) = weak.upgrade() {
+                    me.hover(index);
+                }
+            });
+            button.add_controller(motion);
+
+            let submenu = item.submenu.map(|entries| {
+                let submenu = build(entries, Some(&root), me.clone());
+                submenu.popover.set_parent(&button);
+                let weak = me.clone();
+                submenu.popover.connect_closed(move |_| {
+                    if let Some(me) = weak.upgrade()
+                        && me.open.get() == Some(index)
+                    {
+                        me.close_submenu();
+                    }
+                });
+                submenu
+            });
+            let (enabled, opens, action) = (item.enabled, submenu.is_some(), item.action);
+            let (weak, root) = (me.clone(), root.clone());
+            button.connect_clicked(move |_| {
+                if !enabled {
+                } else if opens {
+                    if let Some(me) = weak.upgrade() {
+                        me.open_submenu(index, false);
+                    }
+                } else {
+                    if let Some(p) = root.upgrade() {
+                        p.popdown();
+                    }
+                    action();
+                }
+            });
+            selection.add(&button, item.label);
+            list.append(&button);
+            rows.push(Row {
+                button,
+                enabled,
+                submenu,
             });
         }
-        row.append(&gutter);
-        let label = gtk::Label::builder()
-            .label(item.label.replace('_', ""))
-            .xalign(0.0)
-            .margin_end(if accels { 23 } else { 21 })
-            .build();
-        labels.add_widget(&label);
-        row.append(&label);
-        if accels {
-            let accel = gtk::Label::builder()
-                .label(item.accel.unwrap_or(""))
-                .xalign(0.0)
-                .margin_end(19)
-                .build();
-            row.append(&accel);
+        popover.set_child(Some(&list));
+        Menu {
+            popover,
+            list,
+            selection,
+            rows,
+            parent,
+            open: Cell::new(None),
+            timer: RefCell::new(None),
+            placed: Cell::new(None),
+            screen: Cell::new((i32::MAX, i32::MAX)),
         }
+    })
+}
 
-        let mut classes = vec!["item"];
-        if item.glyph.is_some() {
-            classes.push("glyph");
-        }
-        if !item.enabled {
-            classes.push("disabled");
-        }
-        if item.default {
-            classes.push("default");
-        }
-        let button = gtk::Button::builder()
-            .child(&row)
-            .focusable(false)
-            .css_classes(classes)
-            .build();
-        // XP's taskbar menus take either mouse button.
-        let right = gtk::GestureClick::builder().button(3).build();
-        right.connect_released(|g, _, _, _| {
-            if let Some(b) = g.widget().and_downcast::<gtk::Button>() {
-                b.emit_clicked();
-            }
-        });
-        button.add_controller(right);
-        let (enabled, action, weak) = (item.enabled, item.action, popover.downgrade());
-        button.connect_clicked(move |_| {
-            if enabled {
-                if let Some(p) = weak.upgrade() {
-                    p.popdown();
-                }
-                action();
-            }
-        });
-        selection.add(&button, item.label);
-        list.append(&button);
+impl Menu {
+    /// Its size on the screen: the items, their padding and the border.
+    fn size(&self) -> (i32, i32) {
+        let (_, w, _, _) = self.list.measure(gtk::Orientation::Horizontal, -1);
+        let (_, h, _, _) = self.list.measure(gtk::Orientation::Vertical, w);
+        (w + 6, h + 6)
     }
-    popover.set_child(Some(&list));
 
-    // Disabled items can still be selected, as in XP; Enter on them does nothing.
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(move |_, key, _, _| {
+    /// The menu the keyboard is in: the deepest open submenu with a selected item, or with
+    /// `any`, the deepest open one, which Escape closes.
+    fn deepest(self: &Rc<Self>, any: bool) -> Rc<Menu> {
+        let child = self
+            .open
+            .get()
+            .and_then(|i| self.rows[i].submenu.clone())
+            .filter(|c| any || c.selection.selected().is_some());
+        child.map_or_else(|| self.clone(), |c| c.deepest(any))
+    }
+
+    fn key(self: &Rc<Self>, key: gdk::Key) -> glib::Propagation {
         use gtk::gdk::Key;
+        let selected = self.selection.selected();
         match key {
-            Key::Up | Key::KP_Up => selection.step(false),
-            Key::Down | Key::KP_Down => selection.step(true),
+            Key::Up | Key::KP_Up => self.selection.step(false),
+            Key::Down | Key::KP_Down => self.selection.step(true),
+            Key::Right | Key::KP_Right => {
+                if let Some(i) = selected {
+                    self.open_submenu(i, true);
+                }
+            }
+            Key::Left | Key::KP_Left | Key::Escape => match self.parent.upgrade() {
+                Some(parent) => parent.close_submenu(),
+                None if key == Key::Escape => self.popover.popdown(),
+                None => {}
+            },
+            // Disabled items can still be selected, as in XP; Enter on them does nothing.
             Key::Return | Key::KP_Enter | Key::space => {
-                if let Some(i) = selection.selected() {
-                    selection.activate(i);
+                if let Some(i) = selected {
+                    self.activate(i);
                 }
             }
             _ => match key.to_unicode().filter(|c| c.is_alphanumeric()) {
                 Some(c) => {
-                    if let Some(i) = selection.mnemonic(c) {
-                        selection.activate(i);
+                    if let Some(i) = self.selection.mnemonic(c) {
+                        self.activate(i);
                     }
                 }
                 None => return glib::Propagation::Proceed,
             },
         }
         glib::Propagation::Stop
-    });
-    popover.add_controller(keys);
-    popover.popup();
+    }
+
+    /// Do what item `i` does, from the keyboard: open its submenu with its first item
+    /// selected, or click it.
+    fn activate(self: &Rc<Self>, i: usize) {
+        if self.rows[i].submenu.is_some() {
+            self.open_submenu(i, true);
+        } else {
+            self.selection.activate(i);
+        }
+    }
+
+    /// The pointer came onto item `i`: once it has rested there, open the item's submenu, or
+    /// close the one that's open, as XP does (MenuShowDelay).
+    fn hover(self: &Rc<Self>, i: usize) {
+        self.cancel();
+        // Coming into a submenu keeps it open, its item selected.
+        if let Some(parent) = self.parent.upgrade() {
+            parent.cancel();
+            parent.selection.select(parent.open.get());
+        }
+        let opens = self.rows[i].enabled && self.rows[i].submenu.is_some();
+        let open = self.open.get();
+        if open == Some(i) || (open.is_none() && !opens) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let id = glib::timeout_add_local_once(SHOW_DELAY, move || {
+            if let Some(me) = weak.upgrade() {
+                me.timer.take();
+                me.close_submenu();
+                if opens {
+                    me.open_submenu(i, false);
+                }
+            }
+        });
+        self.timer.replace(Some(id));
+    }
+
+    fn cancel(&self) {
+        if let Some(id) = self.timer.take() {
+            id.remove();
+        }
+    }
+
+    /// Open item `i`'s submenu, as XP places it: 3px over the menu's right edge and 3px above
+    /// the item, or when it wouldn't fit on the screen, over the menu's left edge or with its
+    /// bottom 3px below the item.
+    fn open_submenu(self: &Rc<Self>, i: usize, first: bool) {
+        self.cancel();
+        let row = &self.rows[i];
+        let Some(submenu) = row.submenu.clone().filter(|_| row.enabled) else {
+            return;
+        };
+        if self.open.get() != Some(i) {
+            self.close_submenu();
+            let (Some((mx, my, mw, _)), Some(at)) = (
+                self.placed.get(),
+                row.button
+                    .compute_point(&self.list, &gtk::graphene::Point::new(0.0, 0.0)),
+            ) else {
+                return;
+            };
+            let (ix, iy) = (mx + 3 + at.x() as i32, my + 3 + at.y() as i32);
+            let (w, h) = submenu.size();
+            let screen = self.screen.get();
+            let right = mx + mw - 6 + w <= screen.0;
+            let down = iy - 3 + h <= screen.1;
+            let x = if right { mx + mw - 6 } else { mx + 3 - w };
+            let y = if down {
+                iy - 3
+            } else {
+                iy + row.button.height() + 3 - h
+            };
+            submenu.placed.set(Some((x, y, w, h)));
+            submenu.screen.set(screen);
+            // Anchored at its corner nearest the item, which xdg_positioner needs to be
+            // within the menu.
+            let popover = &submenu.popover;
+            popover.set_position(if right {
+                gtk::PositionType::Right
+            } else {
+                gtk::PositionType::Left
+            });
+            popover.set_valign(if down {
+                gtk::Align::Start
+            } else {
+                gtk::Align::End
+            });
+            let rx = if right { x - ix - 1 } else { x + w - ix };
+            let ry = if down { y - iy } else { y + h - iy - 1 };
+            popover.set_pointing_to(Some(&gdk::Rectangle::new(rx, ry, 1, 1)));
+            row.button.add_css_class("open");
+            self.open.set(Some(i));
+            self.selection.select(Some(i));
+            submenu.popover.popup();
+        }
+        if first {
+            submenu.selection.select(None);
+            submenu.selection.step(true);
+        }
+    }
+
+    fn close_submenu(&self) {
+        self.cancel();
+        let Some(i) = self.open.take() else {
+            return;
+        };
+        self.rows[i].button.remove_css_class("open");
+        if let Some(submenu) = &self.rows[i].submenu {
+            submenu.close_submenu();
+            submenu.selection.select(None);
+            submenu.popover.popdown();
+        }
+    }
 }

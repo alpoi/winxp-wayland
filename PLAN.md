@@ -39,7 +39,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 - `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, the Turn Off dialog's bitmaps (msgina.dll), frame images, shell icons, account pictures, cursors.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS` (`programs.winxp-wayland.assetsDir`), ahead of the look-alikes on `XDG_DATA_DIRS`.
 
-## Status (2026-12-17)
+## Status (2026-12-18)
 
 The session runs in the test VM, and with extracted assets the taskbar, Start menu and window frames match XP pixel for pixel. Text is as wide, as high and as smooth as XP's everywhere, apps' included: the module swaps the patched Pango in system-wide (`system.replaceDependencies`), and fontconfig follows the fonts' `gasp` tables. Pango is patched to take glyph advances from `hdmx` and ascent and descent from `VDMX`, as GDI does. Measurements behind each piece are in its code's comments.
 
@@ -73,7 +73,7 @@ Each piece below lists what **matches** XP, what **differs**, what is **unchecke
 
 ### Desktop icons (`shell/src/desktop.rs`, `desktop_icon.rs`)
 
-My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'s files and folders (`.desktop` files by their name and icon), drawn on the desktop's surface over the wallpaper, which it draws too (swaybg is gone), and dragged with Wayland's drag and drop. Places are kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons` (`desktop_grid.rs`). Scenes: `desktop-icons`, `desktop-icons-selected`, `desktop-select-several`, `desktop-band`, `desktop-drag`, `desktop-drag-several`, `desktop-drag-over`, `desktop-drop`, `desktop-rename`, `desktop-rename-wrap`, `desktop-rename-type` (all include `desktop`, which sets up the same icons on each VM and removes them after). Once a key is pressed, XP shows focus rectangles until Explorer restarts: scenes that press keys include `desktop-keys`, whose undo restarts XP's Explorer and our shell.
+My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'s files and folders (`.desktop` files by their name and icon), drawn on the desktop's surface over the wallpaper, which it draws too (swaybg is gone), and dragged with Wayland's drag and drop. Places are kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons` (`desktop_grid.rs`). Scenes: `desktop-icons`, `desktop-icons-selected`, `desktop-select-several`, `desktop-band`, `desktop-drag`, `desktop-drag-several`, `desktop-drag-over`, `desktop-drop`, `desktop-rename`, `desktop-rename-wrap`, `desktop-rename-type`, `desktop-menu`, `desktop-menu-arrange`, `desktop-menu-flip`, `desktop-icon-menu`, `desktop-menu-rename` (all include `desktop`, which sets up the same icons on each VM and removes them after). Once a key is pressed, XP shows focus rectangles until Explorer restarts: scenes that press keys include `desktop-keys`, whose undo restarts XP's Explorer and our shell.
 
 - **Matches:**
   - Every icon's and label's rect (`ctl tree` and `xp.sh probe items` agree): the 80x81 grid, filled down each column; folders before files, by name, digits by value.
@@ -90,6 +90,9 @@ My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'
   - Dragging: the selected icons together; the drag image (each where it is, the labels selected, the icons not, at 170/255 opacity) and the drop target lit (the icon tinted, the label on the highlight but cut as unselected). The icon within up to 33 levels at its edges' see-through pixels; the rest within 1.
   - Files dropped on a folder's icon or My Documents move into it, on the Recycle Bin go to the trash; files can be dragged into other programs.
   - Renaming, by F2 or by clicking the label of the one selected icon (once a double-click can no longer follow): XP's Edit over the label, the name selected, the caret at its end, blinking as XP's; the icons drawn as unselected meanwhile. The box's rect as XP sizes it (the name wrapped at 71px, a long word broken; 12px wider, 13px a line and 4px higher, at least 30px wide), and as XP grows it while typing (about its middle, up to 81px wide, never shrinking). Enter, a click elsewhere or the desktop losing the focus renames; Escape doesn't. The icon keeps its cell.
+  - Right-click menus (`popup_menu::popup_at`): the desktop's, and each kind of icon's (My Documents, My Computer, the Recycle Bin, folders, files), with XP's items, rects and look: the top-left corner at the pointer, or its right edge or bottom there when it wouldn't fit on the screen (over the taskbar's row too). A right-press on an icon not selected selects it alone, one away from the icons clears the selection; the menu opens on release. Several selected: the clicked icon's menu, without Sharing and Security, as XP's.
+  - Submenus as XP's: the arrow, 3px over the menu's right edge and 3px above the item, or over its left edge, or with the bottom 3px below the item, when it wouldn't fit; opened and closed after the pointer rests 400ms (MenuShowDelay) or at once by a click; Right, Left and Escape. Check marks.
+  - Working items: Open (every selected icon), Explore, Rename (the rename box), Delete (to the Recycle Bin), Refresh, Arrange Icons By Name.
 - **Differs:**
   - The shadow by 1 level in about half its pixels: XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it.
   - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
@@ -106,8 +109,12 @@ My Documents, My Computer and the Recycle Bin (full or empty), then `~/Desktop`'
   - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
   - A name being renamed that wraps after a space: Pango centres the line without the space, so it sits 1 or 2px right of XP's, and its highlight leaves the space out.
   - My Documents, My Computer, the Recycle Bin and `.desktop` launchers can't be renamed (XP renames the first two, and shortcuts' files). A name that can't be used (taken, or with `/`) is logged and the icon keeps its name; XP explains why in a dialog, and refuses `\ / : * ? " < > |` in a balloon as they're typed. The caret is black; XP's inverts what's under it.
-- **Unchecked:** whether XP trims spaces from both ends of a new name, as ours does; where the rename box goes when the name grows past 81px while typing; which icon XP's arrow keys go to when none is in the same column or row that way (ours stays); Shift+arrows (ours: the range as Shift+click's), Ctrl+arrows (ours: the focus alone), Ctrl+Space and Ctrl+A; which icon XP's desktop focuses before any is clicked (ours: none); how XP's drag image shows many icons; where XP puts icons dragged together onto others; Adwaita's icons for file types XP lacks; where icons go when the screen shrinks (ours: off-grid icons to the first free cells).
-- **Missing:** drops from other programs; XP's drag cursors; renaming XP's own icons and launchers, and its dialog and balloon for unusable names; the rest of next step 1.
+  - Menu items still to come are disabled, so grayed, where XP's work: Arrange Icons By's Size, Type, Modified, Auto Arrange and Align to Grid (and Show Desktop Icons, Lock Web Items, Run Desktop Cleanup Wizard), Paste and Paste Shortcut (XP grays them too while the clipboard is empty), New, Properties; Search, Sharing and Security, Send To, Cut, Copy, Create Shortcut, Open With, Manage, Map and Disconnect Network Drive, Empty Recycle Bin; Delete and Rename on My Documents and My Computer. Send To, Open With and New open no submenu.
+  - A file's menu lacks XP's verbs for its type (a text file's Print and Edit).
+  - Delete moves to the Recycle Bin without XP's confirmation dialog.
+  - The menus' drop shadow by 1 or 2 levels in most of its pixels (as the taskbar's menus').
+- **Unchecked:** a launcher's (shortcut's) menu (ours: a file's); the menu for icons of different kinds selected together; where XP's menu goes when taller than the screen; whether XP's right-drag makes a rubber band; whether XP trims spaces from both ends of a new name, as ours does; where the rename box goes when the name grows past 81px while typing; which icon XP's arrow keys go to when none is in the same column or row that way (ours stays); Shift+arrows (ours: the range as Shift+click's), Ctrl+arrows (ours: the focus alone), Ctrl+Space and Ctrl+A; which icon XP's desktop focuses before any is clicked (ours: none); how XP's drag image shows many icons; where XP puts icons dragged together onto others; Adwaita's icons for file types XP lacks; where icons go when the screen shrinks (ours: off-grid icons to the first free cells).
+- **Missing:** the menu from Shift+F10 and the Menu key; the disabled items' actions above; drops from other programs; XP's drag cursors; renaming XP's own icons and launchers, and its dialog and balloon for unusable names; the rest of next step 1.
 - **Without assets:** Adwaita's icons, untested.
 
 ### Window frames (`themes/labwc/Luna-Blue/`)
@@ -223,12 +230,13 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 | Session, module, portals | Work. |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. `ctl record` and `xp.sh record` capture each VM's sound (XP's Sound Blaster needs adding by hand once). |
+| Scenes in a row | The shell that `desktop-keys`' undo restarts (`vm run winxp-shell`) shows no task buttons, so `task-menu` and the like fail after it until `ctl reload`. |
 | `tools/compare` baselines | `taskbar` differs only in the Start button's glyphs and, by 1 level, its flag; `clock` matches; `start-menu`'s log-off bar differs only in its two icons, mostly by 1 level. |
 | `dev/nested.sh` | Untested; may need `WLR_RENDERER=pixman` under WSLg. |
 
 ## Next steps, in order
 
-1. **Desktop icons, continued.** The icons' and the desktop's right-click menus (Rename starts the rename box), the desktop menu's New submenu (Folder, Shortcut and file types; XP lists them from the registry's `ShellNew` keys, ours from Folder, Shortcut and the XDG templates folder), which creates the item at the clicked spot as "New Folder", "New Text Document.txt" and so on, numbered when taken, and starts renaming it, Arrange Icons By, Auto Arrange and Align to Grid, info tips, drops from other programs, XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s), and the rest of renaming: My Documents, My Computer and launchers, and XP's dialog and balloon for names it can't use. Measure each with `xp.sh probe items` and add scenes that include `desktop`. XP keeps its icons' places once one is moved: the `desktop` scene arranges them by name.
+1. **Desktop icons, continued.** The menus' disabled items (see Differs), the desktop menu's New submenu (Folder, Shortcut and file types; XP lists them from the registry's `ShellNew` keys, ours from Folder, Shortcut and the XDG templates folder), which creates the item at the clicked spot as "New Folder", "New Text Document.txt" and so on, numbered when taken, and starts renaming it, Arrange Icons By, Auto Arrange and Align to Grid, info tips, drops from other programs, XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s), and the rest of renaming: My Documents, My Computer and launchers, and XP's dialog and balloon for names it can't use. Measure each with `xp.sh probe items` and add scenes that include `desktop`. XP keeps its icons' places once one is moved: the `desktop` scene arranges them by name.
 2. **Notification area.** A StatusNotifierItem host showing tray icons as XP does, with their right-click menus.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
@@ -238,7 +246,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. The log
 ## Phases
 
 1. **Base, mostly stock tools.** *Partly done:* session, labwc config, Luna-Blue frames, wallpaper, fonts, cursors, the startup sound and a first GTK theme work; Qt's theme doesn't.
-2. **Shell.** *Mostly done:* taskbar, Start menu, clock and desktop icons match XP. Left: the desktop icons' menus, tray (StatusNotifierItem), quick launch.
+2. **Shell.** *Mostly done:* taskbar, Start menu, clock and desktop icons match XP. Left: the rest of the desktop menus' items, tray (StatusNotifierItem), quick launch.
 3. **Sound.** The shell plays the session's sounds itself (logon, logoff, shutdown, device and battery events), naming the `winxp` theme, so they depend on neither GTK 3 nor GSettings.
 4. **Boot and login.** greetd greeter (Welcome screen), Plymouth, lock screen, the grayscale fade behind the Turn Off dialog.
 5. **Polish.** Balloon tips, animations, screensavers, first-run tour.

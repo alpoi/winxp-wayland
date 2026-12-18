@@ -569,16 +569,8 @@ fn group_window_menu(state: &State, key: Option<&String>, button: &gtk::Widget, 
     let (Some(group), Some(toplevels)) = (group_of(state, key), &state.toplevels) else {
         return;
     };
-    let item = |label, enabled, action: Box<dyn Fn()>| {
-        Entry::Item(Item {
-            label,
-            accel: None,
-            glyph: None,
-            enabled,
-            default: false,
-            action,
-        })
-    };
+    let item =
+        |label, enabled, action: Box<dyn Fn()>| Entry::Item(Item::new(label, enabled, action));
     let all = |f: fn(&Toplevels, &Id)| -> Box<dyn Fn()> {
         let (toplevels, members) = (toplevels.clone(), group.members.clone());
         Box::new(move || members.iter().for_each(|id| f(&toplevels, id)))
@@ -615,12 +607,9 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     let item = |label, glyph, enabled, default, action: fn(&Toplevels, &Id)| {
         let (toplevels, id) = (toplevels.clone(), id.clone());
         Item {
-            label,
-            accel: None,
             glyph,
-            enabled,
             default,
-            action: Box::new(move || action(&toplevels, &id)),
+            ..Item::new(label, enabled, move || action(&toplevels, &id))
         }
     };
     let restore: fn(&Toplevels, &Id) = if minimized {

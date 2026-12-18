@@ -1,0 +1,10 @@
+# The desktop's menu, from a right-click away from the icons: XP opens it with its top-left
+# corner at the pointer, its drop shadow right and below.
+include desktop
+both move 400 310
+sleep 0.5
+both click 400 300 right
+sleep 1.5
+diff menu 400 300 132 140
+undo both key esc
+undo sleep 0.5

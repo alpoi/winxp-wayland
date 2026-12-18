@@ -1,0 +1,16 @@
+# Rename from a folder's menu: the same rename box over the label as F2 gives.
+include desktop
+include desktop-keys
+both move 120 30
+sleep 0.5
+both click 120 20 right
+sleep 1.5
+both move 160 225
+sleep 0.5
+both click 160 220
+sleep 1
+both move 500 300
+sleep 1
+diff edit 80 0 80 100
+undo both key esc
+undo sleep 1

@@ -1,0 +1,16 @@
+# The desktop's menu near the screen's bottom-right corner: it opens left of the pointer and
+# above it, over the taskbar's row, and Arrange Icons By opens left of the menu, its bottom
+# 3px below the item.
+include desktop
+both move 740 550
+sleep 0.5
+both click 750 550 right
+sleep 1.5
+both move 720 432
+sleep 1.5
+diff menu 623 415 127 135
+diff submenu 443 244 188 199
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.5

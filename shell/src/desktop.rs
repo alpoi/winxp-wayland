@@ -31,6 +31,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::desktop_grid::{self, Cell, Grid};
 use crate::desktop_icon::{self, CELL_WIDTH, ICON_SIZE, Label, Look, Placed, Rect};
+use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box;
 
 /// What our own drags carry, so the desktop takes only those.
@@ -60,6 +61,7 @@ enum Target {
     Trash,
 }
 
+#[derive(Clone)]
 enum Open {
     Uri(String),
     App(gio_unix::DesktopAppInfo),
@@ -364,6 +366,7 @@ pub fn build(app: &gtk::Application) {
     });
     area.add_controller(click);
     add_band(&area, &state);
+    add_menus(&area, &edit, &state);
 
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed({
@@ -699,6 +702,211 @@ fn rename_file(state: &mut State, key: &str, text: &str) {
         }
         Err(e) => eprintln!("winxp-shell: cannot rename {}: {e}", file.uri()),
     }
+}
+
+/// A right-click opens the menu of the icons it selects, or of the desktop, as XP's does: a
+/// press on an icon that isn't selected selects it alone, one away from the icons clears the
+/// selection, and the menu opens when the button is let go.
+fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<State>>) {
+    let click = gtk::GestureClick::builder().button(3).build();
+    click.connect_pressed({
+        let state = state.clone();
+        move |gesture, _, x, y| {
+            let area = gesture.widget().expect("gesture without a widget");
+            area.grab_focus();
+            let mut s = state.borrow_mut();
+            if let Some(timer) = s.rename_timer.take() {
+                timer.remove();
+            }
+            (s.click_rename, s.pending) = (None, None);
+            match hit(&s, x, y) {
+                Some(i) => {
+                    if !s.selected.contains(&i) {
+                        s.selected = BTreeSet::from([i]);
+                        s.anchor = Some(i);
+                    }
+                    s.focused = Some(i);
+                }
+                None => s.selected.clear(),
+            }
+            area.queue_draw();
+        }
+    });
+    click.connect_released({
+        let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
+        move |_, _, x, y| {
+            let entries = {
+                let s = state.borrow();
+                match s.focused.filter(|i| s.selected.contains(i)) {
+                    Some(i) => icon_menu(&area, &edit, &state, &s, i),
+                    None => desktop_menu(&area, &state),
+                }
+            };
+            popup_menu::popup_at(&area, x, y, entries);
+        }
+    });
+    area.add_controller(click);
+}
+
+/// The desktop's own menu, XP's items (`xp.sh probe items`). Arranging by anything but name,
+/// pasting and making new items are still to come; Properties would be the display's.
+fn desktop_menu(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> Vec<Entry> {
+    let item =
+        |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
+    let off = |label| item(label, false, Box::new(|| {}));
+    let checked = |label| {
+        Entry::Item(MenuItem {
+            checked: true,
+            ..MenuItem::new(label, false, || {})
+        })
+    };
+    let by_name: Box<dyn Fn()> = Box::new({
+        let (area, state) = (area.clone(), state.clone());
+        move || {
+            let mut s = state.borrow_mut();
+            s.cells.clear();
+            arrange(&area, &mut s);
+        }
+    });
+    let refresh: Box<dyn Fn()> = Box::new({
+        let (area, state) = (area.clone(), state.clone());
+        move || reload(&area, &mut state.borrow_mut())
+    });
+    vec![
+        Entry::Item(MenuItem::submenu(
+            "Arrange _Icons By",
+            true,
+            vec![
+                item("_Name", true, by_name),
+                off("_Size"),
+                off("_Type"),
+                off("_Modified"),
+                Entry::Separator,
+                off("Show in _Groups"),
+                off("_Auto Arrange"),
+                checked("A_lign to Grid"),
+                Entry::Separator,
+                checked("Show _Desktop Icons"),
+                off("Lock Web _Items on Desktop"),
+                off("_Run Desktop Cleanup Wizard"),
+            ],
+        )),
+        item("R_efresh", true, refresh),
+        Entry::Separator,
+        off("_Paste"),
+        off("Paste _Shortcut"),
+        Entry::Separator,
+        Entry::Item(MenuItem::submenu("Ne_w", false, Vec::new())),
+        Entry::Separator,
+        off("P_roperties"),
+    ]
+}
+
+/// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
+/// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
+/// XP does. Open, Explore, Delete (to the Recycle Bin) and Rename work; the rest are still to
+/// come.
+fn icon_menu(
+    area: &gtk::DrawingArea,
+    edit: &gtk::TextView,
+    state: &Rc<RefCell<State>>,
+    s: &State,
+    i: usize,
+) -> Vec<Entry> {
+    let item =
+        |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
+    let off = |label| item(label, false, Box::new(|| {}));
+    let opens: Vec<Open> = s
+        .selected
+        .iter()
+        .map(|&j| s.items[j].open.clone())
+        .collect();
+    let open = Entry::Item(MenuItem {
+        default: true,
+        ..MenuItem::new("_Open", true, move || opens.iter().for_each(launch))
+    });
+    let this = s.items[i].open.clone();
+    let explore = item("E_xplore", true, Box::new(move || launch(&this)));
+    let files: Vec<gio::File> = s
+        .selected
+        .iter()
+        .filter_map(|&j| s.items[j].file.clone())
+        .collect();
+    let delete = item(
+        "_Delete",
+        s.items[i].file.is_some(),
+        Box::new(move || files.iter().for_each(|f| move_into(f, &Target::Trash))),
+    );
+    let key = s.items[i].key.clone();
+    let rename = item(
+        "Rena_me",
+        s.items[i].file.is_some() && !matches!(s.items[i].open, Open::App(_)),
+        Box::new({
+            let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
+            move || {
+                let i = state.borrow().items.iter().position(|it| it.key == key);
+                if let Some(i) = i {
+                    begin_rename(&area, &edit, &state, i);
+                }
+            }
+        }),
+    );
+    let mut entries = vec![open];
+    match s.items[i].key.as_str() {
+        "/My Documents" => entries.extend([
+            explore,
+            off("S_earch..."),
+            Entry::Separator,
+            off("_Copy"),
+            Entry::Separator,
+            off("Create _Shortcut"),
+            off("_Delete"),
+            off("Rena_me"),
+        ]),
+        "/My Computer" => entries.extend([
+            explore,
+            off("S_earch..."),
+            off("Mana_ge"),
+            Entry::Separator,
+            off("Map _Network Drive..."),
+            off("D_isconnect Network Drive..."),
+            Entry::Separator,
+            off("Create _Shortcut"),
+            off("_Delete"),
+            off("Rena_me"),
+        ]),
+        "/Recycle Bin" => entries.extend([
+            explore,
+            off("Empty Recycle _Bin"),
+            Entry::Separator,
+            off("Create _Shortcut"),
+        ]),
+        _ => {
+            if s.items[i].folder {
+                entries.extend([explore, off("S_earch..."), Entry::Separator]);
+                if s.selected.len() == 1 {
+                    entries.extend([off("S_haring and Security..."), Entry::Separator]);
+                }
+            } else {
+                entries.extend([
+                    Entry::Item(MenuItem::submenu("Open Wit_h", false, Vec::new())),
+                    Entry::Separator,
+                ]);
+            }
+            entries.extend([
+                Entry::Item(MenuItem::submenu("Se_nd To", false, Vec::new())),
+                Entry::Separator,
+                off("Cu_t"),
+                off("_Copy"),
+                Entry::Separator,
+                off("Create _Shortcut"),
+                delete,
+                rename,
+            ]);
+        }
+    }
+    entries.extend([Entry::Separator, off("P_roperties")]);
+    entries
 }
 
 /// A press away from the icons starts a rubber band, which selects the icons it touches.
@@ -1289,7 +1497,11 @@ fn move_into(file: &gio::File, target: &Target) {
 }
 
 fn open(item: &Item) {
-    match &item.open {
+    launch(&item.open);
+}
+
+fn launch(open: &Open) {
+    match open {
         Open::Uri(uri) => crate::launch_uri(uri),
         Open::App(app) => crate::usage::launch(app),
     }

@@ -1,0 +1,12 @@
+# Right-clicking a folder that isn't selected selects it alone and opens its menu at the
+# pointer, Open in bold.
+include desktop
+both click 120 20
+both move 120 110
+sleep 0.5
+both click 120 100 right
+sleep 1.5
+diff menu 120 100 160 243
+diff icons 80 0 80 160
+undo both key esc
+undo sleep 0.5

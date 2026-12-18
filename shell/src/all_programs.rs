@@ -17,7 +17,7 @@ use crate::columns::Columns;
 
 /// XP's default MenuShowDelay: how long the pointer rests on an item before its submenu opens
 /// or the open one closes.
-const SHOW_DELAY: Duration = Duration::from_millis(400);
+pub const SHOW_DELAY: Duration = Duration::from_millis(400);
 
 /// Room for the drop shadow, right and below; see style.css.
 const SHADOW: i32 = 5;
