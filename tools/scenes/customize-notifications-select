@@ -1,0 +1,10 @@
+# An item selected in Customize Notifications: its name highlighted while the list has the
+# keyboard, and a drop-down list of the behaviours over its Behavior cell. Volume, in XP's
+# fourth row and our first.
+include customize-notifications
+xp click 80 365
+vm click 80 311
+sleep 1
+both move 500 100
+sleep 1
+diff row 17 357 309 21 --at 17,303

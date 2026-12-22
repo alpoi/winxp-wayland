@@ -14,6 +14,7 @@ mod file_clipboard;
 mod group_menu;
 mod idle;
 mod luna;
+mod notifications;
 mod popup_menu;
 mod rename_box;
 mod start_menu;

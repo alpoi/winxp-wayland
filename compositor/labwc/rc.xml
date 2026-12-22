@@ -80,6 +80,11 @@
       <action name="MoveToEdge" direction="down" snapWindows="no" />
       <action name="MoveRelative" x="2" y="-3" />
     </windowRule>
+    <!-- XP opens Customize Notifications from Taskbar and Start Menu Properties, over it: its
+         client area at 6,169. MoveTo places our frame, its border 4px and its title bar 26. -->
+    <windowRule identifier="org.winxp_wayland.Shell" title="Customize Notifications" skipTaskbar="yes">
+      <action name="MoveTo" x="2" y="139" />
+    </windowRule>
   </windowRules>
 
 </labwc_config>

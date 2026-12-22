@@ -11,9 +11,11 @@
 //! hide when inactive (`auto`), always hide (`hide`) and always show (`show`).
 //!
 //! Stored in `$XDG_STATE_HOME/winxp-wayland/tray-icons`, a line per icon ever shown: its
-//! behaviour, the seconds of the user's activity left before it hides (0: hidden), and its id
-//! (the item's `Id`, else its title). It's read for each change, so an edit from outside
-//! counts at once.
+//! behaviour, the seconds of the user's activity left before it hides (0: hidden), its id (the
+//! item's `Id`, else its title) and, after a tab, its name (its tooltip, as XP lists it). It's
+//! read for each change, so an edit from outside counts at once. Each icon's image is kept
+//! beside it, in `tray-icons.d/`, for the dialog's Past Items, as XP keeps them in its
+//! `IconStreams`.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -27,7 +29,7 @@ const CLICKED_SECS: u64 = RESIDENT_SECS + 8 * 60 * 60;
 pub const TICK: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone, Copy, PartialEq)]
-enum Behaviour {
+pub enum Behaviour {
     Auto,
     Hide,
     Show,
@@ -37,6 +39,14 @@ struct Icon {
     behaviour: Behaviour,
     left: u64,
     id: String,
+    name: Option<String>,
+}
+
+/// An icon ever shown, as the Customize Notifications dialog lists it.
+pub struct Known {
+    pub id: String,
+    pub name: Option<String>,
+    pub behaviour: Behaviour,
 }
 
 impl Icon {
@@ -66,11 +76,16 @@ fn load() -> Vec<Icon> {
                 _ => return None,
             };
             let left = words.next()?.parse().ok()?;
-            let id = words.next()?.to_owned();
+            let rest = words.next()?;
+            let (id, name) = match rest.split_once('\t') {
+                Some((id, name)) => (id, Some(name.to_owned())),
+                None => (rest, None),
+            };
             Some(Icon {
                 behaviour,
                 left,
-                id,
+                id: id.to_owned(),
+                name,
             })
         })
         .collect()
@@ -85,7 +100,10 @@ fn save(icons: &[Icon]) {
                 Behaviour::Hide => "hide",
                 Behaviour::Show => "show",
             };
-            format!("{behaviour} {} {}\n", icon.left, icon.id)
+            match &icon.name {
+                Some(name) => format!("{behaviour} {} {}\t{name}\n", icon.left, icon.id),
+                None => format!("{behaviour} {} {}\n", icon.left, icon.id),
+            }
         })
         .collect();
     crate::save_state(&path(), &text);
@@ -101,6 +119,7 @@ pub fn hidden(id: &str) -> bool {
         behaviour: Behaviour::Auto,
         left: RESIDENT_SECS,
         id: id.to_owned(),
+        name: None,
     });
     save(&icons);
     false
@@ -143,4 +162,67 @@ pub fn tick(present: &HashSet<String>) {
     if changed {
         save(&icons);
     }
+}
+
+/// Remember the icon `id`'s name and image, for when it's gone.
+pub fn seen(id: &str, name: &str, png: Option<&[u8]>) {
+    // One line, without the tab that ends the id.
+    let name = name.lines().next().unwrap_or_default().replace('\t', " ");
+    let mut icons = load();
+    if let Some(icon) = icons.iter_mut().find(|icon| icon.id == id)
+        && icon.name.as_deref() != Some(&name)
+    {
+        icon.name = Some(name);
+        save(&icons);
+    }
+    let Some(png) = png else {
+        return;
+    };
+    let path = image_path(id);
+    if std::fs::read(&path).is_ok_and(|old| old == png) {
+        return;
+    }
+    let saved = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, png));
+    if let Err(e) = saved {
+        eprintln!("winxp-shell: cannot save {}: {e}", path.display());
+    }
+}
+
+/// Where the icon `id`'s image is kept: its id, with what a file name can't hold escaped.
+pub fn image_path(id: &str) -> PathBuf {
+    let mut file = String::new();
+    for byte in id.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.".contains(&byte) {
+            file.push(byte as char);
+        } else {
+            file.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    crate::state_path("tray-icons.d").join(format!("{file}.png"))
+}
+
+/// Every icon ever shown, first seen first.
+pub fn known() -> Vec<Known> {
+    load()
+        .into_iter()
+        .map(|icon| Known {
+            id: icon.id,
+            name: icon.name,
+            behaviour: icon.behaviour,
+        })
+        .collect()
+}
+
+/// Give the icons their behaviours, as the dialog's OK does.
+pub fn set_behaviours(behaviours: &[(String, Behaviour)]) {
+    let mut icons = load();
+    for icon in &mut icons {
+        if let Some((_, behaviour)) = behaviours.iter().find(|(id, _)| *id == icon.id) {
+            icon.behaviour = *behaviour;
+        }
+    }
+    save(&icons);
 }

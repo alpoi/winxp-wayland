@@ -1,0 +1,34 @@
+# Customize Notifications, from the notification area's menu. XP opens Taskbar and Start Menu
+# Properties with it, over it; ours opens only the dialog, at XP's place. XP lists five current
+# icons (Automatic Updates' and Messenger's are hidden by their programs) and a past one, CPU
+# Usage; ours lists tray-test's three and a past one written into its state, so the rows are
+# compared where each is: Volume, Safely Remove Hardware and Security Alerts (each lists its
+# tray's order, and XP's has changed with Explorer's restarts), then Past Items.
+vm run sh -c 'mkdir -p .local/state/winxp-wayland && printf "auto 3600 cpu\tCPU Usage: 4%%\n" > .local/state/winxp-wayland/tray-icons && rm -rf .local/state/winxp-wayland/tray-icons.d'
+sleep 1
+vm run tray-test
+sleep 2
+include tray-area-menu
+both click 680 427
+sleep 2
+both move 500 100
+sleep 1
+diff prompt 15 179 330 49
+diff select 15 234 330 16
+diff border 15 250 2 208
+diff header 17 252 309 20
+diff current 17 272 309 31
+diff security 17 321 309 17 --at 17,339
+diff volume 17 357 309 17 --at 17,303
+diff safely 17 375 309 17 --at 17,321
+diff past 17 405 309 31 --at 17,369
+diff cpu 37 436 272 17 --at 37,400
+diff restore 252 475 93 23
+diff ok 189 527 75 23
+diff cancel 270 527 75 23
+undo vm kill tray-test
+undo xp click 307 538
+undo sleep 1
+undo xp click 276 544
+undo sleep 1
+undo vm key esc

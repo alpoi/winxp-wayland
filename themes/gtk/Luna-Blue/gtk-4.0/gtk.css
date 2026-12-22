@@ -149,3 +149,88 @@ tooltip.background {
 tooltip {
   padding: 1px 2px 0;
 }
+
+/* Drop-down lists (GtkDropDown), XP's combo boxes without an edit (CBS_DROPDOWNLIST), 21px tall
+ * in XP's dialogs: a 1px border round a white field, the drop-down button 17x19 inside it at the
+ * right, its outer pixel white, as the edit's combo box. The text is 4px in and 4px down, in a
+ * 15px box 2px inside the border, which is the selection's colour while the drop-down has the
+ * keyboard; 2px between it and the button, which looks pressed only while it's held, not
+ * while the list is open. */
+dropdown > button,
+dropdown > button:hover,
+dropdown > button:focus-visible,
+dropdown > button:active,
+dropdown > button:checked {
+  margin: 0;
+  min-height: 0;
+  padding: 2px 0 2px 2px;
+  border: 1px solid #7f9db9;
+  border-radius: 0;
+  outline: none;
+  background-image: none;
+  background-color: #ffffff;
+  box-shadow: none;
+  color: #000000;
+}
+
+dropdown > button > box > stack > row {
+  min-height: 13px;
+  padding: 1px 0 1px 1px;
+}
+
+dropdown > button:focus > box > stack > row {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+dropdown > button > box > arrow {
+  min-width: 17px;
+  min-height: 19px;
+  margin: -2px 0 -2px 2px;
+  background-color: #c8d6fb;
+  box-shadow: inset 0 0 0 1px #ffffff;
+  color: #4d6185;
+}
+
+dropdown > button:hover > box > arrow {
+  background-color: #dfe9fe;
+}
+
+dropdown > button:active > box > arrow {
+  background-color: #a6bdf6;
+}
+
+dropdown > button:disabled {
+  border-color: #c9c7ba;
+  background-color: #f5f4ea;
+  color: #a1a192;
+}
+
+dropdown > button:disabled > box > arrow {
+  background-color: #f5f4ea;
+  color: #c9c7ba;
+}
+
+/* Its list (XP's ComboLBox): right below it, as wide, in a 1px black border without a shadow;
+ * items 13px tall, the text 2px in, the one under the pointer in the selection's colour. */
+dropdown > popover.background > contents {
+  padding: 0;
+  border: 1px solid #000000;
+  box-shadow: none;
+}
+
+dropdown > popover listview > row {
+  min-height: 13px;
+  padding: 0 0 0 2px;
+}
+
+dropdown > popover listview > row:selected {
+  background-color: #316ac5;
+  color: #ffffff;
+}
+
+dropdown > popover listview > row image {
+  -gtk-icon-source: none;
+  min-width: 0;
+  -gtk-icon-size: 0;
+}

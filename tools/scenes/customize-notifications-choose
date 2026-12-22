@@ -1,0 +1,9 @@
+# Always show chosen from the drop-down list: the drop-down keeps the keyboard, its text in the
+# selection's colour, and the list, without it, hides its selection.
+include customize-notifications-list
+xp click 250 411
+vm click 250 357
+sleep 1
+both move 500 100
+sleep 1
+diff row 17 357 309 21 --at 17,303

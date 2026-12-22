@@ -577,3 +577,43 @@ popover.group-menu > contents {
 .turn-off-dialog button.cancel label {
   font-family: "Microsoft Sans Serif";
 }
+
+/* The Customize Notifications dialog (notifications.rs), in "MS Shell Dlg": Microsoft Sans
+   Serif. Its list is XP's list view: a 1px border and 1px of white inside it. */
+.customize-notifications label {
+  font-family: "Microsoft Sans Serif";
+}
+.notifications-list {
+  border: 1px solid #7F9DB9;
+  padding: 1px;
+  background: #fff;
+}
+/* Luna's header item: flat, shaded along its bottom 3 rows, a 2px divider 3px down. */
+.notifications-list .header {
+  background-color: #EBEADB;
+  box-shadow: inset 0 -3px #E2DECD, inset 0 -2px #D6D2C2, inset 0 -1px #CBC7B8;
+}
+.notifications-list .header .divider {
+  background: linear-gradient(to right, #C7C5B2 1px, #fff 1px);
+}
+/* A group's name in GDI's simulated bold, as the menus' default item, and its line: a gradient
+   from #3D95FF to white, as GDI's GradientFill rounds it down, 1/300 of the way at each pixel.
+   GTK samples a pixel's middle and rounds, hence the ends half a level and half a pixel back. */
+.notifications-list .group {
+  letter-spacing: 1px;
+  padding-right: 1px;
+  text-shadow: 1px 0 currentColor;
+}
+.notifications-list .group-line {
+  background: linear-gradient(to right, rgb(60.177, 148.323, 255), rgb(254.177, 254.323, 255));
+}
+/* The selected item's name, shown only while the list has the keyboard. */
+.notifications-list .highlight {
+  background: #316AC5;
+}
+.notifications-list .items:not(.focused) .highlight {
+  opacity: 0;
+}
+.notifications-list .items.focused label.selected {
+  color: #fff;
+}

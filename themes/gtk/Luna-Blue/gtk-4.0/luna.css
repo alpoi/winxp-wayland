@@ -153,3 +153,29 @@ progressbar.vertical trough {
     url("../luna/progress-track-vertical-left.png"),
     url("../luna/progress-track-vertical-right.png");
 }
+
+/* Drop-down lists' button: the combo box's bitmaps (../luna.css), on GtkDropDown's arrow. */
+dropdown > button > box > arrow,
+dropdown > button:hover > box > arrow,
+dropdown > button:active > box > arrow,
+dropdown > button:disabled > box > arrow {
+  -gtk-icon-source: none;
+  box-shadow: none;
+  background-color: #ffffff;
+  background-image: url("../luna/combo-normal.png");
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: auto;
+}
+
+dropdown > button:hover > box > arrow {
+  background-image: url("../luna/combo-hot.png");
+}
+
+dropdown > button:active > box > arrow {
+  background-image: url("../luna/combo-pressed.png");
+}
+
+dropdown > button:disabled > box > arrow {
+  background-image: url("../luna/combo-disabled.png");
+}

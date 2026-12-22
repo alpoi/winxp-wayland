@@ -43,7 +43,7 @@ Each piece below says what it covers, then what **differs** from XP, what is **u
 
 ### Taskbar (`shell/`)
 
-Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Tray icons (`tray.rs`): the shell is the StatusNotifierWatcher and its host; programs' icons (by name from the icon theme, else their pixels), with an attention icon, tooltips, Activate on click, the secondary action on middle click, the wheel, and their dbusmenu menus on right click. Hide inactive icons, XP's default (`tray_area.rs`, `tray_icons.rs`), its rule read from explorer.exe and confirmed on XP: a new icon shows for an hour of the user's activity (counted in 5-minute ticks, skipping those the user was idle through: `idle.rs`, labwc's `ext_idle_notify_v1`), then hides behind the chevron; a press of any button on it shows it for 9 hours, a call for attention (XP: a balloon) for at least the hour, and the wheel doesn't count; each icon's state is kept in `$XDG_STATE_HOME/winxp-wayland/tray-icons`, with XP's three behaviours per icon (hide when inactive, always hide, always show). The chevron, its states and tooltips, and the slide as the tray widens and narrows are XP's (timed with `ctl film` and `tools/film.py`). Scenes: `taskbar`, `clock`, `task-*`, `tray*` (XP's Volume, Safely Remove Hardware and Security Alerts icons, all shown, or the first two hidden in `tray-hidden`, `tray-chevron` and `tray-open`; ours from `dev/vm/tray-test.py`, which shows the same).
+Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Tray icons (`tray.rs`): the shell is the StatusNotifierWatcher and its host; programs' icons (by name from the icon theme, else their pixels), with an attention icon, tooltips, Activate on click, the secondary action on middle click, the wheel, and their dbusmenu menus on right click. Hide inactive icons, XP's default (`tray_area.rs`, `tray_icons.rs`), its rule read from explorer.exe and confirmed on XP: a new icon shows for an hour of the user's activity (counted in 5-minute ticks, skipping those the user was idle through: `idle.rs`, labwc's `ext_idle_notify_v1`), then hides behind the chevron; a press of any button on it shows it for 9 hours, a call for attention (XP: a balloon) for at least the hour, and the wheel doesn't count; each icon's state is kept in `$XDG_STATE_HOME/winxp-wayland/tray-icons`, with XP's three behaviours per icon (hide when inactive, always hide, always show). The chevron, its states and tooltips, and the slide as the tray widens and narrows are XP's (timed with `ctl film` and `tools/film.py`). The notification area's right-click menu, and its Customize Notifications dialog (`notifications.rs`): Current Items in the tray's order and Past Items (each icon's name and image kept in the state, `tray-icons.d/`), each item's behaviour in a drop-down list (GTK's `DropDown`, styled as XP's in the GTK theme), Restore Defaults, and OK, which the tray follows at once. Scenes: `taskbar`, `clock`, `task-*`, `tray*` (XP's Volume, Safely Remove Hardware and Security Alerts icons, all shown, or the first two hidden in `tray-hidden`, `tray-chevron` and `tray-open`; ours from `dev/vm/tray-test.py`, which shows the same), `tray-area-menu`, `customize-notifications*`.
 
 - **Differs:**
   - "start" glyphs (FreeType vs GDI); the Start button's flag by 1 level.
@@ -55,13 +55,18 @@ Bar, Start button, tray and clock (the locale's format); task buttons in every s
   - The chevron, by 1 level in some pixels (its alpha's blend). XP leaves it lit while it slides from under the pointer; ours is lit only under it.
   - After an icon is used while the hidden ones show, XP's tray stayed wide when the pointer left (twice), and a click where the chevron had been left it wide with no chevron, an icon wrapped out of sight; ours shows the used icon among the others and narrows as usual.
   - Tray tooltips' shadow by 1 to 3 levels (as the menus'). XP shows an icon's tooltip again only after another's; ours whenever the pointer rests.
+  - The notification area's menu disables what's still to come, where XP's works: Toolbars (no submenu), Adjust Date/Time, Show the Desktop, Task Manager, Lock the Taskbar (checked) and Properties.
+  - Customize Notifications opens alone; XP opens Taskbar and Start Menu Properties under it, at 0,111. Its frame has the window icon, Minimize and Maximize; XP's has Help and Close.
+  - Customize Notifications' icons, by 1 level in some pixels (as the tray's); XP draws two of the Volume icon's see-through edge pixels yellowish, selected or not.
+  - An item's name is its tooltip's first line.
   - The clock's long-date tooltip outside English locales: XP has a pattern per locale (`xp.sh probe locale 0x407`: "Donnerstag, 17. Dezember 2026"; French "jeudi 17 décembre 2026"; Japanese "2026年12月17日", unpadded), ours derives one from glibc's short date ("17 Dezember 2026"; Japanese padded, "12月07日").
 - **Unchecked:** which group XP ungroups when the most recently active one wouldn't fit but another would (ours stops).
 - **Unchecked:** what XP does with an icon's double click (ours: two Activates); the tray icons' tooltips over two lines (an item's description).
 - **Unchecked:** XP forgets an icon unseen for `Icon Cleanup Time` (6, its unit unread); ours keeps every icon.
+- **Unchecked:** Customize Notifications: the order of Past Items (ours: last seen first); the room to scroll past the last item (21px, measured with two groups of five and one); the list's keys but Up, Down, Home and End; whether Restore Defaults also restarts each icon's hour (ours doesn't).
 - **Unchecked:** the slide's first jump of an icon's width, measured only with two hidden icons side by side; the slide with shown icons between hidden ones.
-- **Missing:** Customize Notifications and Taskbar Properties' Hide inactive icons (next step 1); icons of programs using X11's tray protocol (next step 2); balloon tips (phase 5); XP's Volume, network and Safely Remove Hardware icons (only what programs register shows); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
-- **Without assets:** the look-alike group menu and chevron are untested.
+- **Missing:** Taskbar and Start Menu Properties, and the taskbar's own right-click menu (next step 1); icons of programs using X11's tray protocol (next step 2); balloon tips (phase 5); XP's Volume, network and Safely Remove Hardware icons (only what programs register shows); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
+- **Without assets:** the look-alike group menu, chevron and drop-down list button are untested.
 
 ### Start menu
 
@@ -159,7 +164,7 @@ msgina's, at its place, on a full-screen overlay layer surface that takes the ke
 
 Look-alikes for both GTKs, from XP's colours and metrics. With extracted assets, push buttons, check boxes, radios, scroll bars and progress bars are Luna's bitmaps (`luna.css`, each GTK's own `luna.css` for buttons; the session builds a theme folder that adds them to the look-alike, `winxp-session`). The session's settings (`session/dconf`, a dconf profile the settings portal serves) give apps Tahoma 8pt rendered as XP's, XP's cursors and classic scroll bars.
 
-Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's: buttons, check boxes, radios, scroll bars, progress bars, tooltips, the Find dialog (drawn in Microsoft Sans Serif as comdlg32's "MS Shell Dlg" is), menus and menu bars, and GTK 4's combo box with an entry (in the Run dialog). Scenes: `gtk3-*`, `gtk4-*`, `tooltip`, `run`; the controls scenes against Win32 controls at the same values (`xp.sh probe controls`, `gtk-test controls`).
+Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's: buttons, check boxes, radios, scroll bars, progress bars, tooltips, the Find dialog (drawn in Microsoft Sans Serif as comdlg32's "MS Shell Dlg" is), menus and menu bars, GTK 4's combo box with an entry (in the Run dialog), and GTK 4's drop-down list (`DropDown`, in Customize Notifications, scenes `customize-notifications-*`). Scenes: `gtk3-*`, `gtk4-*`, `tooltip`, `run`; the controls scenes against Win32 controls at the same values (`xp.sh probe controls`, `gtk-test controls`).
 
 - **Differs:**
   - **Buttons, check boxes, radios:**
@@ -183,11 +188,12 @@ Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's: buttons, 
     - GTK 3 draws shortcuts inside each item's label, flush right, out of CSS's reach, so its menus come out wider (Notepad's File menu by 9px, its shortcuts 7px right of XP's).
     - GTK 3's menu shadow shows 2px above the menu.
   - **Combo boxes:** up to 3 levels on 7 pixels of the drop-down button's glyph.
+  - **Drop-down lists:** a list shorter than 42px (3 items) is 42px tall: GTK makes room for its scroll bar's arrows even when it shows none (Customize Notifications turns its scroll bar off).
 - **Unchecked:**
   - Pressed states (neither VM's tools can hold a button down); the shaft's hot and pressed states.
   - The size below which XP hides the gripper.
   - Focus on a button other than the default (XP takes the default look off the default button; ours keeps it).
-  - GTK 3's combo boxes, combo boxes without an entry and their drop-down lists, the drop-down button's hot, pressed and disabled states.
+  - GTK 3's combo boxes, GTK 3's and the deprecated GTK 4 combo boxes without an entry, the drop-down button's hot, pressed and disabled states; a drop-down list long enough to scroll.
   - Lists, notebooks, and every widget not in those scenes.
 - **Without assets:** buttons, check boxes, radios and combo boxes' buttons are look-alikes; scroll bars have no arrows; progress bars have no look-alike at all.
 
@@ -210,7 +216,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Customize Notifications**, XP's dialog for each icon's behaviour (Hide when inactive, Always hide, Always show), current and past items, writing `tray-icons` (`tray_icons.rs` already reads all three), and Taskbar Properties' Hide inactive icons to turn hiding off.
+1. **Taskbar and Start Menu Properties**: its Taskbar tab, at least Hide inactive icons (to turn hiding off) and Customize..., which opens Customize Notifications (`notifications.rs`) over it, as XP's notification area menu does; and the taskbar's own right-click menu (the notification area's, `taskbar.rs`, without Adjust Date/Time and Customize Notifications), whose Properties opens it.
 2. **The X11 tray protocol (XEmbed)** for programs that have no StatusNotifierItem (GTK 3's `GtkStatusIcon`, old applets, Wine): bridge their icons into the tray, as `xembed-sni-proxy` or `snixembed` do, started by the session.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.

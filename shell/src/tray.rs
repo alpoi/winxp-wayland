@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib, pango};
+use gtk::{gdk, gio, glib, graphene, gsk, pango};
 
 use crate::idle::Idle;
 use crate::popup_menu::{self, Entry, Item as MenuItem};
@@ -38,6 +38,51 @@ const WATCHER_XML: &str = r#"<node><interface name="org.kde.StatusNotifierWatche
   <signal name="StatusNotifierHostRegistered"/>
   <signal name="StatusNotifierHostUnregistered"/>
 </interface></node>"#;
+
+thread_local! {
+    /// The tray, for the Customize Notifications dialog.
+    static TRAY: RefCell<Weak<Tray>> = RefCell::default();
+}
+
+/// An icon in the tray now, as the Customize Notifications dialog lists it.
+pub struct Current {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<gdk::Paintable>,
+}
+
+/// The icons in the tray, left to right, hidden ones included.
+pub fn current() -> Vec<Current> {
+    let Some(tray) = TRAY.with_borrow(Weak::upgrade) else {
+        return Vec::new();
+    };
+    let items = tray.items.borrow();
+    tray.shared
+        .area
+        .icons()
+        .iter()
+        .filter_map(|icon| {
+            items
+                .values()
+                .find(|item| item.image.upcast_ref::<gtk::Widget>() == icon)
+        })
+        .filter_map(|item| {
+            let id = item.id.borrow().clone()?;
+            Some(Current {
+                name: item.name(),
+                icon: item.icon.borrow().clone(),
+                id,
+            })
+        })
+        .collect()
+}
+
+/// The icons' behaviours changed: hide or show them as they now say.
+pub fn behaviours_changed() {
+    if let Some(tray) = TRAY.with_borrow(Weak::upgrade) {
+        tray.update_hidden();
+    }
+}
 
 struct Tray {
     connection: gio::DBusConnection,
@@ -67,6 +112,8 @@ struct Item {
     id: RefCell<Option<String>>,
     /// It asks not to be shown (status `Passive`).
     passive: Cell<bool>,
+    /// Its icon, as the dialog shows it.
+    icon: RefCell<Option<gdk::Paintable>>,
     /// Its dbusmenu's object path.
     menu: RefCell<Option<String>>,
     /// The item would rather show its menu than be activated.
@@ -223,6 +270,7 @@ pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
         items: RefCell::default(),
         watches: RefCell::default(),
     });
+    TRAY.set(Rc::downgrade(&tray));
     // A tick counts if the user wasn't idle through it, as IUserEventTimer's.
     let idle = Idle::watch(tray_icons::TICK);
     let weak = Rc::downgrade(&tray);
@@ -347,7 +395,13 @@ impl Tray {
             .filter_map(|item| item.id.borrow().clone())
             .collect();
         tray_icons::tick(&present);
-        for item in items.values().filter(|item| item.added.get()) {
+        drop(items);
+        self.update_hidden();
+    }
+
+    /// Hide or show each icon as its state says.
+    fn update_hidden(&self) {
+        for item in self.items.borrow().values().filter(|item| item.added.get()) {
             self.shared.area.set_hidden(&item.image, item.hidden());
         }
     }
@@ -363,6 +417,8 @@ impl Tray {
             self.shared.tip.hide();
         }
         if item.added.get() {
+            // Its last name and image, for the dialog's Past Items.
+            item.remember();
             self.shared.area.remove(&item.image);
         }
         let _ = self.connection.emit_signal(
@@ -395,6 +451,7 @@ impl Item {
             added: Cell::new(false),
             id: RefCell::default(),
             passive: Cell::new(false),
+            icon: RefCell::default(),
             menu: RefCell::default(),
             is_menu: Cell::new(false),
             tooltip: RefCell::default(),
@@ -494,6 +551,26 @@ impl Item {
             self.shared.area.set_hidden(&self.image, hidden);
         } else {
             self.shared.area.add(&self.image, hidden);
+            self.remember();
+        }
+    }
+
+    /// Its name, as XP lists it: the tooltip's first line, else its id.
+    fn name(&self) -> String {
+        self.tooltip
+            .borrow()
+            .as_deref()
+            .and_then(|tip| tip.lines().next())
+            .map(str::to_owned)
+            .or_else(|| self.id.borrow().clone())
+            .unwrap_or_default()
+    }
+
+    /// Keep its name and image, which the dialog lists once it's gone.
+    fn remember(&self) {
+        if let Some(id) = &*self.id.borrow() {
+            let png = self.icon.borrow().as_ref().and_then(png);
+            tray_icons::seen(id, &self.name(), png.as_deref());
         }
     }
 
@@ -520,16 +597,28 @@ impl Item {
         {
             theme.add_search_path(dir);
         }
-        match name {
+        let icon: Option<gdk::Paintable> = match name {
             Some(file) if file.starts_with('/') => match gdk::Texture::from_filename(file) {
-                Ok(t) => self.image.set_paintable(Some(&t)),
-                Err(_) => self.image.set_paintable(pixmap.as_ref()),
+                Ok(t) => Some(t.upcast()),
+                Err(_) => pixmap.map(Cast::upcast),
             },
             Some(name) if theme.has_icon(name) || pixmap.is_none() => {
                 self.image.set_icon_name(Some(name));
+                let icon = theme.lookup_icon(
+                    name,
+                    &[],
+                    16,
+                    1,
+                    gtk::TextDirection::None,
+                    gtk::IconLookupFlags::empty(),
+                );
+                *self.icon.borrow_mut() = Some(icon.upcast());
+                return;
             }
-            _ => self.image.set_paintable(pixmap.as_ref()),
-        }
+            _ => pixmap.map(Cast::upcast),
+        };
+        self.image.set_paintable(icon.as_ref());
+        *self.icon.borrow_mut() = icon;
     }
 
     /// Left click activates it (or opens its menu, if it would rather), middle click is its
@@ -750,6 +839,25 @@ fn texture(pixmaps: &glib::Variant) -> Option<gdk::Texture> {
     )
 }
 
+/// `paintable` drawn at 16px, as a PNG.
+fn png(paintable: &gdk::Paintable) -> Option<glib::Bytes> {
+    Some(texture16(paintable)?.save_to_png_bytes())
+}
+
+/// `paintable` drawn at 16px.
+pub fn texture16(paintable: &gdk::Paintable) -> Option<gdk::Texture> {
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, 16.0, 16.0);
+    let node = snapshot.to_node()?;
+    let renderer = gsk::CairoRenderer::new();
+    renderer
+        .realize_for_display(&gdk::Display::default()?)
+        .ok()?;
+    let texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, 16.0, 16.0)));
+    renderer.unrealize();
+    Some(texture)
+}
+
 /// A `ToolTip`, `(sa(iiay)ss)`, as XP's one string: its title, then its description, which
 /// may be markup, on the next line.
 fn tooltip_text(tooltip: &glib::Variant) -> Option<String> {
@@ -792,7 +900,7 @@ fn screen_width(widget: &gtk::Widget) -> i32 {
 
 /// Where `widget`'s top-left corner is on the screen: its window is the taskbar, along the
 /// screen's bottom.
-fn screen_origin(widget: &gtk::Widget) -> (i32, i32) {
+pub fn screen_origin(widget: &gtk::Widget) -> (i32, i32) {
     let Some(root) = widget.root() else {
         return (0, 0);
     };

@@ -251,7 +251,7 @@ fn save_history(command: &str, old: &[String]) {
     }
 }
 
-fn close_on_escape(window: &gtk::ApplicationWindow) {
+pub fn close_on_escape(window: &gtk::ApplicationWindow) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed({
         let window = window.downgrade();

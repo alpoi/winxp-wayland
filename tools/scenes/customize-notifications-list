@@ -1,0 +1,10 @@
+# The behaviours' drop-down list, opened by clicking the selected item's drop-down: right below
+# it, the current behaviour in the selection's colour.
+include customize-notifications-select
+xp click 250 365
+vm click 250 311
+sleep 1
+both move 500 100
+sleep 1
+diff list 202 357 124 62 --at 202,303
+undo both key esc

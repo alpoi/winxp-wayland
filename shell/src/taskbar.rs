@@ -5,9 +5,10 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 
+use crate::popup_menu::{self, Entry, Item};
 use crate::start_menu::StartMenu;
 use crate::stretched::Stretched;
-use crate::{clock, luna, tasks, tray};
+use crate::{clock, luna, notifications, tasks, tray};
 
 pub const HEIGHT: i32 = 30;
 
@@ -36,6 +37,7 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     let tray = gtk::Box::builder().css_classes(["tray"]).build();
     tray.append(&tray::new(app.dbus_connection()));
     tray.append(&clock::new());
+    connect_tray_menu(&tray, app);
     bar.append(&tray_background(tray));
 
     window.set_child(Some(&bar));
@@ -64,6 +66,60 @@ fn close_on_press(window: &gtk::ApplicationWindow, start: &gtk::Button, start_me
         }
     });
     window.add_controller(gesture);
+}
+
+/// The notification area's menu, from a right-click on it but on an icon: the taskbar's, with
+/// Adjust Date/Time and Customize Notifications (`xp.sh probe items`). It opens on release, at
+/// the pointer, as XP's context menus. What's still to come is disabled, where XP's works:
+/// Toolbars, Adjust Date/Time, Show the Desktop, Task Manager and Properties; Lock the Taskbar
+/// stays checked, as ours is always locked. XP grays Cascade and the Tiles without windows;
+/// labwc gives no way to do them.
+fn connect_tray_menu(tray: &gtk::Box, app: &gtk::Application) {
+    let click = gtk::GestureClick::builder()
+        .button(gtk::gdk::BUTTON_SECONDARY)
+        .build();
+    let app = app.downgrade();
+    click.connect_released(move |gesture, _, x, y| {
+        let (Some(tray), Some(app)) = (gesture.widget(), app.upgrade()) else {
+            return;
+        };
+        let on_icon = tray
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_some_and(|w| w.has_css_class("tray-icon"));
+        if on_icon {
+            return;
+        }
+        let item = |label, enabled, action: Box<dyn Fn()>| Item {
+            action,
+            ..Item::new(label, enabled, || {})
+        };
+        let entries = vec![
+            Entry::Item(Item::submenu("_Toolbars", false, Vec::new())),
+            Entry::Separator,
+            Entry::Item(item("_Adjust Date/Time", false, Box::new(|| {}))),
+            Entry::Item(item(
+                "_Customize Notifications...",
+                true,
+                Box::new(move || notifications::customize(&app)),
+            )),
+            Entry::Separator,
+            Entry::Item(item("Ca_scade Windows", false, Box::new(|| {}))),
+            Entry::Item(item("Tile Windows _Horizontally", false, Box::new(|| {}))),
+            Entry::Item(item("Tile Windows V_ertically", false, Box::new(|| {}))),
+            Entry::Item(item("_Show the Desktop", false, Box::new(|| {}))),
+            Entry::Separator,
+            Entry::Item(item("Tas_k Manager", false, Box::new(|| {}))),
+            Entry::Separator,
+            Entry::Item(Item {
+                checked: true,
+                ..item("_Lock the Taskbar", false, Box::new(|| {}))
+            }),
+            Entry::Item(item("P_roperties", false, Box::new(|| {}))),
+        ];
+        let origin = tray::screen_origin(&tray);
+        popup_menu::popup_at(&tray, origin, x, y, entries, false);
+    });
+    tray.add_controller(click);
 }
 
 /// With the Luna bitmaps, the tray's middle is stretched between its ends (SizingMargins 34 and

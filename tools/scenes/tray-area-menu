@@ -1,0 +1,12 @@
+# The notification area's menu, from a right-click on the clock: the taskbar's, with Adjust
+# Date/Time and Customize Notifications, opened on release at the pointer, its bottom-right
+# corner there. Ours disables what's still to come (Toolbars, Adjust Date/Time, Show the
+# Desktop, Task Manager, Lock the Taskbar, Properties), so only these items are compared.
+both move 760 585
+sleep 0.5
+both click 770 585 right
+sleep 1
+diff top 603 373 172 3
+diff customize 606 419 161 17
+diff arrange 606 436 161 60
+undo both key esc

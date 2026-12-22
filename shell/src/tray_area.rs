@@ -104,6 +104,15 @@ impl Area {
         self.open.get()
     }
 
+    /// The icons, left to right, hidden ones included.
+    pub fn icons(&self) -> Vec<gtk::Widget> {
+        self.entries
+            .borrow()
+            .iter()
+            .map(|(w, _)| w.clone())
+            .collect()
+    }
+
     /// A new icon, on the left of the others, as XP adds them.
     pub fn add(&self, icon: &impl IsA<gtk::Widget>, hidden: bool) {
         let icon = icon.upcast_ref::<gtk::Widget>();
