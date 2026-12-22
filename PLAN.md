@@ -79,7 +79,7 @@ Both panes, All Programs, keyboard and mnemonics, most-used list, account pictur
 
 - **Differs:**
   - The log-off bar's two icons, mostly by 1 level; My Recent Documents' icons by 1 level.
-  - All Programs' and My Recent Documents' frames: XP's top and bottom lines fade over their last 10 to 20px (more for a wider menu: a stretched bitmap), ours don't; the stripe's first column by up to 4 levels; the shadow by 1 or 2 levels in most of its pixels.
+  - All Programs' and My Recent Documents' shadow: by 1 or 2 levels in most of its pixels, and XP's is darker where its bottom edge starts, by up to 106 levels over 5×5px.
   - XP's shell records a document it opens; ours leaves that to the program, so opening one from My Recent Documents moves it up only if the program records it (GTK programs do).
 - **Unchecked:** My Recent Documents with a document whose file is gone (ours lists it); a menu too wide for the screen's right.
 - **Missing:** My Recent Documents' infotips (the file's type, size and date) and the items' right-click menus.

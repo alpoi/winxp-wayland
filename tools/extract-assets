@@ -339,6 +339,10 @@ else
     "BLUE_STARTPANELPLACESBACKGROUND_BMP=start-places.png --cols 0:172,172:173*11,173:180 --rows 3:4"
     "BLUE_STARTPANELPLACESBACKGROUND_BMP=start-places-bottom.png --cols 0:172,172:173*11,173:180 --rows 5:6"
     "BLUE_STARTPLACESSEPARATOR_BMP=start-places-separator.png"
+    # All Programs' and My Recent Documents' frame ([StartMenu::Toolbar], SizingMargins 6, 5, 3,
+    # 4): all_programs.rs stretches it to the menu's size, the fade of its top and bottom lines
+    # with it.
+    "BLUE_STARTGROUPBACKGROUND_BMP=start-group.png"
     "BLUE_STARTPANELLOGOFFBACKGROUND_BMP=start-logoff.png --cols 0:49,49:50*284,50:97 --rows 0:1*2,1:39"
     # Three 24px buttons: undock, log off, turn off.
     "BLUE_STARTPANELLOGOFFBUTTONS_BMP=start-log-off.png --cols 24:48"

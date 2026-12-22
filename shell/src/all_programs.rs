@@ -15,6 +15,8 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::columns::Columns;
+use crate::luna;
+use crate::stretched::Stretched;
 use crate::truncated::Truncated;
 
 /// XP's default MenuShowDelay: how long the pointer rests on an item before its submenu opens
@@ -607,7 +609,23 @@ pub fn open(
     }
 
     let flyout = gtk::Box::builder().css_classes(["flyout"]).build();
-    flyout.append(&list);
+    // With the Luna bitmap, the frame is it stretched within its SizingMargins (6, 5, 3, 4) by
+    // pixel centres, as XP stretches it: the fade at the ends of its top and bottom lines grows
+    // with the menu's width. The items cover it, the first and last its lines.
+    match luna::start_group() {
+        Some(texture) => {
+            let frame = Stretched::new(texture);
+            frame.set_slices(6, 5);
+            frame.set_row_slices(3, 4);
+            list.set_margin_start(STRIPE);
+            let overlay = gtk::Overlay::builder().child(&frame).build();
+            overlay.add_overlay(&list);
+            overlay.set_measure_overlay(&list, true);
+            flyout.add_css_class("luna");
+            flyout.append(&overlay);
+        }
+        None => flyout.append(&list),
+    }
     window.set_child(Some(&flyout));
 
     // Place it by its natural size, kept on screen as XP does (it may cover the taskbar).

@@ -35,6 +35,11 @@ pub fn tab_body() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("gtk/tab-body.png")).ok()
 }
 
+/// All Programs' and its menus' frame ([StartMenu::Toolbar]), which all_programs.rs stretches.
+pub fn start_group() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("start-group.png")).ok()
+}
+
 /// One of Taskbar and Start Menu Properties' previews, from explorer.exe.
 pub fn properties_preview(name: &str) -> Option<PathBuf> {
     dir()

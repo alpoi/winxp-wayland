@@ -2,8 +2,8 @@
 //! (StretchBlt, nearest neighbour). CSS can't do this: GTK smooths scaled backgrounds, and when it
 //! shrinks one it samples a half-size copy, blurring it vertically too.
 //!
-//! With slices set, only the columns between them stretch and the left and right ones stay as
-//! they are, as XP stretches a bitmap within its SizingMargins.
+//! With slices set, only the columns and rows between them stretch and those at the edges stay
+//! as they are, as XP stretches a bitmap within its SizingMargins.
 
 use gtk::glib;
 use gtk::prelude::*;
@@ -18,8 +18,8 @@ mod imp {
     #[derive(Default)]
     pub struct Stretched {
         pub texture: RefCell<Option<gdk::Texture>>,
-        /// Columns kept unscaled on the left and on the right.
-        pub slices: Cell<(i32, i32)>,
+        /// Columns kept unscaled on the left and on the right, rows at the top and the bottom.
+        pub slices: Cell<(i32, i32, i32, i32)>,
     }
 
     #[glib::object_subclass]
@@ -41,35 +41,48 @@ mod imp {
             if width <= 0 || height <= 0 {
                 return;
             }
-            let (left, right) = self.slices.get();
-            let (w, h) = (width as f32, height as f32);
-            let draw = |x: f32, scaled_width: f32| {
-                let bounds = graphene::Rect::new(x, 0.0, scaled_width, h);
-                snapshot.append_scaled_texture(texture, gsk::ScalingFilter::Nearest, &bounds);
-            };
-            if left == 0 && right == 0 {
-                draw(0.0, w);
-                return;
-            }
-            // Each part is the whole texture placed so that its slice lands on the part, clipped.
-            let tw = texture.width() as f32;
-            let (l, r) = (left as f32, right as f32);
-            let clip = |x: f32, clip_width: f32, place: &dyn Fn()| {
-                if clip_width > 0.0 {
-                    snapshot.push_clip(&graphene::Rect::new(x, 0.0, clip_width, h));
-                    place();
+            let (left, right, top, bottom) = self.slices.get();
+            let columns = parts(
+                width as f32,
+                texture.width() as f32,
+                left as f32,
+                right as f32,
+            );
+            let rows = parts(
+                height as f32,
+                texture.height() as f32,
+                top as f32,
+                bottom as f32,
+            );
+            for (cx, cw, px, pw) in &columns {
+                for (cy, ch, py, ph) in &rows {
+                    snapshot.push_clip(&graphene::Rect::new(*cx, *cy, *cw, *ch));
+                    let bounds = graphene::Rect::new(*px, *py, *pw, *ph);
+                    snapshot.append_scaled_texture(texture, gsk::ScalingFilter::Nearest, &bounds);
                     snapshot.pop();
                 }
-            };
-            clip(0.0, l.min(w), &|| draw(0.0, tw));
-            let middle = w - l - r;
-            if middle > 0.0 {
-                let scale = middle / (tw - l - r);
-                clip(l, middle, &|| draw(l - l * scale, tw * scale));
             }
-            clip((w - r).max(0.0), r.min(w), &|| draw(w - tw, tw));
         }
     }
+}
+
+/// Along one axis of `size` pixels, the parts of a texture `texture` long with `lo` and `hi`
+/// pixels unscaled at its ends: each part's clip (start, length) and where the whole texture is
+/// placed for it (start, length), so that its slice lands on the part.
+fn parts(size: f32, texture: f32, lo: f32, hi: f32) -> Vec<(f32, f32, f32, f32)> {
+    if lo == 0.0 && hi == 0.0 {
+        return vec![(0.0, size, 0.0, size)];
+    }
+    let middle = size - lo - hi;
+    let scale = middle / (texture - lo - hi);
+    [
+        (0.0, lo.min(size), 0.0, texture),
+        (lo, middle, lo - lo * scale, texture * scale),
+        ((size - hi).max(0.0), hi.min(size), size - texture, texture),
+    ]
+    .into_iter()
+    .filter(|part| part.1 > 0.0)
+    .collect()
 }
 
 glib::wrapper! {
@@ -87,7 +100,15 @@ impl Stretched {
 
     /// Keep `left` and `right` columns of the texture unscaled; only those between stretch.
     pub fn set_slices(&self, left: i32, right: i32) {
-        self.imp().slices.set((left, right));
+        let (_, _, top, bottom) = self.imp().slices.get();
+        self.imp().slices.set((left, right, top, bottom));
+        self.queue_draw();
+    }
+
+    /// Keep `top` and `bottom` rows of the texture unscaled; only those between stretch.
+    pub fn set_row_slices(&self, top: i32, bottom: i32) {
+        let (left, right, _, _) = self.imp().slices.get();
+        self.imp().slices.set((left, right, top, bottom));
         self.queue_draw();
     }
 
