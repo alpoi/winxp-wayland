@@ -925,6 +925,7 @@ dependencies = [
  "libc",
  "pangocairo",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
 ]
 

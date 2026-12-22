@@ -18,4 +18,5 @@ gtk4-layer-shell = "0.9"
 libc = "0.2"
 pangocairo = "0.22"
 wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

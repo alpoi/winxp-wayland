@@ -15,6 +15,7 @@ use std::rc::{Rc, Weak};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 
+use crate::idle::Idle;
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::tray_area::Area;
 use crate::tray_icons;
@@ -51,9 +52,6 @@ struct Shared {
     area: Rc<Area>,
     tip: Rc<Tip>,
 }
-
-/// How often the icons' unused time is counted.
-const TICK_SECS: u32 = 60;
 
 /// One program's icon.
 struct Item {
@@ -225,12 +223,16 @@ pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
         items: RefCell::default(),
         watches: RefCell::default(),
     });
+    // A tick counts if the user wasn't idle through it, as IUserEventTimer's.
+    let idle = Idle::watch(tray_icons::TICK);
     let weak = Rc::downgrade(&tray);
-    glib::timeout_add_seconds_local(TICK_SECS, move || {
+    glib::timeout_add_local(tray_icons::TICK, move || {
         let Some(tray) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        tray.tick();
+        if !idle.is_idle() {
+            tray.tick();
+        }
         glib::ControlFlow::Continue
     });
     if let Err(e) = serve(&tray) {
@@ -336,7 +338,7 @@ impl Tray {
         );
     }
 
-    /// Count the time the icons have gone unused, and hide those unused too long.
+    /// A tick of the user's activity: hide the icons whose time is up.
     fn tick(&self) {
         let items = self.items.borrow();
         let present = items
@@ -344,7 +346,7 @@ impl Tray {
             .filter(|item| item.added.get())
             .filter_map(|item| item.id.borrow().clone())
             .collect();
-        tray_icons::tick(&present, TICK_SECS.into());
+        tray_icons::tick(&present);
         for item in items.values().filter(|item| item.added.get()) {
             self.shared.area.set_hidden(&item.image, item.hidden());
         }
@@ -484,8 +486,8 @@ impl Item {
         // chevron, as an inactive icon. One that wants attention is active, as XP's icons with
         // a balloon to show.
         self.passive.set(status == "Passive");
-        if attention {
-            self.used();
+        if attention && let Some(id) = &*self.id.borrow() {
+            tray_icons::attention(id);
         }
         let hidden = self.hidden();
         if self.added.replace(true) {
@@ -500,10 +502,10 @@ impl Item {
         self.passive.get() || self.id.borrow().as_deref().is_some_and(tray_icons::hidden)
     }
 
-    /// The user used it: it's active, so it shows.
-    fn used(&self) {
+    /// The user clicked it: it shows.
+    fn clicked_on(&self) {
         if let Some(id) = &*self.id.borrow() {
-            tray_icons::used(id);
+            tray_icons::clicked(id);
         }
         if self.added.get() {
             self.shared.area.set_hidden(&self.image, self.hidden());
@@ -544,6 +546,8 @@ impl Item {
         click.connect_pressed(move |_, _, _, _| {
             if let Some(item) = weak.upgrade() {
                 item.shared.tip.hide();
+                // XP counts the press, of any button (`_IsClickDown`).
+                item.clicked_on();
             }
         });
         let weak = Rc::downgrade(self);
@@ -562,7 +566,6 @@ impl Item {
         let weak: Weak<Item> = Rc::downgrade(self);
         scroll.connect_scroll(move |_, dx, dy| {
             if let Some(item) = weak.upgrade() {
-                item.used();
                 // A notch is 120, as Windows and Qt count it, upwards positive.
                 let (delta, orientation) = if dy != 0.0 {
                     (-dy, "vertical")
@@ -581,7 +584,6 @@ impl Item {
     }
 
     async fn clicked(self: Rc<Self>, button: u32, x: f64, y: f64) {
-        self.used();
         let (ox, oy) = screen_origin(self.image.upcast_ref());
         let at = (ox + x as i32, oy + y as i32);
         let has_menu = self.menu.borrow().is_some();

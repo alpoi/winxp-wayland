@@ -12,6 +12,7 @@ mod desktop_icon;
 mod dialogs;
 mod file_clipboard;
 mod group_menu;
+mod idle;
 mod luna;
 mod popup_menu;
 mod rename_box;
