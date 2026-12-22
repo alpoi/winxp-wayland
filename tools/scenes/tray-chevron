@@ -1,0 +1,6 @@
+# The chevron under the pointer, lit.
+include tray-hidden
+both move 725 585
+sleep 1
+diff chevron 716 575 19 20
+diff tip 700 555 100 25

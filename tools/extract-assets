@@ -285,6 +285,15 @@ else
     "BLUE_TASKBARTRAY_BMP=tray-left.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 0:34"
     "BLUE_TASKBARTRAY_BMP=tray-middle.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 34:100"
     "BLUE_TASKBARTRAY_BMP=tray-right.png --transparent ff0000 --rows 0:13,12:15,14:16,16:28 --cols 100:110"
+    # The chevron that shows and hides inactive tray icons ([TrayNotifyHoriz::Button], and
+    # [TrayNotifyHorizOpen::Button] while they show): 19x20, drawn unscaled with its alpha, in
+    # 3 states (normal, hot, pressed).
+    "BLUE_TRAYCHEVRONHORIZONTAL_BMP=tray-chevron.png --frame 0/3"
+    "BLUE_TRAYCHEVRONHORIZONTAL_BMP=tray-chevron-hot.png --frame 1/3"
+    "BLUE_TRAYCHEVRONHORIZONTAL_BMP=tray-chevron-pressed.png --frame 2/3"
+    "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open.png --frame 0/3"
+    "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open-hot.png --frame 1/3"
+    "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open-pressed.png --frame 2/3"
     # 33 rows, never stretched sideways. XP drops row 16 and draws the last two rows below the
     # screen's edge.
     "BLUE_STARTBUTTON_BMP=start.png --transparent ff00ff --frame 0/3 --rows 0:16,17:31"

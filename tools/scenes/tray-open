@@ -1,0 +1,11 @@
+# The hidden icons shown by a click on the chevron: the tray widens to all three, and the
+# chevron, slid left with its edge, points right. The pointer follows it there, so it's lit.
+include tray-hidden
+both move 725 585
+sleep 0.5
+both click 725 585
+sleep 1
+both move 689 585
+sleep 0.5
+diff tray 680 570 120 30
+diff chevron 680 575 19 20

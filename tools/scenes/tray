@@ -16,6 +16,9 @@ xp move 310 300
 sleep 16
 # Explorer starts with "Your computer might be at risk" over the tray: close it.
 xp click 744 499
+# Ours from a clean slate: no icon inactive.
+vm run rm -f .local/state/winxp-wayland/tray-icons
+sleep 1
 vm run tray-test
 sleep 2
 both move 400 300

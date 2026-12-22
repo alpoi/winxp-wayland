@@ -22,6 +22,8 @@ mod tasks;
 mod tiled;
 mod toplevels;
 mod tray;
+mod tray_area;
+mod tray_icons;
 mod tree;
 mod truncated;
 mod usage;

@@ -16,6 +16,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 
 use crate::popup_menu::{self, Entry, Item as MenuItem};
+use crate::tray_area::Area;
+use crate::tray_icons;
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
@@ -38,12 +40,20 @@ const WATCHER_XML: &str = r#"<node><interface name="org.kde.StatusNotifierWatche
 
 struct Tray {
     connection: gio::DBusConnection,
-    icons: gtk::Box,
+    shared: Rc<Shared>,
     /// By the key programs registered them under ("bus name/object path").
     items: RefCell<HashMap<String, Rc<Item>>>,
     watches: RefCell<HashMap<String, gio::WatcherId>>,
+}
+
+/// What the tray's items share.
+struct Shared {
+    area: Rc<Area>,
     tip: Rc<Tip>,
 }
+
+/// How often the icons' unused time is counted.
+const TICK_SECS: u32 = 60;
 
 /// One program's icon.
 struct Item {
@@ -52,12 +62,18 @@ struct Item {
     bus: String,
     path: String,
     image: gtk::Image,
+    shared: Rc<Shared>,
+    /// Shown in the area, once its properties came.
+    added: Cell<bool>,
+    /// Its `Id`, else its title, which tray_icons.rs remembers it by.
+    id: RefCell<Option<String>>,
+    /// It asks not to be shown (status `Passive`).
+    passive: Cell<bool>,
     /// Its dbusmenu's object path.
     menu: RefCell<Option<String>>,
     /// The item would rather show its menu than be activated.
     is_menu: Cell<bool>,
     tooltip: RefCell<Option<String>>,
-    tip: Rc<Tip>,
     _changes: RefCell<Option<gio::SignalSubscription>>,
 }
 
@@ -97,6 +113,37 @@ impl Tip {
         })
     }
 
+    /// Show `text` for `widget` when the pointer rests on it, until it leaves.
+    fn follow(
+        self: &Rc<Self>,
+        widget: &impl IsA<gtk::Widget>,
+        text: impl Fn() -> Option<String> + 'static,
+    ) {
+        let motion = gtk::EventControllerMotion::new();
+        let text = Rc::new(text);
+        // A pointer that jumps onto it brings only an enter.
+        for enter in [true, false] {
+            let (tip, text) = (Rc::downgrade(self), text.clone());
+            let moved = move |motion: &gtk::EventControllerMotion, x: f64, _: f64| {
+                if let (Some(tip), Some(widget)) = (tip.upgrade(), motion.widget()) {
+                    tip.moved(&widget, x, text());
+                }
+            };
+            if enter {
+                motion.connect_enter(moved);
+            } else {
+                motion.connect_motion(moved);
+            }
+        }
+        let tip = Rc::downgrade(self);
+        motion.connect_leave(move |_| {
+            if let Some(tip) = tip.upgrade() {
+                tip.hide();
+            }
+        });
+        widget.add_controller(motion);
+    }
+
     /// The pointer moved to `x` over `icon`: once it rests, show `text` there. Moving to
     /// another icon while it shows moves it at once.
     fn moved(self: &Rc<Self>, icon: &gtk::Widget, x: f64, text: Option<String>) {
@@ -129,8 +176,10 @@ impl Tip {
         let Some(parent) = self.popover.parent() else {
             return;
         };
-        let Some(at) = icon.compute_point(&parent, &gtk::graphene::Point::new(x as f32, 0.0))
-        else {
+        let (Some(at), Some(bounds)) = (
+            icon.compute_point(&parent, &gtk::graphene::Point::new(x as f32, 0.0)),
+            icon.compute_bounds(&parent),
+        ) else {
             return;
         };
         self.label.set_text(text);
@@ -139,9 +188,9 @@ impl Tip {
         let width = self.label.measure(gtk::Orientation::Horizontal, -1).1 + 6;
         let (origin, screen) = (screen_origin(&parent), screen_width(&parent));
         let x = (at.x() as i32).min(screen - 1 - width - origin.0);
-        // Above a pixel's row: the popover's bottom goes 1px below the rect's top.
+        // Its bottom on the icon's top (its border box's: points count from inside padding).
         self.popover
-            .set_pointing_to(Some(&gdk::Rectangle::new(x, at.y() as i32 - 1, 1, 1)));
+            .set_pointing_to(Some(&gdk::Rectangle::new(x, bounds.y() as i32, 1, 1)));
         *self.shown.borrow_mut() = Some(icon.clone());
         self.popover.popup();
     }
@@ -160,19 +209,29 @@ impl Tip {
     }
 }
 
-/// The icons' box, which goes before the clock, empty until programs register their items.
+/// The icons' area, which goes before the clock, empty until programs register their items.
 pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
-    let icons = gtk::Box::builder().css_classes(["tray-icons"]).build();
+    let area = Area::new();
+    let icons = area.widget().clone();
+    let tip = Tip::new(&icons);
+    connect_chevron(&area, &tip);
     let Some(connection) = connection else {
         eprintln!("winxp-shell: no session bus, so no tray icons");
         return icons;
     };
     let tray = Rc::new(Tray {
         connection: connection.clone(),
-        icons: icons.clone(),
+        shared: Rc::new(Shared { area, tip }),
         items: RefCell::default(),
         watches: RefCell::default(),
-        tip: Tip::new(&icons),
+    });
+    let weak = Rc::downgrade(&tray);
+    glib::timeout_add_seconds_local(TICK_SECS, move || {
+        let Some(tray) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        tray.tick();
+        glib::ControlFlow::Continue
     });
     if let Err(e) = serve(&tray) {
         eprintln!("winxp-shell: can't serve {WATCHER}: {e}");
@@ -266,8 +325,7 @@ impl Tray {
         if self.items.borrow().contains_key(key) {
             return;
         }
-        let item = Item::new(&self.connection, owner, path, self.tip.clone());
-        self.icons.prepend(&item.image);
+        let item = Item::new(&self.connection, owner, path, self.shared.clone());
         self.items.borrow_mut().insert(key.to_string(), item);
         let _ = self.connection.emit_signal(
             None,
@@ -278,6 +336,20 @@ impl Tray {
         );
     }
 
+    /// Count the time the icons have gone unused, and hide those unused too long.
+    fn tick(&self) {
+        let items = self.items.borrow();
+        let present = items
+            .values()
+            .filter(|item| item.added.get())
+            .filter_map(|item| item.id.borrow().clone())
+            .collect();
+        tray_icons::tick(&present, TICK_SECS.into());
+        for item in items.values().filter(|item| item.added.get()) {
+            self.shared.area.set_hidden(&item.image, item.hidden());
+        }
+    }
+
     fn remove(&self, key: &str) {
         if let Some(id) = self.watches.borrow_mut().remove(key) {
             gio::bus_unwatch_name(id);
@@ -285,10 +357,12 @@ impl Tray {
         let Some(item) = self.items.borrow_mut().remove(key) else {
             return;
         };
-        if self.tip.shown.borrow().as_ref() == Some(item.image.upcast_ref()) {
-            self.tip.hide();
+        if self.shared.tip.shown.borrow().as_ref() == Some(item.image.upcast_ref()) {
+            self.shared.tip.hide();
         }
-        self.icons.remove(&item.image);
+        if item.added.get() {
+            self.shared.area.remove(&item.image);
+        }
         let _ = self.connection.emit_signal(
             None,
             WATCHER_PATH,
@@ -300,22 +374,28 @@ impl Tray {
 }
 
 impl Item {
-    fn new(connection: &gio::DBusConnection, bus: &str, path: &str, tip: Rc<Tip>) -> Rc<Item> {
+    fn new(
+        connection: &gio::DBusConnection,
+        bus: &str,
+        path: &str,
+        shared: Rc<Shared>,
+    ) -> Rc<Item> {
         let image = gtk::Image::builder()
             .pixel_size(16)
-            .valign(gtk::Align::Center)
             .css_classes(["tray-icon"])
-            .visible(false)
             .build();
         let item = Rc::new(Item {
             connection: connection.clone(),
             bus: bus.to_string(),
             path: path.to_string(),
             image,
+            shared,
+            added: Cell::new(false),
+            id: RefCell::default(),
+            passive: Cell::new(false),
             menu: RefCell::default(),
             is_menu: Cell::new(false),
             tooltip: RefCell::default(),
-            tip,
             _changes: RefCell::default(),
         });
         // Any of its New* signals: read it all again.
@@ -399,8 +479,35 @@ impl Item {
             .filter(|p| p != "/");
         self.is_menu
             .set(props.lookup::<bool>("ItemIsMenu").ok().flatten() == Some(true));
-        // A passive item asks not to be shown while it has nothing to say.
-        self.image.set_visible(status != "Passive");
+        *self.id.borrow_mut() = string("Id").or_else(|| string("Title"));
+        // A passive item asks not to be shown while it has nothing to say: it goes behind the
+        // chevron, as an inactive icon. One that wants attention is active, as XP's icons with
+        // a balloon to show.
+        self.passive.set(status == "Passive");
+        if attention {
+            self.used();
+        }
+        let hidden = self.hidden();
+        if self.added.replace(true) {
+            self.shared.area.set_hidden(&self.image, hidden);
+        } else {
+            self.shared.area.add(&self.image, hidden);
+        }
+    }
+
+    /// Whether it hides while the tray is collapsed.
+    fn hidden(&self) -> bool {
+        self.passive.get() || self.id.borrow().as_deref().is_some_and(tray_icons::hidden)
+    }
+
+    /// The user used it: it's active, so it shows.
+    fn used(&self) {
+        if let Some(id) = &*self.id.borrow() {
+            tray_icons::used(id);
+        }
+        if self.added.get() {
+            self.shared.area.set_hidden(&self.image, self.hidden());
+        }
     }
 
     /// The icon by name from the icon theme (or a file), else the pixels it sent.
@@ -426,27 +533,17 @@ impl Item {
     /// Left click activates it (or opens its menu, if it would rather), middle click is its
     /// secondary action, right click opens its menu, and the wheel scrolls it.
     fn connect_pointer(self: &Rc<Self>) {
-        let motion = gtk::EventControllerMotion::new();
         let weak = Rc::downgrade(self);
-        motion.connect_motion(move |_, x, _| {
-            if let Some(item) = weak.upgrade() {
-                let text = item.tooltip.borrow().clone();
-                item.tip.moved(item.image.upcast_ref(), x, text);
-            }
+        self.shared.tip.follow(&self.image, move || {
+            weak.upgrade()
+                .and_then(|item| item.tooltip.borrow().clone())
         });
-        let weak = Rc::downgrade(self);
-        motion.connect_leave(move |_| {
-            if let Some(item) = weak.upgrade() {
-                item.tip.hide();
-            }
-        });
-        self.image.add_controller(motion);
 
         let click = gtk::GestureClick::builder().button(0).build();
         let weak = Rc::downgrade(self);
         click.connect_pressed(move |_, _, _, _| {
             if let Some(item) = weak.upgrade() {
-                item.tip.hide();
+                item.shared.tip.hide();
             }
         });
         let weak = Rc::downgrade(self);
@@ -465,6 +562,7 @@ impl Item {
         let weak: Weak<Item> = Rc::downgrade(self);
         scroll.connect_scroll(move |_, dx, dy| {
             if let Some(item) = weak.upgrade() {
+                item.used();
                 // A notch is 120, as Windows and Qt count it, upwards positive.
                 let (delta, orientation) = if dy != 0.0 {
                     (-dy, "vertical")
@@ -483,6 +581,7 @@ impl Item {
     }
 
     async fn clicked(self: Rc<Self>, button: u32, x: f64, y: f64) {
+        self.used();
         let (ox, oy) = screen_origin(self.image.upcast_ref());
         let at = (ox + x as i32, oy + y as i32);
         let has_menu = self.menu.borrow().is_some();
@@ -663,6 +762,22 @@ fn tooltip_text(tooltip: &glib::Variant) -> Option<String> {
         .collect::<Vec<_>>()
         .join("\n");
     (!text.is_empty()).then_some(text)
+}
+
+/// The chevron's tooltip, as the icons': "Show hidden icons", or "Hide" while they show.
+fn connect_chevron(area: &Rc<Area>, tip: &Rc<Tip>) {
+    let chevron = area.chevron();
+    let weak = Rc::downgrade(area);
+    tip.follow(chevron, move || {
+        let open = weak.upgrade()?.is_open();
+        Some(if open { "Hide" } else { "Show hidden icons" }.to_string())
+    });
+    let weak = Rc::downgrade(tip);
+    chevron.connect_clicked(move |_| {
+        if let Some(tip) = weak.upgrade() {
+            tip.hide();
+        }
+    });
 }
 
 fn screen_width(widget: &gtk::Widget) -> i32 {

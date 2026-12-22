@@ -1,0 +1,27 @@
+# The notification area hiding inactive icons, XP's default, as Explorer starts: Volume and
+# Safely Remove Hardware, long unused, behind the chevron, and Windows Security Alerts showing.
+# Ours: tray-test's three, the first two inactive for long in the shell's state (tray_icons.rs).
+xp key meta_l-r
+sleep 2
+xp type cmd
+xp key ret
+sleep 2
+xp type 'taskkill /f /im explorer.exe & ping -n 3 127.0.0.1 >nul & start explorer & exit'
+xp key ret
+sleep 1
+xp move 300 300
+sleep 1
+xp move 310 300
+sleep 16
+# Explorer starts with "Your computer might be at risk" over the tray: close it.
+xp click 744 499
+vm run sh -c 'mkdir -p ~/.local/state/winxp-wayland && printf "auto 999999 Volume\nauto 999999 Safely Remove Hardware\n" > ~/.local/state/winxp-wayland/tray-icons'
+sleep 1
+vm run tray-test
+sleep 2
+both move 400 300
+sleep 1
+diff tray 716 570 84 30
+diff chevron 716 575 19 20
+undo vm kill tray-test
+undo vm run rm -f .local/state/winxp-wayland/tray-icons

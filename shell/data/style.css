@@ -154,9 +154,10 @@
   margin: 15px 3px 0 0;
 }
 
-/* [TrayNotifyHoriz::TrayNotify.Background]: ContentMargins 19, 7, 0, 0. */
+/* [TrayNotifyHoriz::TrayNotify.Background]: ContentMargins 19, 7, 0, 0. The left margin is
+   the chevron's slot (tray_area.rs). */
 .tray {
-  padding: 0 7px 0 19px;
+  padding: 0 7px 0 0;
   background: linear-gradient(to bottom, #095BC9 0px, #19B9F3 2px, #1290E8 6px, #0D8DEA 15px,
     #0D9DF0 23px, #1582DC 28px, #095BC9 30px);
   box-shadow: inset 1px 0 #0A2E52, inset 2px 0 #22BCE6;
@@ -165,6 +166,29 @@
 /* Tray icons: 16px in XP's 18px squares, side by side up to the clock. */
 .tray-icon {
   padding: 1px;
+}
+
+/* The chevron that shows the hidden tray icons: [TrayNotifyHoriz::Button], 19x20, 5px down.
+   A look-alike of its blue ball; luna.rs draws XP's bitmaps instead. */
+.tray-chevron {
+  min-width: 17px;
+  min-height: 17px;
+  margin: 6px 0 0 1px;
+  padding: 0;
+  border: 1px solid #1c4fa8;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7fc6ff, #1d7be8 60%, #0f5bcf);
+  box-shadow: none;
+  color: #fff;
+}
+.tray-chevron:hover {
+  background: radial-gradient(circle at 35% 30%, #b2deff, #57a6f2 60%, #2a7ae0);
+}
+.tray-chevron:active {
+  background: radial-gradient(circle at 35% 30%, #2b8af0, #0f5bcf 60%, #0b47a8);
+}
+.tray-chevron image {
+  -gtk-icon-size: 12px;
 }
 
 /* The tray icons' tooltip (tray.rs), as GTK's tooltips (black on #ffffe1, a black border,

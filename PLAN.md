@@ -21,7 +21,7 @@ themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Class
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
 shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, Run/Turn Off dialogs
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
-tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, fit-stretch, text-width, match-sound, cursor-diff)
+tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, film, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
 dev/                   NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
@@ -35,7 +35,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 - `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, the Turn Off dialog's bitmaps (msgina.dll), frame images, shell icons, account pictures, cursors.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS` (`programs.winxp-wayland.assetsDir`), ahead of the look-alikes on `XDG_DATA_DIRS`.
 
-## Status (2026-12-18)
+## Status (2026-12-22)
 
 The session runs in the test VM, and with extracted assets the taskbar, Start menu and window frames match XP pixel for pixel. Text is as wide, as high and as smooth as XP's everywhere, apps' included: the module swaps the patched Pango in system-wide (`system.replaceDependencies`), and fontconfig follows the fonts' `gasp` tables. Pango is patched to take glyph advances from `hdmx` and ascent and descent from `VDMX`, as GDI does.
 
@@ -43,7 +43,7 @@ Each piece below says what it covers, then what **differs** from XP, what is **u
 
 ### Taskbar (`shell/`)
 
-Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Tray icons (`tray.rs`): the shell is the StatusNotifierWatcher and its host; programs' icons (by name from the icon theme, else their pixels), with an attention icon, tooltips, Activate on click, the secondary action on middle click, the wheel, and their dbusmenu menus on right click. Scenes: `taskbar`, `clock`, `task-*`, `tray*` (XP's Volume, Safely Remove Hardware and Security Alerts icons, all shown; ours from `dev/vm/tray-test.py`, which shows the same).
+Bar, Start button, tray and clock (the locale's format); task buttons in every state, grouped as XP's (`tasks.rs`), with their right-click menus; flashing for windows that want attention (labwc and wlroots patched to report it). Tray icons (`tray.rs`): the shell is the StatusNotifierWatcher and its host; programs' icons (by name from the icon theme, else their pixels), with an attention icon, tooltips, Activate on click, the secondary action on middle click, the wheel, and their dbusmenu menus on right click. Hide inactive icons, XP's default (`tray_area.rs`, `tray_icons.rs`): a new icon shows, one unused for an hour of the session hides behind the chevron, and a click, the wheel or a call for attention makes it active again; each icon's state is kept in `$XDG_STATE_HOME/winxp-wayland/tray-icons`, with XP's three behaviours per icon (hide when inactive, always hide, always show). The chevron, its states and tooltips, and the slide as the tray widens and narrows are XP's (timed with `ctl film` and `tools/film.py`). Scenes: `taskbar`, `clock`, `task-*`, `tray*` (XP's Volume, Safely Remove Hardware and Security Alerts icons, all shown, or the first two hidden in `tray-hidden`, `tray-chevron` and `tray-open`; ours from `dev/vm/tray-test.py`, which shows the same).
 
 - **Differs:**
   - "start" glyphs (FreeType vs GDI); the Start button's flag by 1 level.
@@ -51,13 +51,16 @@ Bar, Start button, tray and clock (the locale's format); task buttons in every s
   - The tray's background is stretched over less width than XP's.
   - Tray icons by 1 level in most of their pixels: XP draws each opaque channel of 128 or less 1 level brighter, as (c·255 + 384) / 256, and its blend of the see-through ones differs by 1 too.
   - XP shows the default item of a tray icon's menu (what double-clicking does) in bold; a dbusmenu has none, so ours shows none, and the menu is narrower by the bold's width. Its items' icons are left out: XP's programs' tray menus are plain.
-  - A passive item (SNI `Status`) is hidden; XP shows every icon, or with Hide inactive icons (its default) hides those its user hasn't used lately behind a button.
+  - A passive item (SNI `Status`) hides behind the chevron as an inactive icon; XP has no such status.
+  - The chevron, by 1 level in some pixels (its alpha's blend). XP leaves it lit while it slides from under the pointer; ours is lit only under it.
+  - After an icon is used while the hidden ones show, XP's tray stayed wide when the pointer left (twice), and a click where the chevron had been left it wide with no chevron, an icon wrapped out of sight; ours shows the used icon among the others and narrows as usual.
   - Tray tooltips' shadow by 1 to 3 levels (as the menus'). XP shows an icon's tooltip again only after another's; ours whenever the pointer rests.
   - The clock's long-date tooltip outside English locales: XP has a pattern per locale (`xp.sh probe locale 0x407`: "Donnerstag, 17. Dezember 2026"; French "jeudi 17 décembre 2026"; Japanese "2026年12月17日", unpadded), ours derives one from glibc's short date ("17 Dezember 2026"; Japanese padded, "12月07日").
 - **Unchecked:** which group XP ungroups when the most recently active one wouldn't fit but another would (ours stops).
 - **Unchecked:** what XP does with an icon's double click (ours: two Activates); the tray icons' tooltips over two lines (an item's description).
-- **Missing:** Hide inactive icons and its button (next step 1); icons of programs using X11's tray protocol (next step 2); balloon tips (phase 5); XP's Volume, network and Safely Remove Hardware icons (only what programs register shows); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
-- **Without assets:** the look-alike group menu is untested.
+- **Unchecked:** how long XP waits before it hides an inactive icon (a new one still showed after 27 minutes of the user's activity; ours, an hour), and whether it counts only while the user is active (ours counts while the session runs); what else makes an icon active (ours: a click, the wheel, a call for attention). The slide's first jump of an icon's width, measured only with two hidden icons side by side; the slide with shown icons between hidden ones.
+- **Missing:** Customize Notifications and Taskbar Properties' Hide inactive icons (next step 1); icons of programs using X11's tray protocol (next step 2); balloon tips (phase 5); XP's Volume, network and Safely Remove Hardware icons (only what programs register shows); a flashing window's item in the group menu (`FlashButtonGroupMenu`); quick launch.
+- **Without assets:** the look-alike group menu and chevron are untested.
 
 ### Start menu
 
@@ -206,7 +209,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Hide inactive icons.** XP's tray button (the chevron, at the tray's left edge while icons are hidden) that shows the hidden icons and hides them again, the slide as the tray widens and narrows, and the rule for which icons hide: measure XP's own, as the SNI protocol has only `Passive`. Then Customize Notifications (Hide when inactive, Always hide, Always show per icon), kept in `$XDG_STATE_HOME/winxp-wayland`.
+1. **Customize Notifications**, XP's dialog for each icon's behaviour (Hide when inactive, Always hide, Always show), current and past items, writing `tray-icons` (`tray_icons.rs` already reads all three), and Taskbar Properties' Hide inactive icons to turn hiding off.
 2. **The X11 tray protocol (XEmbed)** for programs that have no StatusNotifierItem (GTK 3's `GtkStatusIcon`, old applets, Wine): bridge their icons into the tray, as `xembed-sni-proxy` or `snixembed` do, started by the session.
 3. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
 4. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.

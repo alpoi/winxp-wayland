@@ -129,6 +129,22 @@ fn taskbar_css(dir: &Path) -> Option<String> {
     let (tray_left, tray_right) = (url("tray-left.png")?, url("tray-right.png")?);
     // Drawn by taskbar.rs, unsmoothed: see tray_middle().
     url("tray-middle.png")?;
+    let [
+        chevron,
+        chevron_hot,
+        chevron_pressed,
+        open,
+        open_hot,
+        open_pressed,
+    ] = [
+        "tray-chevron",
+        "tray-chevron-hot",
+        "tray-chevron-pressed",
+        "tray-chevron-open",
+        "tray-chevron-open-hot",
+        "tray-chevron-open-pressed",
+    ]
+    .map(|name| self::url(dir, &format!("{name}.png")));
     Some(format!(
         "
 .taskbar {{
@@ -152,7 +168,29 @@ fn taskbar_css(dir: &Path) -> Option<String> {
   background-color: transparent;
   box-shadow: none;
 }}
-"
+
+/* The chevron, its bitmaps unscaled, with their alpha, in place of the look-alike ball. */
+.tray-chevron {{
+  min-width: 19px;
+  min-height: 20px;
+  margin: 5px 0 0;
+  border: none;
+  border-radius: 0;
+  background: {chevron} no-repeat;
+}}
+.tray-chevron:hover {{ background: {chevron_hot} no-repeat; }}
+.tray-chevron:active {{ background: {chevron_pressed} no-repeat; }}
+.tray-chevron.open {{ background: {open} no-repeat; }}
+.tray-chevron.open:hover {{ background: {open_hot} no-repeat; }}
+.tray-chevron.open:active {{ background: {open_pressed} no-repeat; }}
+.tray-chevron image {{ opacity: 0; }}
+",
+        chevron = chevron?,
+        chevron_hot = chevron_hot?,
+        chevron_pressed = chevron_pressed?,
+        open = open?,
+        open_hot = open_hot?,
+        open_pressed = open_pressed?,
     ))
 }
 
