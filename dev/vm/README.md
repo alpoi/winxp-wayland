@@ -64,6 +64,8 @@ dev/vm/ctl poweroff
 
 `tray-test` (`dev/vm/tray-test.py`) shows XP's three tray icons as StatusNotifierItems, with XP's menus (`--more` adds one with every kind of menu item), and prints what the shell asks of them; `ctl run` discards output, so run it as `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'` to read it.
 
+`xembed-test` (`dev/vm/xembed-test.py`) shows a tray icon through the X11 tray instead: GTK 3's `GtkStatusIcon` on Xwayland, docked by `winxp-xembed`, with a menu on right click; it prints what reaches it the same way.
+
 `gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session.
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.

@@ -54,6 +54,7 @@ stdenv.mkDerivation {
     runHook preInstall
     make install-data PREFIX=$out
     install -Dm755 ${winxp-shell}/bin/winxp-shell $out/bin/winxp-shell
+    install -Dm755 ${winxp-shell}/bin/winxp-xembed $out/bin/winxp-xembed
     runHook postInstall
   '';
 

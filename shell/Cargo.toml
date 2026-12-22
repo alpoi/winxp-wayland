@@ -10,7 +10,13 @@ repository.workspace = true
 name = "winxp-shell"
 path = "src/main.rs"
 
+[[bin]]
+name = "winxp-xembed"
+path = "src/xembed/main.rs"
+
 [dependencies]
+gio = "0.22"
+glib = "0.22"
 gio-unix = "0.22"
 glib-unix = "0.22"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_16", "gio_v2_80"] }
@@ -20,3 +26,4 @@ pangocairo = "0.22"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+x11rb = { version = "0.13", features = ["composite", "damage", "shape", "xfixes", "xtest"] }

@@ -4,7 +4,7 @@ SHARE := $(DESTDIR)$(PREFIX)/share
 CARGO ?= cargo
 PROFILE ?= release
 # cargo's "dev" profile builds into target/debug
-BIN ?= target/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))/winxp-shell
+BINDIR ?= target/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))
 
 .PHONY: all shell buttons install install-bin install-data uninstall stage clean
 
@@ -19,7 +19,8 @@ buttons:
 install: shell install-bin install-data
 
 install-bin:
-	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/winxp-shell
+	install -Dm755 $(BINDIR)/winxp-shell $(DESTDIR)$(PREFIX)/bin/winxp-shell
+	install -Dm755 $(BINDIR)/winxp-xembed $(DESTDIR)$(PREFIX)/bin/winxp-xembed
 
 install-data:
 	install -Dm755 session/winxp-session $(DESTDIR)$(PREFIX)/bin/winxp-session
@@ -40,7 +41,8 @@ stage:
 	$(MAKE) install DESTDIR=$(CURDIR)/build/stage PREFIX=/usr PROFILE=dev
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/winxp-shell $(DESTDIR)$(PREFIX)/bin/winxp-session
+	rm -f $(DESTDIR)$(PREFIX)/bin/winxp-shell $(DESTDIR)$(PREFIX)/bin/winxp-xembed \
+		$(DESTDIR)$(PREFIX)/bin/winxp-session
 	rm -f $(SHARE)/wayland-sessions/winxp.desktop
 	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/user/winxp-session.target
 	rm -rf $(SHARE)/winxp $(SHARE)/themes/Luna-Blue $(SHARE)/sounds/winxp

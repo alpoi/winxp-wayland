@@ -1,0 +1,140 @@
+X11 menus above the taskbar, and closed by a press outside them
+
+XP's popup menus and tooltips are above its taskbar, and a press outside a menu closes it.
+labwc put Xwayland's override-redirect windows (menus, tooltips, drop-down lists) under the top
+layer, so an X11 program's menu near the bottom of the screen, such as a tray icon's
+(winxp-xembed), went under the shell's taskbar. They now go between the top and overlay layers,
+under the Start menu and the shell's dialogs.
+
+An X11 menu holds an X pointer grab, which presses on Wayland surfaces (the shell, Wayland
+windows, server-side frames) never reach, so it stayed open. While one is open, such a press now
+goes to the menu's surface, at the press's own position, and no further: the client closes the
+menu, as XP's do.
+
+Against labwc 0.20.2, after layer-focus.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/include/xwayland.h b/include/xwayland.h
+index f90ff41..ec4be3d 100644
+--- a/include/xwayland.h
++++ b/include/xwayland.h
+@@ -70,6 +70,9 @@ struct xwayland_view {
+ 
+ void xwayland_unmanaged_create(struct wlr_xwayland_surface *xsurface, bool mapped);
+ 
++/* The topmost open X11 popup menu, drop-down list or combo box list, if any */
++struct wlr_xwayland_surface *xwayland_unmanaged_open_menu(void);
++
+ void xwayland_view_create(struct wlr_xwayland_surface *xsurface, bool mapped);
+ 
+ void xwayland_server_init(struct wlr_compositor *compositor);
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index e8ac7d9..7ec8f4f 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -41,6 +41,9 @@
+ #if WLR_HAS_LIBINPUT_BACKEND
+ 	#include <wlr/backend/libinput.h>
+ #endif
++#if HAVE_XWAYLAND
++	#include <wlr/xwayland.h>
++#endif
+ 
+ #define LAB_CURSOR_SHAPE_V1_VERSION 1
+ 
+@@ -1141,6 +1144,31 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ {
+ 	struct cursor_context ctx = get_cursor_context();
+ 
++#if HAVE_XWAYLAND
++	/*
++	 * An X11 client's open menu holds an X pointer grab, which a press on
++	 * a Wayland surface never reaches, so the menu stayed open. Give such a
++	 * press to the menu's surface, at its real position, so the client
++	 * closes the menu; like a press outside a menu on Windows XP, it goes
++	 * no further.
++	 */
++	struct wlr_xwayland_surface *menu = xwayland_unmanaged_open_menu();
++	if (menu && server.input_mode == LAB_INPUT_STATE_PASSTHROUGH
++			&& !(ctx.surface && wlr_xwayland_surface_try_from_wlr_surface(
++				ctx.surface))) {
++		wlr_seat_pointer_enter(seat->wlr_seat, menu->surface,
++			seat->cursor->x - menu->x, seat->cursor->y - menu->y);
++		wlr_seat_pointer_send_button(seat->wlr_seat, time_msec, button,
++			WL_POINTER_BUTTON_STATE_PRESSED);
++		wlr_seat_pointer_send_button(seat->wlr_seat, time_msec, button,
++			WL_POINTER_BUTTON_STATE_RELEASED);
++		wlr_seat_pointer_send_frame(seat->wlr_seat);
++		lab_set_add(&seat->bound_buttons, button);
++		cursor_update_focus();
++		return false;
++	}
++#endif
++
+ 	/* Used on next button release to check if it can close menu or select menu item */
+ 	press_msec = time_msec;
+ 
+diff --git a/src/output.c b/src/output.c
+index 1308f56..b975655 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -731,6 +731,7 @@ handle_new_output(struct wl_listener *listener, void *data)
+ 	 *	- (compositor menu)
+ 	 *	- layer-shell popups
+ 	 *	- overlay layer
++	 *	- (unmanaged X11 surfaces)
+ 	 *	- top layer
+ 	 *	- (views)
+ 	 *	- bottom layer
+@@ -743,6 +744,9 @@ handle_new_output(struct wl_listener *listener, void *data)
+ 	wlr_scene_node_place_below(&output->layer_tree[2]->node, menu_node);
+ 	wlr_scene_node_place_below(&output->layer_tree[3]->node, menu_node);
+ 	wlr_scene_node_place_below(&output->layer_popup_tree->node, menu_node);
++	/* X11 menus and tooltips above panels, as Windows XP's are above its taskbar */
++	wlr_scene_node_place_above(&server.unmanaged_tree->node,
++		&output->layer_tree[2]->node);
+ 
+ 	wlr_scene_node_raise_to_top(&output->cycle_osd_tree->node);
+ 	wlr_scene_node_raise_to_top(&output->session_lock_tree->node);
+diff --git a/src/server.c b/src/server.c
+index e1a91ec..85a645b 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -628,8 +628,8 @@ server_init(void)
+ 	 * | server.menu_tree                  | labwc's server-side menus
+ 	 * | output->layer_popup_tree           | xdg popups on layer surfaces
+ 	 * | output->layer_tree[3]              | overlay layer surfaces (e.g. rofi)
+-	 * | output->layer_tree[2]              | top layer surfaces (e.g. waybar)
+ 	 * | server.unmanaged_tree             | unmanaged X11 surfaces (e.g. dmenu)
++	 * | output->layer_tree[2]              | top layer surfaces (e.g. waybar)
+ 	 * | server.xdg_popup_tree             | xdg popups on xdg windows
+ 	 * | server.workspace_tree             |
+ 	 * | + workspace->tree                  |
+diff --git a/src/xwayland-unmanaged.c b/src/xwayland-unmanaged.c
+index 89d40e8..20499c7 100644
+--- a/src/xwayland-unmanaged.c
++++ b/src/xwayland-unmanaged.c
+@@ -77,6 +77,24 @@ handle_map(struct wl_listener *listener, void *data)
+ 	cursor_update_focus();
+ }
+ 
++struct wlr_xwayland_surface *
++xwayland_unmanaged_open_menu(void)
++{
++	struct xwayland_unmanaged *u;
++	wl_list_for_each_reverse(u, &server.unmanaged_surfaces, link) {
++		struct wlr_xwayland_surface *xsurface = u->xwayland_surface;
++		if (xsurface->surface && (wlr_xwayland_surface_has_window_type(
++				xsurface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_POPUP_MENU)
++				|| wlr_xwayland_surface_has_window_type(xsurface,
++					WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DROPDOWN_MENU)
++				|| wlr_xwayland_surface_has_window_type(xsurface,
++					WLR_XWAYLAND_NET_WM_WINDOW_TYPE_COMBO))) {
++			return xsurface;
++		}
++	}
++	return NULL;
++}
++
+ static void
+ focus_next_surface(struct wlr_xwayland_surface *xsurface)
+ {

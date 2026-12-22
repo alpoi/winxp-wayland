@@ -15,6 +15,10 @@
 # Taskbar, Start menu and the desktop, which draws the wallpaper (shell/src/desktop.rs)
 winxp-shell &
 
+# The X11 tray, for programs with no StatusNotifierItem: their icons in the shell's tray
+# (shell/src/xembed). It keeps Xwayland running.
+winxp-xembed &
+
 # XP plays its Startup sound ("Start Windows") at every logon, not its Logon sound, which is for
 # Switch User (recorded with dev/vm/xp.sh record). The theme comes from gtk-sound-theme-name.
 canberra-gtk-play -i system-bootup -d "Start Windows" >/dev/null 2>&1 &
