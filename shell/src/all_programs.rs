@@ -1,4 +1,5 @@
-//! The All Programs menu and its cascading folders: [StartMenu::Toolbar] in luna.msstyles.
+//! The All Programs menu and its cascading folders, and My Recent Documents:
+//! [StartMenu::Toolbar] in luna.msstyles.
 //!
 //! Each menu is its own layer-shell surface placed by margins. None takes keyboard focus, so
 //! the Start menu stays active and closes them all when it closes.
@@ -14,6 +15,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::columns::Columns;
+use crate::truncated::Truncated;
 
 /// XP's default MenuShowDelay: how long the pointer rests on an item before its submenu opens
 /// or the open one closes.
@@ -28,7 +30,16 @@ const STRIPE: i32 = 6;
 pub enum Entry {
     Folder(String, Rc<[Entry]>),
     App(gio_unix::DesktopAppInfo),
+    /// A recent document, in My Recent Documents.
+    Document(crate::recent::Document),
+    /// My Recent Documents' only item when there are none, which does nothing.
+    Empty,
 }
+
+/// My Recent Documents' widest text. As measured in XP, its menu is the text's width and 48px
+/// wide, up to 296px; the items run 10px under its right edge, and their text is ended with
+/// "..." to fit them, then cut at the frame.
+const DOCUMENT_TEXT: i32 = 248;
 
 #[derive(Default)]
 struct Folder {
@@ -426,7 +437,7 @@ impl Cascade {
 }
 
 /// XP's submenu arrow: a 4×7 triangle in the text color.
-fn arrow(folder: bool) -> gtk::Widget {
+pub fn arrow(folder: bool) -> gtk::Widget {
     let area = gtk::DrawingArea::builder()
         .content_width(4)
         .content_height(7)
@@ -449,6 +460,33 @@ fn arrow(folder: bool) -> gtk::Widget {
         });
     }
     area.upcast()
+}
+
+/// An item of My Recent Documents, as [item] without the room for an arrow.
+fn document_item(icon: Option<gio::Icon>, text: &str) -> gtk::Button {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let image = match icon {
+        Some(icon) => gtk::Image::from_gicon(&icon),
+        None => gtk::Image::new(),
+    };
+    image.set_pixel_size(16);
+    image.add_css_class("icon");
+    row.append(&image);
+    let label = Truncated::new();
+    label.set_text(text);
+    label.set_hexpand(true);
+    label.set_valign(gtk::Align::Center);
+    label.set_max_width(DOCUMENT_TEXT);
+    // Fitted to the item's text box, 20px past the label (its 13px margin, the 10px under
+    // the frame, less 3), and cut at the frame, 12px past it.
+    label.set_overhang(20);
+    label.set_clip(12);
+    row.append(&label);
+    gtk::Button::builder()
+        .child(&row)
+        .focusable(false)
+        .css_classes(["item", "document"])
+        .build()
 }
 
 fn item(icon: Option<gio::Icon>, label: &str, folder: bool) -> gtk::Button {
@@ -538,6 +576,16 @@ pub fn open(
                 });
                 (button, None, name)
             }
+            Entry::Document(document) => {
+                let button = document_item(Some(document.icon.clone()), &document.name);
+                let (uri, done) = (document.uri.clone(), done.clone());
+                button.connect_clicked(move |_| {
+                    crate::launch_uri(&uri);
+                    done();
+                });
+                (button, None, document.name.clone())
+            }
+            Entry::Empty => (document_item(None, "(Empty)"), None, String::new()),
         };
         // Names here have no mnemonics: a letter picks the items it starts.
         items.add(&button, &label.replace('_', ""));

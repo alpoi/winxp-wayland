@@ -64,6 +64,8 @@ dev/vm/ctl poweroff
 
 `tray-test` (`dev/vm/tray-test.py`) shows XP's three tray icons as StatusNotifierItems, with XP's menus (`--more` adds one with every kind of menu item), and prints what the shell asks of them; `ctl run` discards output, so run it as `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'` to read it.
 
+`dev/vm/recent-test.sh add NAME...` makes files in the test VM's `~/rd` and records them as the only recent documents, as `xp.sh probe recent add` does XP's; `clear` deletes them. Run it as `ctl run sh /mnt/winxp/dev/vm/recent-test.sh ...`.
+
 `xembed-test` (`dev/vm/xembed-test.py`) shows a tray icon through the X11 tray instead: GTK 3's `GtkStatusIcon` on Xwayland, docked by `winxp-xembed`, with a menu on right click; it prints what reaches it the same way.
 
 `gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session.
@@ -105,6 +107,7 @@ dev/vm/xp.sh probe text menu '&All Programs'     # GDI's metrics, advances, ink 
 dev/vm/xp.sh probe text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT; or theme CLASS PART STATE
 dev/vm/xp.sh probe controls [close]         # open (or close) a window of scroll bars and progress bars at fixed values
 dev/vm/xp.sh probe foreground SciCalc       # ask a window (HWND, or the backmost of a class) forward: XP refuses, flashing its button
+dev/vm/xp.sh probe recent add 'C:\rd\a.txt' # make files (or folders, ending in \) and add them to My Recent Documents; recent clear 'C:\rd' empties it and deletes the folder
 ```
 
 `items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns and the desktop's icons (list views: each item's icon and label rects too, and the view's spacing and colours), its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK theme with them: `dev/vm/gtk-test.py controls` lays out the same. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.

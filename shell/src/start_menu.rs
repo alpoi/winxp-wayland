@@ -15,8 +15,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::all_programs::{self, Cascade, Opener, Place, Selection};
-use crate::{dialogs, home_uri, launch_uri, spawn, taskbar, usage};
+use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
+use crate::{dialogs, home_uri, launch_uri, recent, spawn, taskbar, usage};
 
 /// How many most-used programs XP lists by default.
 const MOST_USED: usize = 6;
@@ -31,6 +31,13 @@ enum Pane {
 /// A Start menu entry before it joins the menu: its widget, its label (with `_` before a
 /// mnemonic) and its pane.
 type Entry = (gtk::Button, String, Pane);
+
+/// The Start menu's items with a submenu.
+#[derive(Clone, Copy)]
+enum Submenu {
+    AllPrograms,
+    RecentDocuments,
+}
 
 pub struct StartMenu {
     window: gtk::ApplicationWindow,
@@ -103,15 +110,20 @@ struct Keys {
     window: glib::WeakRef<gtk::ApplicationWindow>,
     items: Rc<Selection>,
     panes: Vec<Pane>,
-    more: gtk::Button,
     cascade: Rc<Cascade>,
-    opener: Opener,
+    /// The items with a submenu, and what opens it.
+    submenus: Vec<(gtk::Button, Opener)>,
 }
 
 impl Keys {
+    fn submenu(&self, i: usize) -> Option<&(gtk::Button, Opener)> {
+        let widget = &self.items.widgets()[i];
+        self.submenus.iter().find(|(b, _)| b == widget)
+    }
+
     fn activate(&self, i: usize) {
-        if self.items.widgets()[i] == self.more {
-            self.cascade.enter(self.more.upcast_ref(), &self.opener);
+        if let Some((button, opener)) = self.submenu(i) {
+            self.cascade.enter(button.upcast_ref(), opener);
         } else {
             self.items.activate(i);
         }
@@ -171,9 +183,9 @@ impl Keys {
                 self.items.step(matches!(key, Key::Down | Key::KP_Down));
             }
             Key::Right | Key::KP_Right
-                if selected.is_some_and(|i| self.items.widgets()[i] == self.more) =>
+                if let Some((button, opener)) = selected.and_then(|i| self.submenu(i)) =>
             {
-                self.cascade.enter(self.more.upcast_ref(), &self.opener);
+                self.cascade.enter(button.upcast_ref(), opener);
             }
             Key::Left | Key::KP_Left | Key::Right | Key::KP_Right => {
                 self.cascade.close();
@@ -216,7 +228,8 @@ impl StartMenu {
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let (programs, more, slots, pinned) = programs_column(&mut entries);
         columns.append(&programs);
-        columns.append(&places_column(app, &mut entries));
+        let (places, recent) = places_column(app, &mut entries);
+        columns.append(&places);
         root.append(&columns);
         root.append(&log_off_pane(app, &mut entries));
         window.set_child(Some(&root));
@@ -227,15 +240,22 @@ impl StartMenu {
             items.add(button, label);
             panes.push(*pane);
         }
-        let (cascade, opener) = all_programs_menu(app, &window, &root, &more);
+        let (cascade, submenus) = submenus(
+            app,
+            &window,
+            &root,
+            [
+                (more, Submenu::AllPrograms),
+                (recent, Submenu::RecentDocuments),
+            ],
+        );
 
         let keys = Keys {
             window: window.downgrade(),
             items: items.clone(),
             panes,
-            more,
             cascade,
-            opener,
+            submenus,
         };
         let controller = gtk::EventControllerKey::new();
         controller.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -442,16 +462,14 @@ fn separator() -> gtk::Widget {
         .upcast()
 }
 
-/// Open the All Programs menu from `more`, on hover after XP's delay or on click, and close it
-/// with the Start menu or when the pointer rests on another item. Returns its cascade and
-/// what opens it, for the keyboard.
-fn all_programs_menu(
+/// What a Start menu item's submenu holds, and where it goes: All Programs above its item,
+/// My Recent Documents beside its own.
+fn submenu_opener(
     app: &gtk::Application,
     window: &gtk::ApplicationWindow,
-    root: &gtk::Box,
-    more: &gtk::Button,
-) -> (Rc<Cascade>, Opener) {
-    let cascade = Rc::new(Cascade::default());
+    button: &gtk::Button,
+    kind: Submenu,
+) -> Opener {
     let done: Rc<dyn Fn()> = {
         let window = window.downgrade();
         Rc::new(move || {
@@ -460,51 +478,100 @@ fn all_programs_menu(
             }
         })
     };
-    let opener: Opener = {
-        let (app, window, more) = (app.clone(), window.downgrade(), more.downgrade());
-        Rc::new(move || {
-            let (window, more) = (window.upgrade()?, more.upgrade()?);
-            let surface = window.surface()?;
-            let monitor = gdk::Display::default()?.monitor_at_surface(&surface)?;
-            let m = more.compute_bounds(&window)?;
-            // The window sits on the taskbar, at the left edge. As measured in XP, the menu
-            // starts 145px into All Programs, its bottom level with the bottom of the
-            // highlight ([StartPanel.MorePrograms] ContentMargins: 6 below).
-            let window_top = monitor.geometry().height() - taskbar::HEIGHT - window.height();
-            let place = Place::Above {
-                left: m.x() as i32 + 145,
-                bottom: window_top + (m.y() + m.height()) as i32 - 6,
-            };
-            Some(all_programs::open(
-                &app,
+    let (app, window, button) = (app.clone(), window.downgrade(), button.downgrade());
+    Rc::new(move || {
+        let (window, button) = (window.upgrade()?, button.upgrade()?);
+        let surface = window.surface()?;
+        let monitor = gdk::Display::default()?.monitor_at_surface(&surface)?;
+        let b = button.compute_bounds(&window)?;
+        // The window sits on the taskbar, at the left edge.
+        let window_top = monitor.geometry().height() - taskbar::HEIGHT - window.height();
+        let (place, entries) = match kind {
+            // As measured in XP, the menu starts 145px into All Programs, its bottom level
+            // with the bottom of the highlight ([StartPanel.MorePrograms] ContentMargins: 6
+            // below).
+            Submenu::AllPrograms => (
+                Place::Above {
+                    left: b.x() as i32 + 145,
+                    bottom: window_top + (b.y() + b.height()) as i32 - 6,
+                },
                 all_programs::entries(),
-                &monitor,
-                place,
-                done.clone(),
-            ))
-        })
-    };
+            ),
+            // At the item's right edge, level with its top.
+            Submenu::RecentDocuments => {
+                let documents: Rc<[MenuEntry]> = recent::documents()
+                    .into_iter()
+                    .map(MenuEntry::Document)
+                    .collect();
+                let entries = if documents.is_empty() {
+                    Rc::from([MenuEntry::Empty])
+                } else {
+                    documents
+                };
+                let place = Place::Beside {
+                    parent_left: b.x() as i32,
+                    parent_right: (b.x() + b.width()) as i32,
+                    top: window_top + b.y() as i32,
+                };
+                (place, entries)
+            }
+        };
+        Some(all_programs::open(
+            &app,
+            entries,
+            &monitor,
+            place,
+            done.clone(),
+        ))
+    })
+}
 
-    more.connect_clicked({
-        let (cascade, opener) = (cascade.clone(), opener.clone());
-        move |b| cascade.activate(b.upcast_ref(), Some(&opener))
-    });
-    // Resting on All Programs opens it; resting anywhere else in the Start menu closes it.
+/// Open each item's submenu on hover after XP's delay or on click, and close it with the Start
+/// menu or when the pointer rests on another item. Returns the cascade and the items' openers,
+/// for the keyboard.
+fn submenus(
+    app: &gtk::Application,
+    window: &gtk::ApplicationWindow,
+    root: &gtk::Box,
+    items: [(gtk::Button, Submenu); 2],
+) -> (Rc<Cascade>, Vec<(gtk::Button, Opener)>) {
+    let cascade = Rc::new(Cascade::default());
+    let submenus: Vec<(gtk::Button, Opener)> = items
+        .into_iter()
+        .map(|(button, kind)| {
+            let opener = submenu_opener(app, window, &button, kind);
+            button.connect_clicked({
+                let (cascade, opener) = (cascade.clone(), opener.clone());
+                move |b| cascade.activate(b.upcast_ref(), Some(&opener))
+            });
+            (button, opener)
+        })
+        .collect();
+    // Resting on an item with a submenu opens it; resting anywhere else in the Start menu
+    // closes it.
     let motion = gtk::EventControllerMotion::new();
     motion.connect_motion({
-        let (cascade, opener) = (cascade.clone(), opener.clone());
-        let (more, root) = (more.downgrade(), root.downgrade());
+        let cascade = cascade.clone();
+        let root = root.downgrade();
+        let submenus: Vec<(glib::WeakRef<gtk::Button>, Opener)> = submenus
+            .iter()
+            .map(|(b, o)| (b.downgrade(), o.clone()))
+            .collect();
         move |_, x, y| {
-            let (Some(more), Some(root)) = (more.upgrade(), root.upgrade()) else {
+            let Some(root) = root.upgrade() else {
                 return;
             };
-            let over_more = more
-                .compute_bounds(&root)
-                .is_some_and(|b| b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
-            if over_more {
-                cascade.hover(more.upcast_ref(), Some(opener.clone()));
-            } else {
-                cascade.hover(root.upcast_ref(), None);
+            let point = gtk::graphene::Point::new(x as f32, y as f32);
+            let under = submenus.iter().find_map(|(button, opener)| {
+                let button = button.upgrade()?;
+                let bounds = button.compute_bounds(&root)?;
+                bounds
+                    .contains_point(&point)
+                    .then(|| (button, opener.clone()))
+            });
+            match under {
+                Some((button, opener)) => cascade.hover(button.upcast_ref(), Some(opener)),
+                None => cascade.hover(root.upcast_ref(), None),
             }
         }
     });
@@ -517,7 +584,7 @@ fn all_programs_menu(
             }
         }
     });
-    (cascade, opener)
+    (cascade, submenus)
 }
 
 /// [StartPanel.ProgList] and [StartPanel.MorePrograms]. Returns the column, All Programs, the
@@ -577,8 +644,8 @@ fn special_dir_uri(dir: glib::UserDirectory) -> String {
         .unwrap_or_else(home_uri)
 }
 
-/// [StartPanel.PlacesList].
-fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widget {
+/// [StartPanel.PlacesList]. Returns the column and My Recent Documents.
+fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["places"])
@@ -594,12 +661,22 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widge
         list.append(&button);
         entries.push((button, label.into(), Pane::Places));
     };
-    let places = [
-        (
-            "My Documents",
-            "folder-documents",
-            glib::UserDirectory::Documents,
+    let label = "My Documents";
+    let uri = special_dir_uri(glib::UserDirectory::Documents);
+    add(
+        item(
+            &themed("folder-documents"),
+            24,
+            label,
+            None,
+            true,
+            move |_| launch_uri(&uri),
         ),
+        label,
+    );
+    let recent = recent_item();
+    add(recent.clone(), "My Recent Documents");
+    let places = [
         (
             "My Pictures",
             "folder-pictures",
@@ -648,7 +725,31 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> gtk::Widge
         ),
         label,
     );
-    column.upcast()
+    (column.upcast(), recent)
+}
+
+/// My Recent Documents: a place with XP's submenu arrow, which opens its submenu rather than
+/// closing the menu.
+fn recent_item() -> gtk::Button {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let image = gtk::Image::from_gicon(&themed("document-open-recent"));
+    image.set_pixel_size(24);
+    image.add_css_class("icon");
+    row.append(&image);
+    row.append(
+        &gtk::Label::builder()
+            .label("My Recent Documents")
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["bold"])
+            .build(),
+    );
+    row.append(&all_programs::arrow(true));
+    gtk::Button::builder()
+        .child(&row)
+        .focusable(false)
+        .css_classes(["item"])
+        .build()
 }
 
 /// A [StartPanel.Logoff] button: its icon comes from the theme (see luna.rs), by `kind`.

@@ -1,0 +1,13 @@
+# My Recent Documents with no documents: "(Empty)". Opened with a click, the pointer then moved
+# off both menus.
+both move 400 300
+both click 40 585
+sleep 1
+both click 260 208
+sleep 1
+both move 600 100
+sleep 1
+diff item 196 195 176 26
+diff menu 372 195 91 28
+undo both key esc
+undo both key esc

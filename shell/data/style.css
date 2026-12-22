@@ -287,11 +287,11 @@ popover.tray-tip > contents {
   color: rgb(128, 128, 128);
 }
 /* The hot item, by pointer or keyboard: [SysMetrics] MenuHilight in both columns. */
-.start-menu .item.selected {
+.start-menu .item.selected, .start-menu .places .item.open {
   background: rgb(49, 106, 197);
 }
 .start-menu .item.selected label, .start-menu .programs .item.selected label.detail,
-.start-menu .places .item.selected label {
+.start-menu .places .item.selected label, .start-menu .places .item.open label {
   color: #fff;
 }
 .start-menu .programs .separator:last-child {
@@ -348,6 +348,14 @@ popover.tray-tip > contents {
 }
 .start-menu .places .item label {
   color: rgb(10, 36, 106);
+}
+/* My Recent Documents' arrow, 3px in from the item's edge. */
+.start-menu .places .item .arrow {
+  margin-right: 3px;
+  color: rgb(10, 36, 106);
+}
+.start-menu .places .item.selected .arrow, .start-menu .places .item.open .arrow {
+  color: #fff;
 }
 .start-menu .places .separator {
   min-height: 2px;
@@ -412,6 +420,14 @@ popover.tray-tip > contents {
 .all-programs .item label {
   margin-left: 7px;
   color: #000;
+}
+/* My Recent Documents' items: as measured in XP, their icons 2px lower than All Programs', and
+   their text 1px lower and 1px right, 13px short of the menu's frame. */
+.all-programs .item.document .icon {
+  margin-top: 4px;
+}
+.all-programs .item.document label {
+  margin: 2px 12px 0 8px;
 }
 .all-programs .item .arrow {
   margin: 0 4px 0 13px;

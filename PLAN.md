@@ -75,10 +75,14 @@ Bar, Start button, tray and clock (the locale's format); task buttons in every s
 
 ### Start menu
 
-Both panes, All Programs, keyboard and mnemonics, most-used list, account picture, XP's icons when extracted. It closes on a press outside it, as XP's does: the shell's transparent desktop surface (`desktop.rs`) takes the focus when pressed. Scene: `start-menu`.
+Both panes, All Programs, keyboard and mnemonics, most-used list, account picture, XP's icons when extracted. It closes on a press outside it, as XP's does: the shell's transparent desktop surface (`desktop.rs`) takes the focus when pressed. My Recent Documents (`recent.rs`) lists what programs record in GTK's `recently-used.xbel`, by XP's rule (found with `xp.sh probe recent`): the 15 documents used most recently, at most 10 of one extension, not folders, by name without the extension, with "(Empty)" when there are none. Scenes: `start-menu`, `start-menu-recent` (ours from `dev/vm/recent-test.sh`), `start-menu-recent-empty`.
 
-- **Differs:** the log-off bar's two icons, mostly by 1 level.
-- **Missing:** My Recent Documents.
+- **Differs:**
+  - The log-off bar's two icons, mostly by 1 level; My Recent Documents' icons by 1 level.
+  - All Programs' and My Recent Documents' frames: XP's top and bottom lines fade over their last 10 to 20px (more for a wider menu: a stretched bitmap), ours don't; the stripe's first column by up to 4 levels; the shadow by 1 or 2 levels in most of its pixels.
+  - XP's shell records a document it opens; ours leaves that to the program, so opening one from My Recent Documents moves it up only if the program records it (GTK programs do).
+- **Unchecked:** My Recent Documents with a document whose file is gone (ours lists it); a menu too wide for the screen's right.
+- **Missing:** My Recent Documents' infotips (the file's type, size and date) and the items' right-click menus.
 - **Without assets:** no look-alike icons.
 
 ### Desktop icons (`shell/src/desktop.rs`, `desktop_icon.rs`)
@@ -223,11 +227,10 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-2. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-3. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-4. **Qt theme**, matching the GTK one.
-5. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
+1. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+2. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+3. **Qt theme**, matching the GTK one.
+4. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases
 

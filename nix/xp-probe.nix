@@ -22,7 +22,7 @@ stdenv.mkDerivation {
       -fno-asynchronous-unwind-tables -nostdlib -s -o xpprobe.exe probe.c probe-res.o \
       -Wl,-e,_entry -Wl,--subsystem,windows:5.01 \
       -Wl,--major-os-version,5,--minor-os-version,1 \
-      -lkernel32 -luser32 -lgdi32 -luxtheme -lcomctl32
+      -lkernel32 -luser32 -lgdi32 -luxtheme -lcomctl32 -lshell32
     mkdir cd
     cp xpprobe.exe autorun.inf cd/
     xorriso -as mkisofs -quiet -V XPPROBE -J -o xpprobe.iso cd

@@ -45,6 +45,7 @@
 #include <stdarg.h>
 #include <windows.h>
 #include <commctrl.h>
+#include <shlobj.h>
 #include <uxtheme.h>
 #include <vssym32.h>
 
@@ -833,6 +834,58 @@ static void cmd_foreground(int argc, WCHAR **argv) {
     say(SetForegroundWindow(w) ? L"allowed\n" : L"refused\n");
 }
 
+/* The Start menu's My Recent Documents, as opening documents from Explorer fills it. "add"
+ * makes each PATH (a folder if it ends in a backslash, else an empty file) and adds it, in
+ * order, the last the most recent. "clear" empties the list, as XP's own Clear List does, then
+ * deletes DIR's files and DIR. */
+static void cmd_recent(int argc, WCHAR **argv) {
+    int i;
+    if (argc >= 2 && !lstrcmpW(argv[1], L"clear")) {
+        SHAddToRecentDocs(SHARD_PATHW, NULL);
+        if (argc >= 3) {
+            WCHAR pattern[MAX_PATH], path[MAX_PATH];
+            WIN32_FIND_DATAW d;
+            HANDLE f;
+            wsprintfW(pattern, L"%s\\*", argv[2]);
+            f = FindFirstFileW(pattern, &d);
+            if (f != INVALID_HANDLE_VALUE) {
+                do {
+                    wsprintfW(path, L"%s\\%s", argv[2], d.cFileName);
+                    if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                        if (d.cFileName[0] != L'.') RemoveDirectoryW(path);
+                    } else DeleteFileW(path);
+                } while (FindNextFileW(f, &d));
+                FindClose(f);
+            }
+            RemoveDirectoryW(argv[2]);
+        }
+        say(L"cleared\n");
+        return;
+    }
+    if (argc < 3 || lstrcmpW(argv[1], L"add")) {
+        say(L"error: usage: recent add PATH... | recent clear [DIR]\n");
+        return;
+    }
+    for (i = 2; i < argc; i++) {
+        int n = lstrlenW(argv[i]);
+        if (n && argv[i][n - 1] == L'\\') {
+            argv[i][n - 1] = 0;
+            CreateDirectoryW(argv[i], NULL);
+        } else {
+            HANDLE f = CreateFileW(argv[i], GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+            if (f == INVALID_HANDLE_VALUE) {
+                say(L"error: cannot make %s\n", argv[i]);
+                return;
+            }
+            CloseHandle(f);
+        }
+        SHAddToRecentDocs(SHARD_PATHW, argv[i]);
+        /* Each a moment later than the last, so their order is the one given. */
+        Sleep(50);
+    }
+    say(L"added %d\n", argc - 2);
+}
+
 static void cmd_items(int argc, WCHAR **argv) {
     static WCHAR cls[64];
     struct remote r;
@@ -998,6 +1051,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
     else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
     else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);
+    else if (!lstrcmpW(argv[0], L"recent")) cmd_recent(argc, argv);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");
         flush();

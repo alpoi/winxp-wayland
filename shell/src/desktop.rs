@@ -1417,7 +1417,7 @@ fn themed(name: &str) -> gio::Icon {
 
 /// A file type's icon, in colour (without GIO's symbolic names), and where the icon theme has
 /// none of its names, XP's for a type it has no program for: `application-x-generic`.
-fn file_icon(icon: gio::Icon) -> gio::Icon {
+pub fn file_icon(icon: gio::Icon) -> gio::Icon {
     let Some(themed) = icon.downcast_ref::<gio::ThemedIcon>() else {
         return icon;
     };
@@ -1455,7 +1455,7 @@ fn pixbuf(theme: &gtk::IconTheme, icon: &gio::Icon) -> Option<Pixbuf> {
 }
 
 /// Names compared as XP's Explorer sorts them: case aside, runs of digits by their value.
-fn logical_cmp(a: &str, b: &str) -> Ordering {
+pub fn logical_cmp(a: &str, b: &str) -> Ordering {
     let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
     loop {
         match (a.peek().copied(), b.peek().copied()) {

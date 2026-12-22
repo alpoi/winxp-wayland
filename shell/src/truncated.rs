@@ -16,6 +16,10 @@ mod imp {
         pub text: RefCell<String>,
         /// Pixels the text may run past the widget's right edge before it is cut.
         pub overhang: Cell<i32>,
+        /// Where drawing stops, in pixels past the right edge, when sooner than the overhang.
+        pub clip: Cell<Option<i32>>,
+        /// The most the widget asks for, when not its text's width.
+        pub max_width: Cell<Option<i32>>,
     }
 
     #[glib::object_subclass]
@@ -36,7 +40,10 @@ mod imp {
             let layout = self.obj().create_pango_layout(Some(&self.text.borrow()));
             let (width, height) = layout.pixel_size();
             match orientation {
-                gtk::Orientation::Horizontal => (0, width, -1, -1),
+                gtk::Orientation::Horizontal => {
+                    let max = self.max_width.get().unwrap_or(width);
+                    (0, width.min(max), -1, -1)
+                }
                 _ => (height, height, -1, -1),
             }
         }
@@ -46,7 +53,14 @@ mod imp {
             let width = widget.width() + self.overhang.get();
             let text = fitted(&widget, &self.text.borrow(), width);
             let layout = widget.create_pango_layout(Some(&text));
-            snapshot.append_layout(&layout, &widget.color());
+            if let Some(clip) = self.clip.get() {
+                let (w, h) = (widget.width() + clip, widget.height());
+                snapshot.push_clip(&gtk::graphene::Rect::new(0.0, 0.0, w as f32, h as f32));
+                snapshot.append_layout(&layout, &widget.color());
+                snapshot.pop();
+            } else {
+                snapshot.append_layout(&layout, &widget.color());
+            }
         }
     }
 }
@@ -67,6 +81,19 @@ impl Truncated {
     pub fn set_overhang(&self, pixels: i32) {
         self.imp().overhang.set(pixels);
         self.queue_draw();
+    }
+
+    /// Stop drawing `pixels` past the right edge, though the text is fitted to the overhang,
+    /// as XP's My Recent Documents does: its window cuts the items' text.
+    pub fn set_clip(&self, pixels: i32) {
+        self.imp().clip.set(Some(pixels));
+        self.queue_draw();
+    }
+
+    /// Ask for no more than `pixels`, however long the text.
+    pub fn set_max_width(&self, pixels: i32) {
+        self.imp().max_width.set(Some(pixels));
+        self.queue_resize();
     }
 
     pub fn set_text(&self, text: &str) {

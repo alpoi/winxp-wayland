@@ -18,6 +18,7 @@ mod luna;
 mod notifications;
 mod popup_menu;
 mod properties;
+mod recent;
 mod rename_box;
 mod start_menu;
 mod stretched;

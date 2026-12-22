@@ -1,0 +1,21 @@
+# My Recent Documents after opening a folder, an .rtf file, fourteen .txt files and another
+# folder, in that order: the .rtf and the last ten .txt files show (XP keeps ten of a type), by
+# name, the long one cut at the menu's widest. Ours: the same, from recently-used.xbel.
+xp probe recent add 'C:\rd\' 'C:\rd\zzz.rtf' 'C:\rd\doc1.txt' 'C:\rd\doc2.txt' 'C:\rd\doc3.txt' 'C:\rd\doc4.txt' 'C:\rd\doc5.txt' 'C:\rd\doc6.txt'
+xp probe recent add 'C:\rd\doc7.txt' 'C:\rd\doc8.txt' 'C:\rd\doc9.txt' 'C:\rd\doc10.txt' 'C:\rd\doc11.txt' 'C:\rd\doc12.txt' 'C:\rd\Banana.txt' 'C:\rd\apple.txt'
+xp probe recent add '"C:\rd\a very long document name that should be truncated somewhere in the menu.txt"' 'C:\rd\sub\'
+vm run sh /mnt/winxp/dev/vm/recent-test.sh add sub/ zzz.rtf doc1.txt doc2.txt doc3.txt doc4.txt doc5.txt doc6.txt doc7.txt doc8.txt doc9.txt doc10.txt doc11.txt doc12.txt Banana.txt apple.txt 'a very long document name that should be truncated somewhere in the menu.txt' sub2/
+sleep 2
+both move 400 300
+both click 40 585
+sleep 1
+both click 260 208
+sleep 1
+both move 600 100
+sleep 1
+diff item 196 195 176 26
+diff menu 372 195 301 258
+undo both key esc
+undo both key esc
+undo xp probe recent clear 'C:\rd'
+undo vm run sh /mnt/winxp/dev/vm/recent-test.sh clear
