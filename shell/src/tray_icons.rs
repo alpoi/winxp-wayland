@@ -109,6 +109,34 @@ fn save(icons: &[Icon]) {
     crate::save_state(&path(), &text);
 }
 
+/// Whether inactive icons hide at all: Hide inactive icons, in Taskbar and Start Menu
+/// Properties (XP's `EnableAutoTray`), on unless `$XDG_CONFIG_HOME/winxp-wayland/taskbar` has
+/// the line `hide-inactive-icons off`. Off, every icon shows, and there's no chevron.
+pub fn hiding() -> bool {
+    std::fs::read_to_string(settings_path())
+        .unwrap_or_default()
+        .lines()
+        .all(|line| line.trim() != "hide-inactive-icons off")
+}
+
+pub fn set_hiding(on: bool) {
+    let path = settings_path();
+    let mut text: String = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.starts_with("hide-inactive-icons "))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    if !on {
+        text.push_str("hide-inactive-icons off\n");
+    }
+    crate::save_state(&path, &text);
+}
+
+fn settings_path() -> PathBuf {
+    crate::config_path("taskbar")
+}
+
 /// Whether the icon `id` hides while the tray is collapsed. A new one is remembered, shown.
 pub fn hidden(id: &str) -> bool {
     let mut icons = load();

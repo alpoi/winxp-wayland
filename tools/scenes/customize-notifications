@@ -1,5 +1,5 @@
-# Customize Notifications, from the notification area's menu. XP opens Taskbar and Start Menu
-# Properties with it, over it; ours opens only the dialog, at XP's place. XP lists five current
+# Customize Notifications, from the notification area's menu, over Taskbar and Start Menu
+# Properties, which it opens too. XP lists five current
 # icons (Automatic Updates' and Messenger's are hidden by their programs) and a past one, CPU
 # Usage; ours lists tray-test's three and a past one written into its state, so the rows are
 # compared where each is: Volume, Safely Remove Hardware and Security Alerts (each lists its
@@ -27,8 +27,6 @@ diff restore 252 475 93 23
 diff ok 189 527 75 23
 diff cancel 270 527 75 23
 undo vm kill tray-test
-undo xp click 307 538
+undo both click 307 538
 undo sleep 1
-undo xp click 276 544
-undo sleep 1
-undo vm key esc
+undo both click 276 544

@@ -85,6 +85,11 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Customize Notifications" skipTaskbar="yes">
       <action name="MoveTo" x="2" y="139" />
     </windowRule>
+    <!-- XP opens Taskbar and Start Menu Properties with its client area at 3,140, its frame 1px
+         thinner than ours, so ours starts 1px off the screen's left edge. -->
+    <windowRule identifier="org.winxp_wayland.Shell" title="Taskbar and Start Menu Properties" skipTaskbar="yes">
+      <action name="MoveTo" x="-1" y="110" />
+    </windowRule>
   </windowRules>
 
 </labwc_config>

@@ -24,9 +24,10 @@
  *                              theme CLASS PART STATE; or "FACE" HEIGHT WEIGHT ITALIC (a
  *                              LOGFONT: HEIGHT -11 is 8pt Tahoma's). TEXT is the rest of the line.
  *   items HWND                 the items inside a toolbar (ToolbarWindow32), list view
- *                              (SysListView32) or popup menu (#32768): index, X,Y WxH, state,
- *                              "text"; a list view's items also give their icon and label
- *                              rects, after a line on the view (spacing, origin, colours)
+ *                              (SysListView32), tab control (SysTabControl32) or popup menu
+ *                              (#32768): index, X,Y WxH, state, "text"; a list view's items
+ *                              also give their icon and label rects, after a line on the view
+ *                              (spacing, origin, colours); a tab control's, its display area
  *   controls [close]           open (or close) a window of scroll bars and progress bars at
  *                              fixed values, and print its tree as windows HWND does
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
@@ -747,6 +748,44 @@ static void listview_items(HWND w, struct remote *r) {
     }
 }
 
+static void tab_items(HWND w, struct remote *r) {
+    int i, n = (int)send(w, TCM_GETITEMCOUNT, 0, 0);
+    int sel = (int)send(w, TCM_GETCURSEL, 0, 0), focus = (int)send(w, TCM_GETCURFOCUS, 0, 0);
+    TCITEMW it;
+    RECT rc;
+    /* The display area: the window's rect, less the tabs and the pane's border. */
+    GetWindowRect(w, &rc);
+    MapWindowPoints(NULL, w, (POINT *)&rc, 2);
+    remote_put(r, 0, &rc, sizeof rc);
+    send(w, TCM_ADJUSTRECT, FALSE, (LPARAM)r->mem);
+    remote_get(r, 0, &rc, sizeof rc);
+    say(L"display ");
+    item_rect(w, &rc);
+    say(L"\n");
+    for (i = 0; i < n; i++) {
+        say(L"%d ", i);
+        if (send(w, TCM_GETITEMRECT, i, (LPARAM)r->mem)) {
+            remote_get(r, 0, &rc, sizeof rc);
+            item_rect(w, &rc);
+        } else {
+            say(L"-");
+        }
+        if (i == sel) say(L" selected");
+        if (i == focus) say(L" focused");
+        memset(&it, 0, sizeof it);
+        it.mask = TCIF_TEXT;
+        it.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
+        it.cchTextMax = 1024;
+        remote_put(r, 0, &it, sizeof it);
+        if (send(w, TCM_GETITEMW, i, (LPARAM)r->mem)) {
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+            text[1023] = 0;
+            say(L" \"%s\"", text);
+        }
+        say(L"\n");
+    }
+}
+
 static void menu_items(HWND w) {
     HMENU m = (HMENU)send(w, MN_GETHMENU, 0, 0);
     int i, n;
@@ -809,8 +848,10 @@ static void cmd_items(int argc, WCHAR **argv) {
         menu_items(w);
         return;
     }
-    if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32")) {
-        say(L"error: items reads ToolbarWindow32, SysListView32 and menus (#32768), not %s\n",
+    if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32") &&
+        lstrcmpW(cls, L"SysTabControl32")) {
+        say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32 and menus "
+            L"(#32768), not %s\n",
             cls);
         return;
     }
@@ -819,6 +860,7 @@ static void cmd_items(int argc, WCHAR **argv) {
         return;
     }
     if (cls[0] == L'T') toolbar_items(w, &r);
+    else if (!lstrcmpW(cls, L"SysTabControl32")) tab_items(w, &r);
     else listview_items(w, &r);
     remote_close(&r);
 }

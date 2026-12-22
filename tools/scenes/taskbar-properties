@@ -1,0 +1,28 @@
+# Taskbar and Start Menu Properties, from the taskbar's menu, on its Taskbar tab. XP's previews
+# show its taskbar with Quick Launch; ours without, as we have none. Ours disables what can't
+# change yet (every box but Hide inactive icons), so those are compared without their marks.
+both move 390 585
+sleep 0.5
+both click 400 585 right
+sleep 1
+both move 480 573
+sleep 0.3
+both click 480 573
+sleep 2
+both move 790 300
+sleep 1
+diff tabs 9 147 386 23
+diff pane-left 9 167 4 360
+diff pane-right 391 167 4 360
+diff pane-bottom 13 523 378 4
+diff appearance 22 179 360 18
+diff appearance-sides 22 197 360 151
+diff notification 22 354 360 159
+diff tray-preview 33 374 338 37
+diff text 33 444 335 26
+diff hide 33 479 188 16
+diff customize 295 479 75 23
+diff ok 158 533 75 23
+diff cancel 239 533 75 23
+diff apply 320 533 75 23
+undo both key esc

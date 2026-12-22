@@ -72,8 +72,9 @@ struct Dialog {
     updating: Cell<bool>,
 }
 
-/// Open the dialog, or bring it forward if it's open.
-pub fn customize(app: &gtk::Application) {
+/// Open the dialog over Taskbar and Start Menu Properties (properties.rs), which it keeps from
+/// the user until it closes, as XP's; or bring it forward if it's open.
+pub fn customize(app: &gtk::Application, parent: &gtk::Window) {
     if let Some(window) = OPEN.with(|open| open.upgrade()) {
         window.present();
         return;
@@ -82,6 +83,9 @@ pub fn customize(app: &gtk::Application) {
         .application(app)
         .title("Customize Notifications")
         .resizable(false)
+        .transient_for(parent)
+        .modal(true)
+        .destroy_with_parent(true)
         .build();
     window.add_css_class("customize-notifications");
     window.set_mnemonics_visible(false);

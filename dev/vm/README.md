@@ -98,7 +98,7 @@ dev/vm/xp.sh probe colors                  # system colors
 dev/vm/xp.sh probe locale [LCID]           # the user's locale (or LCID's, 0x407 de-DE) and formats, and the clock's time and long date
 dev/vm/xp.sh probe theme Window 1 1        # every theme property of a class, part and state, and where it's set
 dev/vm/xp.sh probe theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
-dev/vm/xp.sh probe items HWND              # the buttons, items or menu items inside a toolbar, list view or popup menu
+dev/vm/xp.sh probe items HWND              # the buttons, items, tabs or menu items inside a toolbar, list view, tab control or popup menu
 dev/vm/xp.sh probe text menu '&All Programs'     # GDI's metrics, advances, ink and mnemonic underline for a font
 dev/vm/xp.sh probe text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT; or theme CLASS PART STATE
 dev/vm/xp.sh probe controls [close]         # open (or close) a window of scroll bars and progress bars at fixed values

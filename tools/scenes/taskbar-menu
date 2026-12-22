@@ -1,0 +1,12 @@
+# The taskbar's menu, from a right-click on its empty middle: the notification area's without
+# Adjust Date/Time and Customize Notifications, opened on release at the pointer, its
+# bottom-left corner there. Ours disables what's still to come (Toolbars, Show the Desktop,
+# Task Manager, Lock the Taskbar), so only these items are compared.
+both move 390 585
+sleep 0.5
+both click 400 585 right
+sleep 1
+diff top 400 416 170 3
+diff arrange 403 445 159 51
+diff properties 403 565 159 17
+undo both key esc

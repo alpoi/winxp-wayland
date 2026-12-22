@@ -179,3 +179,78 @@ dropdown > button:active > box > arrow {
 dropdown > button:disabled > box > arrow {
   background-image: url("../luna/combo-disabled.png");
 }
+
+/* Tabs ([Tab.TabItem]): each tab's bitmap in three pieces, its 6px ends unstretched and its
+ * middle stretched; the selected one is fitted to its 22px by tools/extract-assets. */
+notebook.frame > header.top > tabs > tab,
+notebook.frame > header.top > tabs > tab:hover,
+notebook.frame > header.top > tabs > tab:checked,
+notebook.frame > header.top > tabs > tab:disabled {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: 0 0, 100% 0, 6px 0;
+  background-size: 6px 100%, 6px 100%, calc(100% - 12px) 100%;
+  background-image: url("../luna/tab-normal-left.png"), url("../luna/tab-normal-right.png"),
+    url("../luna/tab-normal-middle.png");
+}
+
+notebook.frame > header.top > tabs > tab {
+  padding: 3px 6px 2px;
+}
+
+/* XP draws the last tab, unless it's selected, 1px narrower than it is, and the bitmap's last
+ * column again in the column left over (seen with two tabs: the last may be the one right of
+ * the selected one). */
+notebook.frame > header.top > tabs > tab:last-child:not(:checked) {
+  background-color: #f1efdf;
+  background-position: 0 0, calc(100% - 1px) 0, 6px 0;
+  background-size: 6px 100%, 6px 100%, calc(100% - 13px) 100%;
+}
+
+notebook.frame > header.top > tabs > tab:hover {
+  background-image: url("../luna/tab-hot-left.png"), url("../luna/tab-hot-right.png"),
+    url("../luna/tab-hot-middle.png");
+}
+
+notebook.frame > header.top > tabs > tab:checked {
+  padding: 3px 8px 6px;
+  background-image: url("../luna/tab-selected-left.png"), url("../luna/tab-selected-right.png"),
+    url("../luna/tab-selected-middle.png");
+}
+
+/* Selected, the first tab's bottom-left pixel is the pane's edge, which it's over. */
+notebook.frame > header.top > tabs > tab:first-child:checked {
+  background-position: 0 100%, 0 0, 100% 0, 6px 0;
+  background-size: 1px 1px, 6px 100%, 6px 100%, calc(100% - 12px) 100%;
+  background-image: image(#919b9c), url("../luna/tab-selected-left.png"),
+    url("../luna/tab-selected-right.png"), url("../luna/tab-selected-middle.png");
+}
+
+notebook.frame > header.top > tabs > tab:disabled {
+  background-image: url("../luna/tab-disabled-left.png"), url("../luna/tab-disabled-right.png"),
+    url("../luna/tab-disabled-middle.png");
+}
+
+/* The pane ([Tab.Pane]), 20px down, in nine pieces: corners and ends as they are, the rest
+ * stretched. The page ([Tab.Body]): XP repeats its bitmap sideways from the page's corner. */
+notebook.frame {
+  background-image: url("../luna/tab-pane-top-left.png"), url("../luna/tab-pane-top.png"),
+    url("../luna/tab-pane-top-right.png"), url("../luna/tab-pane-left.png"),
+    url("../luna/tab-pane-middle.png"), url("../luna/tab-pane-right.png"),
+    url("../luna/tab-pane-bottom-left.png"), url("../luna/tab-pane-bottom.png"),
+    url("../luna/tab-pane-bottom-right.png");
+  background-position: 0 20px, 2px 20px, 100% 20px, 0 22px, 2px 22px, 100% 22px, 0 100%,
+    2px 100%, 100% 100%;
+  background-size: 2px 2px, calc(100% - 6px) 2px, 4px 2px, 2px calc(100% - 26px),
+    calc(100% - 6px) calc(100% - 26px), 4px calc(100% - 26px), 2px 4px, calc(100% - 6px) 4px,
+    4px 4px;
+}
+
+notebook.frame > stack {
+  background-image: url("../luna/tab-body.png");
+  background-repeat: repeat-x;
+  background-size: auto;
+}

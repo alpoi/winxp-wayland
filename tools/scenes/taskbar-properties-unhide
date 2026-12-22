@@ -1,0 +1,18 @@
+# Taskbar and Start Menu Properties with Hide inactive icons unticked, not yet applied: the
+# notification area's preview without the chevron, Customize... disabled and Apply enabled.
+both move 390 585
+sleep 0.5
+both click 400 585 right
+sleep 1
+both move 480 573
+sleep 0.3
+both click 480 573
+sleep 2
+both click 40 487
+sleep 0.5
+both move 790 300
+sleep 1
+diff tray-preview 33 374 338 37
+diff customize 295 479 75 23
+diff apply 320 533 75 23
+undo both key esc

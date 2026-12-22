@@ -11,11 +11,13 @@ mod desktop_grid;
 mod desktop_icon;
 mod dialogs;
 mod file_clipboard;
+mod group_box;
 mod group_menu;
 mod idle;
 mod luna;
 mod notifications;
 mod popup_menu;
+mod properties;
 mod rename_box;
 mod start_menu;
 mod stretched;
@@ -161,6 +163,11 @@ pub fn state_path(name: &str) -> std::path::PathBuf {
         .unwrap_or_else(|| glib::home_dir().join(".local/state"))
         .join("winxp-wayland")
         .join(name)
+}
+
+/// A file of the user's settings, in `$XDG_CONFIG_HOME/winxp-wayland/`.
+pub fn config_path(name: &str) -> std::path::PathBuf {
+    glib::user_config_dir().join("winxp-wayland").join(name)
 }
 
 pub fn save_state(path: &std::path::Path, text: &str) {

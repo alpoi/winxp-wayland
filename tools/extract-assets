@@ -15,8 +15,9 @@
 #                            where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
-#                            and gtk/: the GTK theme's buttons, check boxes, radios, combo
-#                            boxes, scroll bars and progress bars; and the Turn Off dialog's
+#                            Taskbar and Start Menu Properties' previews, and gtk/: the GTK
+#                            theme's buttons, check boxes, radios, combo boxes, scroll bars,
+#                            progress bars and tabs; and the Turn Off dialog's
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -294,6 +295,9 @@ else
     "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open.png --frame 0/3"
     "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open-hot.png --frame 1/3"
     "BLUE_TRAYCHEVRONHORIZONTALOPEN_BMP=tray-chevron-open-pressed.png --frame 2/3"
+    # Group boxes as XP draws them on a tab's page (shell/src/group_box.rs): 22x20, tiled
+    # within SizingMargins 4, the middle left out.
+    "BLUE_GROUPBOX_BMP=group-box.png --transparent ff00ff"
     # 33 rows, never stretched sideways. XP drops row 16 and draws the last two rows below the
     # screen's edge.
     "BLUE_STARTBUTTON_BMP=start.png --transparent ff00ff --frame 0/3 --rows 0:16,17:31"
@@ -498,13 +502,52 @@ else
   done
   save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNK_BMP=progress-chunk-horizontal.png --cols 0:6 --width 8"
   save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png --rows 0:6 --height 8"
+  # Tabs ([Tab.TabItem]; its left-edge, right-edge and top variants are the same bitmap): 5
+  # frames of 18x18, normal, hot, selected, disabled and focused, within SizingMargins 6. A tab
+  # is 18px tall, so unstretched; the selected one is 22, fitted here by each pixel's centre
+  # (measured on Taskbar and Start Menu Properties). Its middle columns are alike, so one
+  # stretches. The focused frame is left out: XP marks focus with a dotted rectangle.
+  frame=0
+  for state in normal hot selected disabled; do
+    rows=0:18
+    if [[ $state == selected ]]; then rows=0:7,6:9,8:10,9:12,11:18; fi
+    for piece in "left 0:6" "middle 6:7" "right 12:18"; do
+      read -r name cols <<< "$piece"
+      save_luna "$GTK_DIR" "BLUE_TABITEM_BMP=tab-$state-$name.png --frame $frame/5 --cols $cols --rows $rows"
+    done
+    frame=$((frame + 1))
+  done
+  # The tab control's pane ([Tab.Pane]): 48x48 within SizingMargins 2, 4, 2, 4; its edges are
+  # alike along their length, so one row or column of each stretches, and of its middle (a
+  # gradient down) the first column. The page on it ([Tab.Body]): a 10x600 gradient that XP
+  # repeats sideways from the page's top-left corner, unstretched.
+  for piece in \
+    "top-left 0:2 0:2" "top 2:3 0:2" "top-right 44:48 0:2" "left 0:2 2:3" "middle 2:3 2:44" \
+    "right 44:48 2:3" "bottom-left 0:2 44:48" "bottom 2:3 44:48" "bottom-right 44:48 44:48"
+  do
+    read -r name cols rows <<< "$piece"
+    save_luna "$GTK_DIR" "BLUE_TABPANEEDGE_BMP=tab-pane-$name.png --cols $cols --rows $rows"
+  done
+  save_luna "$GTK_DIR" "BLUE_TABBACKGROUND_BMP=tab-body.png"
+  save_explorer() { # NAME OUT.png
+    if [[ -n "$explorer" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$explorer" 2 "$1" "$LUNA_DIR/$2" >/dev/null 2>&1; then
+      echo "  ok      $2"
+    else
+      echo "  missing $2"
+    fi
+  }
   # The Start button's flag: a 32-bit bitmap with straight (not premultiplied) alpha, drawn at
   # 10,5 in the button.
-  if [[ -n "$explorer" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$explorer" 2 143 "$LUNA_DIR/start-flag.png" >/dev/null 2>&1; then
-    echo "  ok      start-flag.png"
-  else
-    echo "  missing start-flag.png"
-  fi
+  save_explorer 143 start-flag.png
+  # Taskbar and Start Menu Properties' previews, 336x35. The taskbar's: 146-153 are locked (or
+  # not), with Quick Launch (or not), grouped (or not), the first varying fastest; ours is
+  # locked, grouped and without Quick Launch. The notification area's: 180-183 hide inactive
+  # icons (or not), with the clock (or not), the second varying fastest. The Start menu's,
+  # 300x180: 170, and 171 for the classic one.
+  save_explorer 150 properties-taskbar.png
+  save_explorer 180 properties-tray-hiding.png
+  save_explorer 182 properties-tray.png
+  save_explorer 170 properties-start-menu.png
   # The Turn Off dialog's bitmaps, RLE8 in msgina.dll: the background (313x198, of which XP
   # shows 312 columns), the flag, and the buttons. 20150 holds 32x32 frames, normal, pressed
   # and hot for Turn Off, Stand By and Restart, then a disabled one; XP stretches them to its

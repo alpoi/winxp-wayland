@@ -576,7 +576,10 @@ impl Item {
 
     /// Whether it hides while the tray is collapsed.
     fn hidden(&self) -> bool {
-        self.passive.get() || self.id.borrow().as_deref().is_some_and(tray_icons::hidden)
+        // Asked first, as it remembers a new icon.
+        let inactive =
+            self.passive.get() || self.id.borrow().as_deref().is_some_and(tray_icons::hidden);
+        inactive && tray_icons::hiding()
     }
 
     /// The user clicked it: it shows.

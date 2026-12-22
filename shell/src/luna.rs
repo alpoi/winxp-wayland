@@ -25,6 +25,23 @@ pub fn start_flag() -> Option<PathBuf> {
         .filter(|p| p.is_file())
 }
 
+/// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.
+pub fn group_box() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("group-box.png")).ok()
+}
+
+/// The page of a tab ([Tab.Body]), from the GTK theme's bitmaps: group_box.rs.
+pub fn tab_body() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("gtk/tab-body.png")).ok()
+}
+
+/// One of Taskbar and Start Menu Properties' previews, from explorer.exe.
+pub fn properties_preview(name: &str) -> Option<PathBuf> {
+    dir()
+        .map(|d| d.join(format!("properties-{name}.png")))
+        .filter(|p| p.is_file())
+}
+
 /// The tray's middle, which XP stretches between its ends (see .tray in taskbar_css). Only when
 /// the taskbar's other bitmaps are there too, as its CSS is all or nothing.
 pub fn tray_middle() -> Option<gdk::Texture> {

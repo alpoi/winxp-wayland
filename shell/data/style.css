@@ -617,3 +617,18 @@ popover.group-menu > contents {
 .notifications-list .items.focused label.selected {
   color: #fff;
 }
+
+/* Taskbar and Start Menu Properties (properties.rs), in "MS Shell Dlg": Microsoft Sans Serif.
+   Its group boxes' labels (group_box.rs) are XP's blue; its previews sit in a 1px sunken edge,
+   the shadow's colour above and left, white below and right. */
+.taskbar-properties label {
+  font-family: "Microsoft Sans Serif";
+}
+.taskbar-properties .group-box > label {
+  color: #0046D5;
+}
+.taskbar-properties .preview {
+  border: 1px solid #FFFFFF;
+  border-top-color: #ACA899;
+  border-left-color: #ACA899;
+}

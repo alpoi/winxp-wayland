@@ -1,0 +1,15 @@
+# Taskbar and Start Menu Properties with the pointer on its Start Menu tab: the tab hot.
+both move 390 585
+sleep 0.5
+both click 400 585 right
+sleep 1
+both move 480 573
+sleep 0.3
+both click 480 573
+sleep 2
+both move 790 300
+sleep 0.5
+both move 100 160
+sleep 1
+diff tabs 9 147 386 23
+undo both key esc

@@ -1,0 +1,21 @@
+# Taskbar and Start Menu Properties' Start Menu tab. Ours disables its controls (we have only
+# XP's Start menu), where XP's first Customize... works, so the radios and that button are
+# compared without them.
+both move 390 585
+sleep 0.5
+both click 400 585 right
+sleep 1
+both move 480 573
+sleep 0.3
+both click 480 573
+sleep 2
+both click 92 158
+sleep 1
+both move 790 300
+sleep 1
+diff tabs 9 147 386 23
+diff preview 24 180 302 182
+diff text 43 405 225 39
+diff classic-text 43 470 225 39
+diff classic-customize 301 449 80 23
+undo both key esc
