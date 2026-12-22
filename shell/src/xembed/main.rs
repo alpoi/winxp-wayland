@@ -15,6 +15,10 @@
 //!
 //! Each item has a bus connection of its own, so an icon that goes away (or hides, with
 //! XEmbed's mapped flag) takes its item with it: the watcher forgets an item when its name goes.
+//!
+//! As an X client for the session's length, it's also the XSETTINGS manager (`xsettings.rs`).
+
+mod xsettings;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -35,6 +39,8 @@ use x11rb::protocol::{ErrorKind, Event};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
+
+use xsettings::XSettings;
 
 /// XP's tray icons are 16px (`ctl tree` and `xp.sh probe items`: tray.rs).
 const SIZE: u16 = 16;
@@ -100,6 +106,14 @@ fn run() -> Result<(), Error> {
     let main_loop = glib::MainLoop::new(None, false);
     let tray = Tray::new(conn, screen, main_loop.clone())?;
     let fd = tray.conn.stream().as_raw_fd();
+    if let Some(xsettings) = &tray.xsettings {
+        let weak = Rc::downgrade(&tray);
+        xsettings.watch(move || {
+            if let Some(tray) = weak.upgrade() {
+                tray.publish_settings();
+            }
+        });
+    }
     let weak = Rc::downgrade(&tray);
     let _source = glib_unix::unix_fd_add_local(fd, glib::IOCondition::IN, move |_, _| {
         if let Some(tray) = weak.upgrade() {
@@ -125,6 +139,7 @@ struct Tray {
     /// The session bus's address, for each item's connection.
     bus: String,
     icons: RefCell<HashMap<Window, Rc<Icon>>>,
+    xsettings: Option<XSettings>,
     main_loop: glib::MainLoop,
 }
 
@@ -248,6 +263,7 @@ impl Tray {
             [CURRENT_TIME, selection, manager, 0, 0],
         );
         conn.send_event(false, root, EventMask::STRUCTURE_NOTIFY, event)?;
+        let xsettings = XSettings::new(&conn, screen)?;
         conn.flush()?;
 
         let bus =
@@ -262,6 +278,7 @@ impl Tray {
             manager,
             bus,
             icons: RefCell::default(),
+            xsettings,
             main_loop,
         }))
     }
@@ -299,6 +316,13 @@ impl Tray {
             Event::SelectionClear(e) if e.owner == self.manager => {
                 eprintln!("winxp-xembed: another program took over the X11 tray");
                 self.main_loop.quit();
+            }
+            Event::SelectionClear(e)
+                if self.xsettings.as_ref().map(XSettings::window) == Some(e.owner) =>
+            {
+                if let Some(xsettings) = &self.xsettings {
+                    xsettings.lose();
+                }
             }
             Event::DamageNotify(e) => {
                 self.conn.damage_subtract(e.damage, NONE, NONE)?;
@@ -355,6 +379,15 @@ impl Tray {
             _ => {}
         }
         Ok(())
+    }
+
+    fn publish_settings(&self) {
+        if let Some(xsettings) = &self.xsettings
+            && let Err(e) = xsettings.publish(&self.conn)
+        {
+            eprintln!("winxp-xembed: {e}");
+        }
+        let _ = self.conn.flush();
     }
 
     fn icon(&self, window: Window) -> Option<Rc<Icon>> {

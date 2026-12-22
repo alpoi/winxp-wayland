@@ -19,7 +19,7 @@ session/               winxp.desktop (wayland-sessions entry) + winxp-session la
 compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for labwc (nix/labwc.nix)
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
-shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, Run/Turn Off dialogs; winxp-xembed (src/xembed), the X11 tray
+shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, Run/Turn Off dialogs; winxp-xembed (src/xembed), the X11 tray and XSETTINGS
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, film, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
@@ -216,19 +216,18 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 |---|---|
 | Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Qt theme | Nothing yet. |
-| Xwayland | Always running: `winxp-xembed` holds it. GTK 3 programs on it read XSETTINGS, not dconf, and there's no XSETTINGS manager, so they draw with GTK's defaults, not Tahoma (next step 1). |
+| Xwayland | Always running: `winxp-xembed` holds it, and is the XSETTINGS manager (`shell/src/xembed/xsettings.rs`): it serves the dconf keys GTK 3 reads on Wayland, and follows their changes, so GTK 3 programs on Xwayland draw as on Wayland (`gtk-test --gtk 3 find` pixel for pixel; `gtk-test --gtk 3 settings` differs only in the backends' own im-module, dialogs-use-header and shell-shows-desktop). |
 | Session, module, portals | Work. The session makes the XDG user folders (`xdg-user-dirs-update`). |
 | `tools/extract-assets` | Works on XP Pro SP3. |
 | Dev tools (`dev/vm/ctl`, `xp.sh probe`, `tools/compare`) | Work; see dev/vm/README.md. |
 
 ## Next steps, in order
 
-1. **XSETTINGS for X11 programs**: `winxp-xembed`, already an X client for the session's length, also owns `_XSETTINGS_S0` and serves the session's dconf settings (font, hinting, cursor, sound theme), so GTK 3 programs on Xwayland draw as on Wayland.
-2. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
-3. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-4. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-5. **Qt theme**, matching the GTK one.
-6. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
+1. **My Recent Documents** in the Start menu, from `recently-used.xbel`.
+2. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
+3. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+4. **Qt theme**, matching the GTK one.
+5. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases
 

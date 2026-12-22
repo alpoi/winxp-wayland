@@ -23,6 +23,8 @@ let
       # The staged shell links the stock GTK, whose pangocairo and pangoft2 would be the stock
       # Pango's: the packaged session gets the patched Pango whole (module.nix), so this does too.
       export LD_LIBRARY_PATH=${(pkgs.callPackage ./pango.nix { }).out}/lib
+      # The schemas the packaged winxp-xembed's wrapper gives it, for the staged one's XSETTINGS.
+      export GSETTINGS_SCHEMA_DIR=${pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas}
       if [ -x /mnt/winxp/build/labwc/bin/labwc ]; then
         export PATH="/mnt/winxp/build/labwc/bin:$PATH"
       fi

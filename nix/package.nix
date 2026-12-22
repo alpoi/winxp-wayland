@@ -13,6 +13,7 @@
   dconf,
   gtk4,
   gtk4-layer-shell,
+  gsettings-desktop-schemas,
   labwc,
   libcanberra-gtk3,
   fontconfig,
@@ -46,6 +47,8 @@ stdenv.mkDerivation {
   buildInputs = [
     gtk4
     gtk4-layer-shell
+    # The desktop's settings, which winxp-xembed serves to X11 programs (XSETTINGS).
+    gsettings-desktop-schemas
   ];
 
   # The Makefile's default target runs cargo: the shell is already built.
@@ -58,10 +61,12 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  # Wrap only the GTK binary with the GApps environment; the session script gets its own PATH.
+  # Wrap only the GLib binaries with the GApps environment (GSettings' schemas and dconf); the
+  # session script gets its own PATH.
   dontWrapGApps = true;
   postFixup = ''
     wrapProgram $out/bin/winxp-shell "''${gappsWrapperArgs[@]}"
+    wrapProgram $out/bin/winxp-xembed "''${gappsWrapperArgs[@]}"
     wrapProgram $out/bin/winxp-session \
       --prefix PATH : ${
         lib.makeBinPath [
