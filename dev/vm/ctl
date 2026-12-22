@@ -19,6 +19,11 @@
   dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
   dev/vm/ctl record PATH|stop         record the guest's sound output to a WAV, until stop
+  dev/vm/ctl film NAME SECONDS [COMMAND...]
+                                      screendumps back to back, for SECONDS, into
+                                      extracted/screenshots/film/NAME/ as MS.ppm; COMMAND (a
+                                      ctl command: click 725 585) runs after the first.
+                                      tools/film.py reads them
   dev/vm/ctl status                   print the VM's run state
   dev/vm/ctl poweroff                 shut the guest down
 
@@ -47,7 +52,18 @@ SHOTS = os.path.join(REPO, "extracted", "screenshots")
 ABS_MAX = 0x7FFF  # QEMU scales absolute pointer coordinates to 0..0x7fff
 
 
-class Qmp:
+_qmp = None
+
+
+def Qmp():
+    """The VM's QMP connection, one per run: QEMU serves one client at a time."""
+    global _qmp
+    if _qmp is None:
+        _qmp = _Connection()
+    return _qmp
+
+
+class _Connection:
     def __init__(self):
         if not os.path.exists(QMP_SOCKET):
             sys.exit(f"The VM isn't running (no {QMP_SOCKET}).")
@@ -376,6 +392,22 @@ def main(argv):
             out = hmp(f"wavcapture {os.path.abspath(args[0])} snd 44100 16 2")
             if "[" not in hmp("info capture"):
                 sys.exit(out.strip() or "wavcapture failed")
+
+    elif cmd == "film":
+        if len(args) < 2:
+            usage()
+        out = os.path.join(SHOTS, "film", args[0])
+        os.makedirs(out, exist_ok=True)
+        for old in os.listdir(out):
+            os.remove(os.path.join(out, old))
+        qmp, seconds, action = Qmp(), float(args[1]), args[2:]
+        start = time.monotonic()
+        while (ms := round((time.monotonic() - start) * 1000)) < seconds * 1000:
+            qmp.cmd("screendump", filename=os.path.join(out, f"{ms:05d}.ppm"))
+            if action:
+                main(action)
+                action = None
+        print(out)
 
     elif cmd == "status":
         print(Qmp().cmd("query-status")["status"])

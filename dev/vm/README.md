@@ -51,6 +51,7 @@ dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y Wx
 dev/vm/ctl run gtk-test find      # start a program in the session, with what labwc gives its own
 dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
 dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
+dev/vm/ctl film open 2 click 725 585  # screendumps for 2 s, the click after the first: animations
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
 dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
 dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
@@ -58,6 +59,8 @@ dev/vm/ctl poweroff
 ```
 
 `ctl reload` makes an incremental debug build into `build/stage/` (`make stage`) and builds the patched labwc into `build/labwc`; the guest sees both at once, runs them in preference to the packaged session, and its greetd is restarted to log straight in again. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+
+`ctl film` (and `xp.sh film`) takes screendumps back to back, a few milliseconds apart, into `extracted/screenshots/film/NAME/`, each named by its time; `tools/film.py NAME X Y W H` prints when and where a box changes, and with `--edge ROW` where a sliding bar's edge is, to compare an animation's timing with XP's.
 
 `tray-test` (`dev/vm/tray-test.py`) shows XP's three tray icons as StatusNotifierItems, with XP's menus (`--more` adds one with every kind of menu item), and prints what the shell asks of them; `ctl run` discards output, so run it as `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'` to read it.
 
@@ -79,6 +82,7 @@ dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, cl
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 dev/vm/xp.sh probe windows         # XP's own numbers, see below
 dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop`, as dev/vm/ctl record
+dev/vm/xp.sh film open 3 click 725 585  # frames for 3 s, the click after the first, as dev/vm/ctl film
 ```
 
 `record` uses QEMU's `wavcapture`, which records only while the guest plays, and drops bits now and then: `tools/match-sound.py x.wav extracted/share/sounds/winxp/stereo/*.wav` tells which sounds play, in order.

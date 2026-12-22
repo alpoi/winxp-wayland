@@ -236,7 +236,7 @@ case "${1:-}" in
   screenshot) screenshot "${2:-}" ;;
   key|type) keys "$@" ;;
   probe) shift; probe "$@" ;;
-  move|click|drag|down|up|scroll|record) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
+  move|click|drag|down|up|scroll|record|film) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
   --fresh)
     if [[ -f "$DISK" ]]; then
       [[ -S "$MONITOR" ]] && { echo "Shut down the XP VM first."; exit 1; }
