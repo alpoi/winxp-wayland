@@ -1,0 +1,116 @@
+Support the shell's window menu: where it opens, and a double-click on the icon
+
+XP opens a window's menu at its client area's top-left corner (Alt+Space, the title bar's
+icon) or at the pointer (a right-click on the title bar). The shell draws that menu, but
+Wayland tells it neither where windows are nor where the pointer is, so Execute expands %x %y
+to the view's client area's top-left corner and %X %Y to the cursor, in layout coordinates;
+%% is a %. A command run with no view is left as it is.
+
+XP closes a window on a double-click on its title bar's icon. The first press opens the menu,
+and labwc ended the menu's grab with the second and ran no bindings for it: it now runs the
+icon's DoubleClick bindings.
+
+Against labwc 0.20.2, after x11-menus.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/src/action.c b/src/action.c
+index 31a8fe5..f4d3da5 100644
+--- a/src/action.c
++++ b/src/action.c
+@@ -712,6 +712,46 @@ action_list_free(struct wl_list *action_list)
+ 	}
+ }
+ 
++/*
++ * Expand what the shell needs to open a window's menu where XP does: %x %y,
++ * the top-left corner of the view's client area (below its title bar), and
++ * %X %Y, the cursor, in layout coordinates. %% is a %. Without a view, the
++ * command is left as it is.
++ */
++static void
++expand_window_placeholders(struct buf *cmd, struct view *view)
++{
++	if (!view) {
++		return;
++	}
++	struct buf tmp = BUF_INIT;
++	for (int i = 0; i < cmd->len; i++) {
++		char next = i + 1 < cmd->len ? cmd->data[i + 1] : '\0';
++		if (cmd->data[i] != '%' || !next || !strchr("xyXY%", next)) {
++			buf_add_char(&tmp, cmd->data[i]);
++			continue;
++		}
++		i++;
++		switch (next) {
++		case 'x':
++			buf_add_fmt(&tmp, "%d", view->current.x);
++			break;
++		case 'y':
++			buf_add_fmt(&tmp, "%d", view->current.y);
++			break;
++		case 'X':
++			buf_add_fmt(&tmp, "%d", (int)server.seat.cursor->x);
++			break;
++		case 'Y':
++			buf_add_fmt(&tmp, "%d", (int)server.seat.cursor->y);
++			break;
++		default:
++			buf_add_char(&tmp, '%');
++		}
++	}
++	buf_move(cmd, &tmp);
++}
++
+ static void
+ show_menu(struct view *view, struct cursor_context *ctx,
+ 		const char *menu_name, bool at_cursor,
+@@ -1084,6 +1124,7 @@ run_action(struct view *view, struct action *action,
+ 		struct buf cmd = BUF_INIT;
+ 		buf_add(&cmd, action_get_str(action, "command", NULL));
+ 		buf_expand_tilde(&cmd);
++		expand_window_placeholders(&cmd, view);
+ 		spawn_async_no_shell(cmd.data);
+ 		buf_reset(&cmd);
+ 		break;
+diff --git a/src/input/cursor.c b/src/input/cursor.c
+index 7ec8f4f..9f6931a 100644
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -1118,6 +1118,30 @@ process_press_mousebinding(struct cursor_context *ctx,
+ 	return consumed_by_frame_context;
+ }
+ 
++/*
++ * A press that only ended a popup's grab runs no bindings but DoubleClick
++ * ones, on the window icon: its first press opened the shell's window menu,
++ * and a double-click on it closes the window, as XP's does.
++ */
++static void
++process_double_click_mousebinding(struct cursor_context *ctx, uint32_t button)
++{
++	if (ctx->type != LAB_NODE_BUTTON_WINDOW_ICON
++			|| !is_double_click(rc.doubleclick_time, button, ctx)) {
++		return;
++	}
++	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
++	struct mousebind *mousebind;
++	wl_list_for_each(mousebind, &rc.mousebinds, link) {
++		if (mousebind->mouse_event == MOUSE_ACTION_DOUBLECLICK
++				&& node_type_contains(mousebind->context, ctx->type)
++				&& mousebind->button == button
++				&& modifiers == mousebind->modifiers) {
++			actions_run(ctx->view, &mousebind->actions, ctx);
++		}
++	}
++}
++
+ static struct wlr_layer_surface_v1 *
+ get_root_layer(struct wlr_surface *wlr_surface)
+ {
+@@ -1218,6 +1242,7 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
+ 		 */
+ 		wlr_seat_pointer_end_grab(seat->wlr_seat);
+ 		lab_set_add(&seat->bound_buttons, button);
++		process_double_click_mousebinding(&ctx, button);
+ 		return false;
+ 	}
+ 

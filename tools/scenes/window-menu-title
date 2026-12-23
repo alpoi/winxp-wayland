@@ -1,0 +1,21 @@
+# A window's menu from a right-click on the title: the window's menu at the pointer, Maximize
+# the default. Notepad in XP, gtk-test's in ours, which labwc places elsewhere: the boxes are at
+# the same place relative to the window.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+both move 400 300
+sleep 0.3
+xp click 300 40 right
+vm click 378 95 right
+sleep 1
+diff menu 300 40 159 138 --at 378,95
+undo both key esc
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe"
+undo xp key ret
+undo vm kill gtk-test

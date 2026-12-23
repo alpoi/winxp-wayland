@@ -10,6 +10,7 @@
 #   dev/vm/xp.sh drag X1 Y1 X2 Y2
 #   dev/vm/xp.sh down X Y / up X Y    (click, drag, down, up: --ctrl, --shift hold the key)
 #   dev/vm/xp.sh scroll X Y N         scroll N notches down (negative: up) at X,Y
+#   dev/vm/xp.sh keydown COMBO / keyup COMBO   hold keys across commands, as dev/vm/ctl
 #   dev/vm/xp.sh record PATH|stop     record XP's sound output to a WAV, until stop
 #   dev/vm/xp.sh probe COMMAND...     ask XP for its own numbers (commands: dev/vm/README.md)
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
@@ -236,7 +237,7 @@ case "${1:-}" in
   screenshot) screenshot "${2:-}" ;;
   key|type) keys "$@" ;;
   probe) shift; probe "$@" ;;
-  move|click|drag|down|up|scroll|record|film) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
+  move|click|drag|down|up|scroll|keydown|keyup|record|film) CTL_QMP_SOCKET="$QMP" exec "$HERE/ctl" "$@" ;;
   --fresh)
     if [[ -f "$DISK" ]]; then
       [[ -S "$MONITOR" ]] && { echo "Shut down the XP VM first."; exit 1; }

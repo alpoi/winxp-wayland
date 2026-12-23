@@ -47,6 +47,7 @@ dev/vm/ctl down 40 20             # press the left button there (up X Y releases
 dev/vm/ctl click 40 20 --ctrl     # click, drag, down and up hold Ctrl or Shift while they run
 dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
 dev/vm/ctl type "notepad"
+dev/vm/ctl keydown alt            # hold keys across commands (key tab, then keyup alt): Alt+Tab
 dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
 dev/vm/ctl run gtk-test find      # start a program in the session, with what labwc gives its own
 dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
@@ -82,6 +83,7 @@ To compare against the real thing, run XP itself from your own ISO in `extracted
 dev/vm/xp.sh                       # first run creates the disk and starts XP setup
 dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
 dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
+dev/vm/xp.sh keydown alt           # hold keys across commands, as dev/vm/ctl keydown
 dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, down, up, scroll
 dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 dev/vm/xp.sh probe windows         # XP's own numbers, see below

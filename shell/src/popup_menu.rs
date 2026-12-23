@@ -6,8 +6,9 @@
 //! each side. Text starts 22px into an item when the menu has glyphs, 17px when not, and is
 //! centred vertically as if 15px tall: its 13px line 1px up from the middle. Without
 //! accelerators, 21px follow the widest label, the default item's in bold; with them, the
-//! accelerators start 23px after it and 19px follow the widest, in the regular font: XP's menu
-//! was 154px wide with Maximize in bold, 148px with Restore.
+//! accelerators start 23px after it and 19px follow the widest, in the regular font (a default
+//! item's too, though drawn in bold, running into those 19px): XP's menu was 154px wide with
+//! Maximize in bold, 148px with Restore, 146px with Close.
 //!
 //! Context menus (`popup_at`) open at a point as XP's do, and their submenus beside their
 //! items, measured against XP's desktop menu (`xp.sh probe items`): a submenu's arrow is a 4x7
@@ -205,7 +206,30 @@ pub fn popup_at(
     entries: Vec<Entry>,
     keyboard: bool,
 ) {
-    let parent = parent.upcast_ref();
+    open_at(parent.upcast_ref(), origin, x, y, entries, keyboard);
+}
+
+/// Open a menu as [popup_at] does from the keyboard, with its first item selected, enabled or
+/// not, as XP opens a window's menu from Alt+Space.
+pub fn popup_at_selected(
+    parent: &impl IsA<gtk::Widget>,
+    origin: (i32, i32),
+    x: f64,
+    y: f64,
+    entries: Vec<Entry>,
+) {
+    let menu = open_at(parent.upcast_ref(), origin, x, y, entries, true);
+    menu.selection.select(Some(0));
+}
+
+fn open_at(
+    parent: &gtk::Widget,
+    origin: (i32, i32),
+    x: f64,
+    y: f64,
+    entries: Vec<Entry>,
+    keyboard: bool,
+) -> Rc<Menu> {
     let menu = build(entries, None, Weak::new(), keyboard);
     menu.popover.set_parent(parent);
     let screen = parent
@@ -235,7 +259,8 @@ pub fn popup_at(
         menu.popover.set_offset(0, -1);
     }
     menu.popover.unparent();
-    show(parent, menu);
+    show(parent, menu.clone());
+    menu
 }
 
 fn show(parent: &gtk::Widget, menu: Rc<Menu>) {
@@ -384,10 +409,19 @@ fn build(
             row.append(&label);
             if accels {
                 label.set_margin_end(23);
+                // XP draws a default item's accelerator in bold too, but leaves it out of the
+                // menu's width: the bold one runs into the 19px after the regular one, by the
+                // 1px a glyph its simulated bold adds (the stylesheet's letter spacing).
+                let text = item.accel.unwrap_or("");
+                let bold = if item.default {
+                    text.chars().count() as i32
+                } else {
+                    0
+                };
                 let accel = gtk::Label::builder()
-                    .label(item.accel.unwrap_or(""))
+                    .label(text)
                     .xalign(0.0)
-                    .margin_end(19)
+                    .margin_end((19 - bold).max(0))
                     .build();
                 row.append(&accel);
             } else {

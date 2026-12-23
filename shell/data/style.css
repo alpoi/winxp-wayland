@@ -654,3 +654,15 @@ popover.group-menu > contents {
   border-top-color: #ACA899;
   border-left-color: #ACA899;
 }
+
+/* The task switcher (switcher.rs) draws its face and edges itself; its title is in the caption
+   font, bold 13px Trebuchet MS. */
+.switcher {
+  background: none;
+}
+.switcher label {
+  font-family: "Trebuchet MS";
+  font-size: 13px;
+  font-weight: bold;
+  color: #000000;
+}

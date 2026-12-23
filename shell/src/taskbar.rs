@@ -12,7 +12,7 @@ use crate::{clock, luna, properties, tasks, tray};
 
 pub const HEIGHT: i32 = 30;
 
-pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
+pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) -> tasks::Tasks {
     let window = gtk::ApplicationWindow::new(app);
     window.add_css_class("taskbar");
     window.init_layer_shell();
@@ -32,7 +32,8 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     let quick_launch = gtk::Box::builder().css_classes(["quick-launch"]).build();
     bar.append(&quick_launch);
 
-    bar.append(&tasks::build());
+    let (band, tasks) = tasks::build();
+    bar.append(&band);
 
     let tray = gtk::Box::builder().css_classes(["tray"]).build();
     tray.append(&tray::new(app.dbus_connection()));
@@ -43,6 +44,7 @@ pub fn build(app: &gtk::Application, start_menu: Rc<StartMenu>) {
     window.set_child(Some(&bar));
     close_on_press(&window, &start, start_menu);
     window.present();
+    tasks
 }
 
 /// A press anywhere on the taskbar but the Start button closes the Start menu, as in XP. The

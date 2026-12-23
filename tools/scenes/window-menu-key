@@ -1,0 +1,20 @@
+# A window's menu from Alt+Space: XP's system menu at the client area's top-left corner, its
+# first item selected and Close the default. Notepad in XP, gtk-test's in ours, which labwc
+# places elsewhere: the boxes are at the same place relative to the window.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+both move 400 300
+sleep 0.3
+both key alt-spc
+sleep 1
+diff menu 26 58 151 138 --at 104,113
+undo both key esc
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe"
+undo xp key ret
+undo vm kill gtk-test

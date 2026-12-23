@@ -227,6 +227,12 @@ thread_local! {
     static DESKTOP: RefCell<Option<Desktop>> = const { RefCell::new(None) };
 }
 
+/// The desktop's drawing area, which covers the screen from its top-left corner: the parent of
+/// menus opened anywhere on the screen, such as a window's (tasks::Tasks::window_menu).
+pub fn surface() -> Option<gtk::DrawingArea> {
+    DESKTOP.with_borrow(|d| d.as_ref().and_then(|(area, _)| area.upgrade()))
+}
+
 pub fn build(app: &gtk::Application) {
     let window = gtk::ApplicationWindow::new(app);
     window.add_css_class("desktop");

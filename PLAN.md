@@ -19,7 +19,7 @@ session/               winxp.desktop (wayland-sessions entry) + winxp-session la
 compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for labwc (nix/labwc.nix)
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
-shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, Run/Turn Off dialogs; winxp-xembed (src/xembed), the X11 tray and XSETTINGS
+shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, task switcher, window menu, Run/Turn Off dialogs; winxp-xembed (src/xembed), the X11 tray and XSETTINGS
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, film, fit-stretch, text-width, match-sound, cursor-diff)
 flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
@@ -35,7 +35,7 @@ The Luna artwork, Bliss, system sounds, Tahoma, cursors and icons are Microsoft 
 - `tools/extract-assets` copies the originals from the user's own XP install or ISO, fitted to the sizes XP draws them at: wallpapers, fonts, sounds, Luna bitmaps, the Turn Off dialog's bitmaps (msgina.dll), frame images, shell icons, account pictures, cursors.
 - **They never enter the package or the Nix store** (world-readable, and can be pushed to binary caches). `winxp-session` reads them at runtime from `$WINXP_ASSETS` (`programs.winxp-wayland.assetsDir`), ahead of the look-alikes on `XDG_DATA_DIRS`.
 
-## Status (2026-12-22)
+## Status (2026-12-23)
 
 The session runs in the test VM, and with extracted assets the taskbar, Start menu and window frames match XP pixel for pixel. Text is as wide, as high and as smooth as XP's everywhere, apps' included: the module swaps the patched Pango in system-wide (`system.replaceDependencies`), and fontconfig follows the fonts' `gasp` tables. Pango is patched to take glyph advances from `hdmx` and ascent and descent from `VDMX`, as GDI does.
 
@@ -136,6 +136,16 @@ Active, inactive and maximized, title text and shadow included. The window turns
 - **Unchecked:** hovered buttons.
 - **Without assets:** labwc draws gradients.
 
+### Task switcher and window menu (`shell/src/switcher.rs`, `tasks.rs`)
+
+Alt+Tab and Alt+Shift+Tab show XP's task switcher, drawn as user32 draws it (labwc runs `winxp-shell --switch` for each press): the windows' icons in XP's Z order (the active one first, a minimized one moved last), the next selected, each press stepping on, and Alt's release bringing the selected window forward. Esc closes it; a quick Alt+Tab switches at once; with fewer than two windows nothing shows, as in XP. It leaves the active window active, as XP's does (`layer-focus.patch` knows its namespace). A window's menu, the task button's, opens from Alt+Space and from a press on the title bar's icon at the client area's top-left corner, Close its default item (and from Alt+Space its first item selected), and from a right-click on the title at the pointer, with the task button's default; a double-click on the icon closes the window. labwc gives the shell the window's corner and the pointer (`window-menu.patch`). Scenes: `alt-tab`, `alt-tab-rows`, `window-menu-key`, `window-menu-icon`, `window-menu-title`.
+
+- **Differs:**
+  - The title's smoothing: XP's edge pixels are lighter, by up to 80 levels, as if its coverage were about squared (gamma-corrected) for dark text on a light background, where FreeType's is linear. Likely so wherever smoothed dark text sits on a light background.
+  - The window menu's Move and Size are disabled, and its shadow differs by 1 level, as the task button's menu.
+- **Unchecked:** Alt+Shift+Tab's first press (ours selects the last window); a title too long for the field (ours ends it with an ellipsis 4px before the field's right edge); more than 21 windows (XP's CoolSwitchRows is 3; ours adds rows); where XP puts minimized windows when several are; whether XP flashes the switcher on a quick Alt+Tab (ours shows it until it has the keyboard); keys other than Tab, Esc and Alt; a window menu too near the screen's right or bottom.
+- **Without assets:** the icon theme's icons; the title in whatever font stands in for Trebuchet MS.
+
 ### Run dialog (`shell/src/dialogs.rs`)
 
 Laid out as XP's (`xp.sh probe windows` gives each control's font too), opened with Win+R or from the Start menu (no access-key underlines then, as XP); labwc puts it at the work area's bottom left, without a taskbar button (`rc.xml`). History as XP's (`~/.local/state/winxp-shell/run-history`, 26 entries as RunMRU); Browse fills in the chosen file, quoted when it has spaces. Scenes: `run*`.
@@ -218,7 +228,6 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 | Piece | State |
 |---|---|
-| Keyboard | Alt+Tab and Alt+Space show labwc's switcher and menu, not XP's. |
 | Qt theme | Nothing yet. |
 | Xwayland | Always running: `winxp-xembed` holds it, and is the XSETTINGS manager (`shell/src/xembed/xsettings.rs`): it serves the dconf keys GTK 3 reads on Wayland, and follows their changes, so GTK 3 programs on Xwayland draw as on Wayland (`gtk-test --gtk 3 find` pixel for pixel; `gtk-test --gtk 3 settings` differs only in the backends' own im-module, dialogs-use-header and shell-shows-desktop). |
 | Session, module, portals | Work. The session makes the XDG user folders (`xdg-user-dirs-update`). |
@@ -227,10 +236,9 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Alt+Tab and Alt+Space** as XP's: its task switcher and the window menu from `popup_menu.rs`.
-2. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-3. **Qt theme**, matching the GTK one.
-4. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
+1. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
+2. **Qt theme**, matching the GTK one.
+3. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases
 

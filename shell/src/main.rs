@@ -22,6 +22,7 @@ mod recent;
 mod rename_box;
 mod start_menu;
 mod stretched;
+mod switcher;
 mod taskbar;
 mod tasks;
 mod tiled;
@@ -43,6 +44,8 @@ const APP_ID: &str = "org.winxp_wayland.Shell";
 
 struct Shell {
     start_menu: Rc<start_menu::StartMenu>,
+    tasks: tasks::Tasks,
+    switcher: Rc<switcher::Switcher>,
 }
 
 fn main() -> glib::ExitCode {
@@ -62,8 +65,13 @@ fn main() -> glib::ExitCode {
             load_css();
             desktop::build(app);
             let start_menu = Rc::new(start_menu::StartMenu::new(app));
-            taskbar::build(app, start_menu.clone());
-            let _ = shell.set(Shell { start_menu });
+            let tasks = taskbar::build(app, start_menu.clone());
+            let switcher = Rc::new(switcher::Switcher::new(app, tasks.clone()));
+            let _ = shell.set(Shell {
+                start_menu,
+                tasks,
+                switcher,
+            });
         }
     });
 
@@ -84,6 +92,12 @@ fn main() -> glib::ExitCode {
             Some("--run") => dialogs::run_dialog(app, true),
             Some("--turn-off") => dialogs::turn_off_dialog(app),
             Some("--explore") => launch_uri(&home_uri()),
+            // Alt+Tab and Alt+Shift+Tab, from labwc's rc.xml.
+            Some("--switch") => shell
+                .switcher
+                .step(args.get(1).map(String::as_str) != Some("previous")),
+            // From labwc's rc.xml, with the window's corner or the pointer (window-menu.patch).
+            Some("--window-menu") => window_menu(&shell.tasks, &args[1..]),
             // For dev/vm/ctl tree: prints to the invoking process's stdout.
             Some("--tree") => cmdline.print_literal(&tree::dump()),
             Some("--lock" | "--task-manager") => {
@@ -98,6 +112,20 @@ fn main() -> glib::ExitCode {
     });
 
     app.run()
+}
+
+/// `--window-menu key|icon|title X Y`: the active window's menu at X, Y on the screen.
+fn window_menu(tasks: &tasks::Tasks, args: &[String]) {
+    let from = match args.first().map(String::as_str) {
+        Some("key") => tasks::MenuFrom::Keys,
+        Some("icon") => tasks::MenuFrom::Icon,
+        Some("title") => tasks::MenuFrom::Title,
+        _ => return eprintln!("winxp-shell: --window-menu needs key, icon or title, X and Y"),
+    };
+    let at: Vec<f64> = args[1..].iter().filter_map(|a| a.parse().ok()).collect();
+    if let (&[x, y], Some(surface)) = (at.as_slice(), desktop::surface()) {
+        tasks.window_menu(from, &surface, x, y);
+    }
 }
 
 /// Render text the way XP does: grayscale antialiasing with full hinting, whatever the

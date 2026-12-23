@@ -1,0 +1,77 @@
+# The task switcher with nine windows: two rows, the second from the left. Calculator and
+# eight Notepads in XP; in ours, eight foots and gtk-test's Notepad, second from the top (eight
+# gtk-tests run the test VM out of memory). The icons are left out of the boxes.
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+sleep 1.5
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run foot
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+vm run foot
+sleep 1
+both move 700 100
+sleep 0.3
+both keydown alt
+both key tab
+sleep 1.5
+diff top 234 203 331 19
+diff left 234 222 16 86
+diff right 551 222 14 86
+diff selection 293 222 43 5
+diff between 234 265 331 2
+diff below 234 308 331 58
+undo both key esc
+undo both keyup alt
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe /im calc.exe"
+undo xp key ret
+undo vm kill gtk-test
+undo vm kill foot

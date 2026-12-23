@@ -1,0 +1,23 @@
+# A window's menu from a press on the title bar's icon: the system menu at the client area's
+# top-left corner. Notepad in XP, gtk-test's in ours, which labwc places elsewhere: the boxes
+# are at the same place relative to the window.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run gtk-test notepad
+sleep 1.5
+both move 400 300
+sleep 0.3
+xp down 34 40
+vm down 112 95
+sleep 1
+diff menu 26 58 151 138 --at 104,113
+undo both key esc
+undo xp up 34 40
+undo vm up 112 95
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe"
+undo xp key ret
+undo vm kill gtk-test

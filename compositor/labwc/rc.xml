@@ -34,22 +34,16 @@
     <topMaximize>no</topMaximize>
   </snapping>
 
-  <windowSwitcher preview="no" outlines="no">
-    <osd show="yes" style="classic" />
-    <fields>
-      <field content="icon" width="10%" />
-      <field content="title" width="90%" />
-    </fields>
-  </windowSwitcher>
-
   <desktops number="1" />
 
   <keyboard>
     <default />
-    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
-    <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
+    <!-- The shell's task switcher, as XP's: each press steps it, Alt's release chooses -->
+    <keybind key="A-Tab"><action name="Execute" command="winxp-shell --switch next" /></keybind>
+    <keybind key="A-S-Tab"><action name="Execute" command="winxp-shell --switch previous" /></keybind>
     <keybind key="A-F4"><action name="Close" /></keybind>
-    <keybind key="A-space"><action name="ShowMenu" menu="client-menu" atCursor="no" /></keybind>
+    <!-- The shell's window menu, at the window's client area (%x %y: window-menu.patch) -->
+    <keybind key="A-space"><action name="Execute" command="winxp-shell --window-menu key %x %y" /></keybind>
     <keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
     <keybind key="W-m"><action name="ToggleShowDesktop" /></keybind>
     <keybind key="W-e"><action name="Execute" command="winxp-shell --explore" /></keybind>
@@ -68,6 +62,18 @@
       <mousebind button="Right" action="Press"><action name="None" /></mousebind>
       <mousebind button="Left" action="Press"><action name="None" /></mousebind>
       <mousebind button="Middle" action="Press"><action name="None" /></mousebind>
+    </context>
+    <!-- XP's window menu is the shell's: a press on the title bar's icon opens it at the client
+         area's corner, a right-click on the title at the pointer (%X %Y). A right-click on the
+         icon opens nothing; a double-click on it closes the window. -->
+    <context name="Icon">
+      <mousebind button="Left" action="Click"><action name="None" /></mousebind>
+      <mousebind button="Right" action="Click"><action name="None" /></mousebind>
+      <mousebind button="Left" action="Press"><action name="Execute" command="winxp-shell --window-menu icon %x %y" /></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="Close" /></mousebind>
+    </context>
+    <context name="Title">
+      <mousebind button="Right" action="Click"><action name="Execute" command="winxp-shell --window-menu title %X %Y" /></mousebind>
     </context>
   </mouse>
 

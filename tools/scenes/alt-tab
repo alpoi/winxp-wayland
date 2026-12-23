@@ -1,0 +1,34 @@
+# The task switcher while Alt is held after a Tab: the active window's icon first, the next
+# selected, a single row centered. Notepad and Calculator in XP, gtk-test and foot in ours, so
+# the icons differ and are left out of the boxes.
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+sleep 1.5
+xp key meta_l-r
+sleep 1
+xp type calc
+xp key ret
+vm run gtk-test notepad
+sleep 1.2
+vm run foot
+sleep 1.5
+both move 700 100
+sleep 0.3
+both keydown alt
+both key tab
+sleep 1.5
+diff top 234 225 331 19
+diff left 234 244 123 43
+diff right 443 244 122 43
+diff selection 400 244 43 5
+diff below 234 287 331 58
+undo both key esc
+undo both keyup alt
+undo xp key meta_l-r
+undo sleep 1
+undo xp type "taskkill /im notepad.exe /im calc.exe"
+undo xp key ret
+undo vm kill gtk-test
+undo vm kill foot

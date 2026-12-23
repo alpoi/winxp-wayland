@@ -16,6 +16,9 @@
 //! A window that wants attention (labwc refused it focus) flashes its button, and its group's,
 //! as XP does when it refuses a program SetForegroundWindow: [FLASHES] times, then lit until
 //! the window is activated.
+//!
+//! It also keeps the windows in XP's Z order, for the task switcher (switcher.rs), and opens a
+//! window's menu from its title bar or Alt+Space (labwc's rc.xml runs `winxp-shell --window-menu`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -90,9 +93,64 @@ struct State {
     frames: Option<Rc<luna::TaskFrames>>,
     /// Counts activations, to order windows by when they were last active.
     clock: u64,
+    /// The windows in XP's Z order, topmost first: one comes to the top when it opens or is
+    /// activated, and goes to the bottom when it's minimized.
+    stack: Vec<Id>,
 }
 
-pub fn build() -> gtk::Widget {
+/// The task list's windows, for the rest of the shell. Cheap to clone.
+#[derive(Clone)]
+pub struct Tasks(Rc<RefCell<State>>);
+
+/// Where a window's menu was opened from, which sets where it opens and its default item.
+#[derive(Clone, Copy, PartialEq)]
+pub enum MenuFrom {
+    /// Alt+Space: at the window's client area, its first item selected.
+    Keys,
+    /// A press on the title bar's icon: at the window's client area.
+    Icon,
+    /// A right-click on the title bar: at the pointer, as the task button's menu.
+    Title,
+}
+
+impl Tasks {
+    /// The windows, topmost first, as XP's task switcher lists them.
+    pub fn stack(&self) -> Vec<(Id, Info)> {
+        let s = self.0.borrow();
+        s.stack
+            .iter()
+            .filter_map(|id| Some((id.clone(), s.tasks.get(id)?.info.clone())))
+            .collect()
+    }
+
+    pub fn activate(&self, id: &Id) {
+        if let Some(toplevels) = &self.0.borrow().toplevels {
+            toplevels.activate(id);
+        }
+    }
+
+    /// The active window's menu, its top-left corner at `x`, `y` on the screen, over `parent`, a
+    /// surface whose top-left corner is the screen's.
+    pub fn window_menu(&self, from: MenuFrom, parent: &impl IsA<gtk::Widget>, x: f64, y: f64) {
+        let s = self.0.borrow();
+        let Some(id) = s
+            .tasks
+            .iter()
+            .find(|(_, t)| t.info.activated)
+            .map(|(id, _)| id)
+        else {
+            return;
+        };
+        let entries = window_entries(&s, id, from != MenuFrom::Title);
+        if from == MenuFrom::Keys {
+            popup_menu::popup_at_selected(parent, (0, 0), x, y, entries);
+        } else {
+            popup_menu::popup_at(parent, (0, 0), x, y, entries, false);
+        }
+    }
+}
+
+pub fn build() -> (gtk::Widget, Tasks) {
     let band = gtk::Box::builder()
         .css_classes(["tasks"])
         .hexpand(true)
@@ -106,6 +164,7 @@ pub fn build() -> gtk::Widget {
         toplevels: None,
         frames: luna::task_frames().map(Rc::new),
         clock: 0,
+        stack: Vec::new(),
     }));
     // Regroup when the band's width changes, after the layout that found it.
     layout.connect_resized({
@@ -128,7 +187,7 @@ pub fn build() -> gtk::Widget {
         }
     });
     state.borrow_mut().toplevels = toplevels;
-    band.upcast()
+    (band.upcast(), Tasks(state))
 }
 
 /// Lays the buttons out as XP does (see the module's comment).
@@ -238,7 +297,9 @@ fn apply(state: &Rc<RefCell<State>>, band: &gtk::Box, change: Change) {
             s.clock += 1;
             let clock = s.clock;
             let task = s.tasks.get_mut(&id).expect("just added");
-            if task.used == 0 || info.activated && !task.info.activated {
+            let raised = task.used == 0 || info.activated && !task.info.activated;
+            let lowered = info.minimized && !task.info.minimized;
+            if raised {
                 task.used = clock;
             }
             let was_urgent = task.info.urgent;
@@ -250,8 +311,17 @@ fn apply(state: &Rc<RefCell<State>>, band: &gtk::Box, change: Change) {
                     next_flash(state, &id, 1, task.flash);
                 }
             }
+            if raised || lowered {
+                s.stack.retain(|w| w != &id);
+                if lowered {
+                    s.stack.push(id);
+                } else {
+                    s.stack.insert(0, id);
+                }
+            }
         }
         Change::Closed(id) => {
+            s.stack.retain(|w| w != &id);
             leave(&mut s, band, &id);
             if let Some(task) = s.tasks.remove(&id) {
                 band.remove(&task.face.button);
@@ -587,23 +657,32 @@ fn group_window_menu(state: &State, key: Option<&String>, button: &gtk::Widget, 
 }
 
 /// The window's menu, opened by right-clicking its button. As in XP, the window comes forward
-/// first unless it's minimized, and the items follow its state: Restore unless it is restored,
-/// Minimize or Maximize unless it already is. As XP's (`xp.sh probe items`), the default item, in
-/// bold, is Restore for a minimized or maximized window and Maximize for any other, never Close.
-/// Move and Size stay disabled: labwc offers clients no way to start them.
+/// first unless it's minimized.
 fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     let (Some(toplevels), Some(task)) = (&state.toplevels, state.tasks.get(id)) else {
         return;
     };
+    if !task.info.minimized && !task.info.activated {
+        toplevels.activate(id);
+    }
+    popup_menu::popup(button, x, y, window_entries(state, id, false));
+}
+
+/// A window's menu: its items follow its state, Restore unless it is restored, Minimize or
+/// Maximize unless it already is. As XP's (`xp.sh probe items`), the default item, in bold, is
+/// Close in the system menu (from Alt+Space or the title bar's icon); in the menu from a right
+/// click (on the task button or the title bar), Restore for a minimized or maximized window and
+/// Maximize for any other. Move and Size stay disabled: labwc offers clients no way to start
+/// them.
+fn window_entries(state: &State, id: &Id, system: bool) -> Vec<Entry> {
+    let (Some(toplevels), Some(task)) = (&state.toplevels, state.tasks.get(id)) else {
+        return Vec::new();
+    };
     let Info {
         minimized,
         maximized,
-        activated,
         ..
     } = task.info;
-    if !minimized && !activated {
-        toplevels.activate(id);
-    }
     let item = |label: &'static str, glyph, enabled, default, action: fn(&Toplevels, &Id)| {
         let (toplevels, id) = (toplevels.clone(), id.clone());
         Item {
@@ -617,12 +696,12 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
     } else {
         |t, id| t.unmaximize(id)
     };
-    let entries = vec![
+    vec![
         Entry::Item(item(
             "_Restore",
             Some(Glyph::Restore),
             minimized || maximized,
-            minimized || maximized,
+            !system && (minimized || maximized),
             restore,
         )),
         Entry::Item(item("_Move", None, false, false, |_, _| {})),
@@ -638,7 +717,7 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
             "Ma_ximize",
             Some(Glyph::Maximize),
             !maximized,
-            !minimized && !maximized,
+            !system && !minimized && !maximized,
             |t, id| {
                 t.maximize(id);
                 t.activate(id);
@@ -647,12 +726,11 @@ fn window_menu(state: &State, id: &Id, button: &gtk::Widget, x: f64, y: f64) {
         Entry::Separator,
         Entry::Item(Item {
             accel: Some("Alt+F4"),
-            ..item("_Close", Some(Glyph::Close), true, false, |t, id| {
+            ..item("_Close", Some(Glyph::Close), true, system, |t, id| {
                 t.close(id)
             })
         }),
-    ];
-    popup_menu::popup(button, x, y, entries);
+    ]
 }
 
 fn set_class(face: &Face, class: &str, on: bool) {
@@ -740,7 +818,7 @@ fn app_name(app_id: &str) -> String {
 }
 
 /// The icon of the window's program: its desktop entry's, else an icon named like its app ID.
-fn app_icon(app_id: &str) -> gio::Icon {
+pub fn app_icon(app_id: &str) -> gio::Icon {
     if let Some(icon) = desktop_entry(app_id).and_then(|e| e.icon()) {
         return icon;
     }

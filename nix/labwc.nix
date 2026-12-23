@@ -1,7 +1,8 @@
 # labwc with winxp-wayland's patches (compositor/labwc/patches/), which let a theme draw the
 # window frame from images as XP's visual styles do, report windows that want attention,
-# deactivate the window when the desktop or Start menu takes the keyboard, and put X11 menus above
-# the taskbar, closing them on a press outside.
+# deactivate the window when the desktop or Start menu takes the keyboard, put X11 menus above
+# the taskbar, closing them on a press outside, and pass a window's corner and the pointer to
+# commands, for the shell's window menu.
 # The patches are written against this version: check them when nixpkgs updates labwc. It draws
 # text with the patched Pango (pango.nix), as wide as XP's.
 #
@@ -29,5 +30,6 @@ in
       ../compositor/labwc/patches/urgent.patch
       ../compositor/labwc/patches/layer-focus.patch
       ../compositor/labwc/patches/x11-menus.patch
+      ../compositor/labwc/patches/window-menu.patch
     ];
   })

@@ -11,6 +11,9 @@
                                       key is held while they run
   dev/vm/ctl scroll X Y N             scroll N notches down (negative: up) at X,Y
   dev/vm/ctl key COMBO...             press keys, e.g. alt-f4, ctrl-alt-delete, win, ret
+  dev/vm/ctl keydown COMBO | keyup COMBO
+                                      press or release keys and leave them so: hold alt
+                                      across other commands (keydown alt, key tab, keyup alt)
   dev/vm/ctl type TEXT                type text (US layout)
   dev/vm/ctl tree                     print the shell's mapped widgets: type.classes X,Y WxH, by depth
   dev/vm/ctl run COMMAND...           start a program in the session, with labwc's environment
@@ -286,6 +289,15 @@ def main(argv):
         qmp = Qmp()
         for combo in args:
             send_keys(qmp, [ALIASES.get(k.lower(), k.lower()) for k in combo.split("-")])
+
+    elif cmd in ("keydown", "keyup"):
+        if len(args) != 1:
+            usage()
+        qmp = Qmp()
+        codes = [ALIASES.get(k.lower(), k.lower()) for k in args[0].split("-")]
+        for k in codes if cmd == "keydown" else reversed(codes):
+            modifier(qmp, k, cmd == "keydown")
+            time.sleep(0.03)
 
     elif cmd == "type":
         if not args:
