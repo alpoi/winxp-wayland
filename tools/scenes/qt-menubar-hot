@@ -1,0 +1,18 @@
+# Notepad's menu bar with the pointer on Edit, no menu open, against the same menu bar in Qt
+# (dev/vm/qt-test.py notepad). Ours is 78,54 further.
+xp move 400 300
+xp key meta_l-r
+sleep 1
+xp type notepad
+xp key ret
+vm run qt-test notepad
+sleep 2
+# Qt highlights an item on motion, not on entering the window: move twice.
+xp move 67 67
+vm move 145 121
+xp move 68 68
+vm move 146 122
+sleep 1
+diff menubar 26 59 160 20 --at 104,113
+undo xp key alt-f x
+undo vm kill qt-test

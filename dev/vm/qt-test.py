@@ -2,6 +2,7 @@
 """Qt windows laid out as XP's, to compare the Qt theme with XP (tools/scenes/qt-*).
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
+  qt-test notepad    Notepad's window: its menu bar over an empty text edit
   qt-test controls [combo|tabs]
                      scroll bars and progress bars, combo boxes, or tab widgets, as
                      xp.sh probe controls [combo|tabs] opens
@@ -15,7 +16,14 @@ does, so a difference is the theme's.
 import sys
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QPalette
+from PySide6.QtGui import (
+    QAction,
+    QFont,
+    QFontMetrics,
+    QGuiApplication,
+    QKeySequence,
+    QPalette,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -24,6 +32,8 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QMainWindow,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QRadioButton,
@@ -35,6 +45,7 @@ from PySide6.QtWidgets import (
 args = sys.argv[1:]
 if args not in (
     ["find"],
+    ["notepad"],
     ["controls"],
     ["controls", "combo"],
     ["controls", "tabs"],
@@ -92,6 +103,51 @@ def find():
     # The group box is drawn under the radios, as XP's sibling is.
     win.findChild(QGroupBox).lower()
     entry.setFocus()
+    return win
+
+
+def notepad():
+    # XP: Notepad 22,29 600x404: its menu bar at 26,59 592x20, then the edit control filling
+    # its client area, 26,79 592x350, bordered, with both scroll bars always there.
+    win = QMainWindow()
+    win.setWindowTitle("Untitled - Notepad")
+    win.setFixedSize(592, 370)
+    menus = [
+        (
+            "&File",
+            [
+                "&New\tN",
+                "&Open...\tO",
+                "&Save\tS",
+                "Save &As...",
+                None,
+                "Page Set&up...",
+                "&Print...\tP",
+                None,
+                "E&xit",
+            ],
+        ),
+        ("&Edit", ["&Undo", None, "Cu&t", "&Copy", "&Paste", "De&lete"]),
+        ("F&ormat", ["&Word Wrap", "&Font..."]),
+        ("&View", ["&Status Bar"]),
+        ("&Help", ["&Help Topics", None, "&About Notepad"]),
+    ]
+    for title, items in menus:
+        menu = win.menuBar().addMenu(title)
+        for item in items:
+            if item is None:
+                menu.addSeparator()
+                continue
+            # "Label\tkey": Ctrl+key, as XP's menus show it.
+            name, _, key = item.partition("\t")
+            action = QAction(name, win)
+            if key:
+                action.setShortcut(QKeySequence(f"Ctrl+{key}"))
+            menu.addAction(action)
+    text = QPlainTextEdit()
+    text.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+    text.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+    win.setCentralWidget(text)
     return win
 
 
@@ -213,6 +269,6 @@ if args == ["controls", "combo"]:
 elif args == ["controls", "tabs"]:
     win = tab_controls()
 else:
-    win = {"find": find, "controls": controls}[args[0]]()
+    win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()
 win.show()
 app.exec()

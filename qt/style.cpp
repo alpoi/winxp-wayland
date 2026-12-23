@@ -9,6 +9,8 @@
 #include <QFrame>
 #include <QGroupBox>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPainter>
 #include <QProxyStyle>
 #include <QScrollBar>
@@ -45,6 +47,19 @@ int stateIndex(const QStyleOption *option)
     return 0;
 }
 
+// XP's menu shadow (SPI_GETDROPSHADOW), measured over white: a 5px band along the right and
+// bottom edges, starting 5px along each, as the alpha of black. kShadowEdge is a column of the
+// right band (a row of the bottom one) going outwards; kShadowStart its first 5 rows, fading in
+// (transposed, the bottom band's first 5 columns); kShadowCorner the square past both.
+constexpr int ShadowSize = 5;
+constexpr int kShadowEdge[ShadowSize] = {113, 84, 43, 14, 3};
+constexpr int kShadowStart[ShadowSize][ShadowSize] = {
+    {13, 9, 5, 2, 1}, {38, 28, 14, 5, 1}, {75, 56, 28, 10, 2},
+    {100, 75, 38, 13, 2}, {111, 83, 42, 14, 3}};
+constexpr int kShadowCorner[ShadowSize][ShadowSize] = {
+    {100, 75, 38, 13, 2}, {75, 56, 28, 10, 2}, {38, 28, 14, 5, 1},
+    {13, 9, 5, 2, 1}, {2, 2, 1, 1, 0}};
+
 // Win32's MulDiv for non-negative numbers: a * b / c, rounded to nearest.
 int mulDiv(qint64 a, qint64 b, qint64 c)
 {
@@ -65,6 +80,11 @@ public:
         if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
             qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
             widget->setAttribute(Qt::WA_Hover);
+        // A menu draws its own shadow, beyond its right and bottom edges.
+        if (auto menu = qobject_cast<QMenu *>(widget)) {
+            menu->setAttribute(Qt::WA_TranslucentBackground);
+            menu->setContentsMargins(0, 0, ShadowSize, ShadowSize);
+        }
         // A click on a tab focuses the tab bar, as a tab control.
         if (auto bar = qobject_cast<QTabBar *>(widget))
             bar->setFocusPolicy(Qt::StrongFocus);
@@ -81,6 +101,10 @@ public:
         if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
             qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
             widget->setAttribute(Qt::WA_Hover, false);
+        if (auto menu = qobject_cast<QMenu *>(widget)) {
+            menu->setAttribute(Qt::WA_TranslucentBackground, false);
+            menu->setContentsMargins(0, 0, 0, 0);
+        }
         QProxyStyle::unpolish(widget);
     }
 
@@ -145,6 +169,17 @@ public:
                     return;
             }
             break;
+        case PE_PanelMenu:
+            if (qobject_cast<const QMenu *>(widget)) {
+                menuPanel(option, painter);
+                return;
+            }
+            break;
+        case PE_FrameMenu:
+            // Drawn with the panel.
+            if (qobject_cast<const QMenu *>(widget))
+                return;
+            break;
         case PE_FrameLineEdit:
             painter->save();
             painter->setPen(editBorder);
@@ -198,6 +233,27 @@ public:
                     return;
             }
             break;
+        case CE_MenuItem:
+            if (auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
+                menuItem(item, painter, widget);
+                return;
+            }
+            break;
+        case CE_MenuBarItem:
+            if (auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option)) {
+                menuBarItem(item, painter, widget);
+                return;
+            }
+            break;
+        case CE_MenuBarEmptyArea:
+            // COLOR_MENUBAR, and a white line along the bottom, which an open menu covers.
+            painter->fillRect(option->rect, option->palette.window());
+            painter->fillRect(QRect(option->rect.left(), option->rect.bottom(),
+                                    option->rect.width(), 1),
+                              option->palette.light());
+            return;
+        case CE_MenuEmptyArea:
+            return;
         case CE_ProgressBar:
             // Whole, as the base style would place the chunks by its own rect.
             if (auto bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
@@ -343,6 +399,17 @@ public:
         case PM_TabBarBaseOverlap:
             // The pane starts 2px above the tabs' bottom, under the selected one.
             return TabGrow;
+        case PM_MenuPanelWidth:
+            // The border is drawn with the panel (menuPanel), as part of the margins.
+            return 0;
+        case PM_MenuHMargin:
+        case PM_MenuVMargin:
+            return MenuFrame;
+        case PM_MenuBarPanelWidth:
+        case PM_MenuBarHMargin:
+        case PM_MenuBarVMargin:
+        case PM_MenuBarItemSpacing:
+            return 0;
         case PM_FocusFrameHMargin:
             // Item views' text 2px in, as XP's list boxes' (a combo box's list): Qt's
             // delegates put it this and 1px more in.
@@ -360,6 +427,16 @@ public:
             // Tahoma 8pt. Across, the text 4px in, then 1px, the gap, the button and the border.
             return {contents.width() + 4 + 1 + 2 + ComboButtonWidth + 1,
                     option->fontMetrics.height() + 8};
+        }
+        if (type == CT_MenuItem) {
+            if (auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option))
+                return menuItemSize(item, contents, widget);
+        }
+        if (type == CT_MenuBarItem) {
+            // The text 6px in from each side and 2px down, in an item SM_CYMENU - 1 tall.
+            if (contents.isEmpty())
+                return contents;
+            return {contents.width() + 2 * MenuBarItemHMargin, MenuBarItemHeight};
         }
         if (type == CT_TabBarTab) {
             // Room for the selected tab to grow into: above and below each tab, and beside
@@ -382,6 +459,9 @@ public:
         case SH_ComboBox_PopupFrameStyle:
             // XP's list: a 1px black border.
             return QFrame::Box | QFrame::Plain;
+        case SH_MainWindow_SpaceBelowMenuBar:
+            // The menu bar's white line, below its items (CE_MenuBarEmptyArea).
+            return 1;
         case SH_EtchDisabledText:
         case SH_DitherDisabledText:
             // Themed controls draw disabled text flat, in their own grey.
@@ -834,6 +914,190 @@ private:
             painter->restore();
         }
         return true;
+    }
+
+    // XP's flat menus (SPI_GETFLATMENU), measured on Notepad's (scene qt-menu): a 1px border
+    // (COLOR_BTNSHADOW) and 2px of COLOR_MENU inside it; items 17px tall, their text 1px down
+    // and 17px in; shortcuts in a column 8px after the widest label, 19px from the right, or
+    // without any shortcut, the right edge 21px after the widest label; separators 9px tall,
+    // the line 3px down and 1px in from each side.
+    static constexpr int MenuFrame = 3;
+    static constexpr int MenuItemHeight = 17;
+    static constexpr int MenuTextX = 17;
+    static constexpr int MenuTextY = 1;
+    static constexpr int MenuShortcutGap = 8;
+    static constexpr int MenuShortcutRight = 19;
+    static constexpr int MenuRight = 21;
+    static constexpr int MenuSeparatorHeight = 9;
+    static constexpr int MenuSeparatorY = 3;
+    // The menu bar's items: 19px tall, the text 6px in from each side and 2px down.
+    static constexpr int MenuBarItemHeight = 19;
+    static constexpr int MenuBarItemHMargin = 6;
+    static constexpr int MenuBarItemTextY = 2;
+
+    // The border, the background and the shadow, in the menu's rect less the shadow's room.
+    static void menuPanel(const QStyleOption *option, QPainter *painter)
+    {
+        const QRect r = option->rect.adjusted(0, 0, -ShadowSize, -ShadowSize);
+        painter->fillRect(r, option->palette.base());
+        painter->save();
+        painter->setPen(option->palette.color(QPalette::Dark));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(r.adjusted(0, 0, -1, -1));
+        painter->restore();
+        auto shade = [&](int x, int y, int alpha) {
+            if (alpha > 0)
+                painter->fillRect(x, y, 1, 1, QColor(0, 0, 0, alpha));
+        };
+        const int right = r.right() + 1, bottom = r.bottom() + 1;
+        for (int y = r.top() + ShadowSize; y < bottom; ++y) {
+            const int row = y - r.top() - ShadowSize;
+            for (int c = 0; c < ShadowSize; ++c)
+                shade(right + c, y, row < ShadowSize ? kShadowStart[row][c] : kShadowEdge[c]);
+        }
+        for (int x = r.left() + ShadowSize; x < right; ++x) {
+            const int col = x - r.left() - ShadowSize;
+            for (int c = 0; c < ShadowSize; ++c)
+                shade(x, bottom + c, col < ShadowSize ? kShadowStart[col][c] : kShadowEdge[c]);
+        }
+        for (int row = 0; row < ShadowSize; ++row) {
+            for (int c = 0; c < ShadowSize; ++c)
+                shade(right + c, bottom + row, kShadowCorner[row][c]);
+        }
+    }
+
+    // Whether a menu shows a shortcut on any item, which widens it by the shortcut column.
+    static bool menuHasShortcuts(const QWidget *widget)
+    {
+        auto menu = qobject_cast<const QMenu *>(widget);
+        if (!menu)
+            return false;
+        for (const QAction *action : menu->actions()) {
+            if (action->isVisible() && !action->isSeparator() &&
+                (action->text().contains(u'\t') || !action->shortcut().isEmpty()))
+                return true;
+        }
+        return false;
+    }
+
+    // The column before the text: for check marks, or icons as wide as the widest.
+    static int menuCheckColumn(const QStyleOptionMenuItem *item)
+    {
+        return qMax(MenuTextX, item->maxIconWidth);
+    }
+
+    // QMenu adds the widest shortcut to the widest item, so only the gap before it is here.
+    static QSize menuItemSize(const QStyleOptionMenuItem *item, const QSize &contents,
+                              const QWidget *widget)
+    {
+        if (item->menuItemType == QStyleOptionMenuItem::Separator)
+            return {MenuTextX, MenuSeparatorHeight};
+        int width = menuCheckColumn(item) + contents.width() + MenuRight;
+        if (menuHasShortcuts(widget))
+            width += MenuShortcutGap + MenuShortcutRight - MenuRight;
+        if (item->menuItemType == QStyleOptionMenuItem::DefaultItem) {
+            QFont bold = item->font;
+            bold.setBold(true);
+            width += QFontMetrics(bold).horizontalAdvance(item->text.section(u'\t', 0, 0)) -
+                     item->fontMetrics.horizontalAdvance(item->text.section(u'\t', 0, 0));
+        }
+        return {width, qMax(MenuItemHeight, contents.height() + 1)};
+    }
+
+    void menuItem(const QStyleOptionMenuItem *item, QPainter *painter, const QWidget *widget) const
+    {
+        const QRect r = item->rect;
+        if (item->menuItemType == QStyleOptionMenuItem::Separator) {
+            painter->fillRect(QRect(r.left() + 1, r.top() + MenuSeparatorY, r.width() - 2, 1),
+                              item->palette.color(QPalette::Dark));
+            return;
+        }
+        if (item->menuItemType == QStyleOptionMenuItem::EmptyArea)
+            return;
+        const bool enabled = item->state & State_Enabled;
+        const bool selected = item->state & State_Selected;
+        // COLOR_MENUHILIGHT; a disabled item keeps COLOR_GRAYTEXT on it.
+        if (selected)
+            painter->fillRect(r, item->palette.highlight());
+        const QColor text = !enabled  ? item->palette.color(QPalette::Disabled, QPalette::Text)
+                            : selected ? item->palette.color(QPalette::HighlightedText)
+                                       : item->palette.color(QPalette::Text);
+        const int column = menuCheckColumn(item);
+        const QRect check(r.left(), r.top(), column, r.height());
+        if (!item->icon.isNull()) {
+            const int size = proxy()->pixelMetric(PM_SmallIconSize, item, widget);
+            const QIcon::Mode mode = !enabled ? QIcon::Disabled
+                                     : selected ? QIcon::Active
+                                                : QIcon::Normal;
+            const QPixmap pixmap =
+                item->icon.pixmap(QSize(size, size), painter->device()->devicePixelRatio(), mode,
+                                  item->checked ? QIcon::On : QIcon::Off);
+            QRect icon(QPoint(), pixmap.deviceIndependentSize().toSize());
+            icon.moveCenter(check.center());
+            painter->drawPixmap(icon.topLeft(), pixmap);
+        } else if (item->checkType != QStyleOptionMenuItem::NotCheckable && item->checked) {
+            QStyleOptionMenuItem mark = *item;
+            mark.rect = check;
+            mark.state = enabled ? State_Enabled : State_None;
+            if (selected)
+                mark.state |= State_On | State_Selected;
+            mark.palette.setColor(QPalette::ButtonText, text);
+            mark.palette.setColor(QPalette::HighlightedText, text);
+            proxy()->drawPrimitive(PE_IndicatorMenuCheckMark, &mark, painter, widget);
+        }
+        int flags = Qt::AlignLeft | Qt::AlignTop | Qt::TextShowMnemonic | Qt::TextDontClip |
+                    Qt::TextSingleLine;
+        if (!proxy()->styleHint(SH_UnderlineShortcut, item, widget))
+            flags |= Qt::TextHideMnemonic;
+        const int fontHeight = item->fontMetrics.height();
+        const int textY = r.top() + MenuTextY + (r.height() - MenuItemHeight) / 2;
+        const QString label = item->text.section(u'\t', 0, 0);
+        const QString shortcut = item->text.section(u'\t', 1);
+        painter->save();
+        painter->setPen(text);
+        QFont font = item->font;
+        if (item->menuItemType == QStyleOptionMenuItem::DefaultItem)
+            font.setBold(true);
+        painter->setFont(font);
+        painter->drawText(QRect(r.left() + column, textY, r.width() - column, fontHeight), flags,
+                          label);
+        painter->setFont(item->font);
+        if (!shortcut.isEmpty()) {
+            const int x = r.right() + 1 - MenuShortcutRight - item->reservedShortcutWidth;
+            painter->drawText(QRect(x, textY, item->reservedShortcutWidth, fontHeight), flags,
+                              shortcut);
+        }
+        painter->restore();
+        if (item->menuItemType == QStyleOptionMenuItem::SubMenu) {
+            // A right arrow at the right, in the shortcuts' margin.
+            const int dim = (r.height() - 4) / 2;
+            QStyleOptionMenuItem arrow = *item;
+            arrow.rect = QRect(r.right() + 1 - MenuShortcutRight + (MenuShortcutRight - dim) / 2,
+                               r.top() + (r.height() - dim) / 2, dim, dim);
+            arrow.state = enabled ? State_Enabled : State_None;
+            arrow.palette.setColor(QPalette::ButtonText, text);
+            proxy()->drawPrimitive(PE_IndicatorArrowRight, &arrow, painter, widget);
+        }
+    }
+
+    // Open or under the pointer, an item is COLOR_MENUHILIGHT with white text.
+    void menuBarItem(const QStyleOptionMenuItem *item, QPainter *painter,
+                     const QWidget *widget) const
+    {
+        const bool enabled = item->state & State_Enabled;
+        const bool active = enabled && item->state & (State_Selected | State_Sunken);
+        painter->fillRect(item->rect, active ? item->palette.highlight() : item->palette.window());
+        int flags = Qt::AlignLeft | Qt::AlignTop | Qt::TextShowMnemonic | Qt::TextDontClip |
+                    Qt::TextSingleLine;
+        if (!proxy()->styleHint(SH_UnderlineShortcut, item, widget))
+            flags |= Qt::TextHideMnemonic;
+        painter->save();
+        painter->setPen(!enabled ? item->palette.color(QPalette::Disabled, QPalette::Text)
+                        : active ? item->palette.color(QPalette::HighlightedText)
+                                 : item->palette.color(QPalette::ButtonText));
+        painter->drawText(item->rect.adjusted(MenuBarItemHMargin, MenuBarItemTextY, 0, 0), flags,
+                          item->text);
+        painter->restore();
     }
 };
 
