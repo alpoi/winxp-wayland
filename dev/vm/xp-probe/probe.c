@@ -28,8 +28,9 @@
  *                              (#32768): index, X,Y WxH, state, "text"; a list view's items
  *                              also give their icon and label rects, after a line on the view
  *                              (spacing, origin, colours); a tab control's, its display area
- *   controls [close]           open (or close) a window of scroll bars and progress bars at
- *                              fixed values, and print its tree as windows HWND does
+ *   controls [SET] [close]     open (or close) a window of common controls at fixed values,
+ *                              and print its tree as windows HWND does. SET: bars (scroll
+ *                              bars and progress bars, the default) or combo (combo boxes)
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
  *                              forward, as a background program: XP refuses while the user
  *                              works elsewhere, and flashes its button
@@ -920,28 +921,44 @@ static void cmd_items(int argc, WCHAR **argv) {
 
 /* --- Controls --- */
 
-/* A window of common controls at fixed values, for the GTK theme to be compared with
- * (dev/vm/gtk-test.py controls lays out the same). Its own thread runs the window, as the main
- * one waits on the serial port. Positions are in the client area. */
+/* Windows of common controls at fixed values, for the GTK and Qt themes to be compared with
+ * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
+ * window with a client area of 330x175. Its own thread runs the window, as the main one waits
+ * on the serial port. Positions are in the client area. */
+enum { SET_BARS, SET_COMBO, SET_COUNT };
+static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo"};
+
 static const struct {
+    int set;
     const WCHAR *cls;
     DWORD style;
     int x, y, w, h;
-    int max, page, pos; /* a scroll bar's range is 0..max; a progress bar's 0..100, its page 0 */
+    /* A scroll bar's range is 0..max; a progress bar's 0..100, its page 0. A combo box's pos is
+     * its selected item, its max 1 to disable it, its h the dropped list's bottom. */
+    int max, page, pos;
 } controls[] = {
-    {L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
-    {L"SCROLLBAR", SBS_VERT, 37, 10, 17, 150, 0, 1, 0}, /* nothing to scroll: disabled */
-    {L"SCROLLBAR", SBS_VERT, 64, 10, 17, 150, 999, 10, 500}, /* the smallest thumb */
-    {L"SCROLLBAR", SBS_HORZ, 91, 10, 200, 17, 99, 20, 30},
-    {L"SCROLLBAR", SBS_HORZ, 91, 37, 200, 17, 0, 1, 0},
-    {L"SCROLLBAR", SBS_HORZ, 91, 64, 200, 17, 999, 10, 500},
-    {PROGRESS_CLASSW, 0, 91, 91, 200, 18, 0, 0, 0},
-    {PROGRESS_CLASSW, 0, 91, 119, 200, 18, 0, 0, 37},
-    {PROGRESS_CLASSW, 0, 91, 147, 200, 18, 0, 0, 100},
-    {PROGRESS_CLASSW, PBS_VERTICAL, 301, 10, 18, 150, 0, 0, 37},
+    {SET_BARS, L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
+    {SET_BARS, L"SCROLLBAR", SBS_VERT, 37, 10, 17, 150, 0, 1, 0}, /* nothing to scroll: disabled */
+    {SET_BARS, L"SCROLLBAR", SBS_VERT, 64, 10, 17, 150, 999, 10, 500}, /* the smallest thumb */
+    {SET_BARS, L"SCROLLBAR", SBS_HORZ, 91, 10, 200, 17, 99, 20, 30},
+    {SET_BARS, L"SCROLLBAR", SBS_HORZ, 91, 37, 200, 17, 0, 1, 0},
+    {SET_BARS, L"SCROLLBAR", SBS_HORZ, 91, 64, 200, 17, 999, 10, 500},
+    {SET_BARS, PROGRESS_CLASSW, 0, 91, 91, 200, 18, 0, 0, 0},
+    {SET_BARS, PROGRESS_CLASSW, 0, 91, 119, 200, 18, 0, 0, 37},
+    {SET_BARS, PROGRESS_CLASSW, 0, 91, 147, 200, 18, 0, 0, 100},
+    {SET_BARS, PROGRESS_CLASSW, PBS_VERTICAL, 301, 10, 18, 150, 0, 0, 37},
+    /* Combo boxes in Tahoma 8pt, with an edit and without (a drop-down list), enabled and
+     * disabled; the last has the keyboard focus. */
+    {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWN, 10, 10, 150, 100, 0, 0, 0},
+    {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWNLIST, 10, 41, 150, 100, 0, 0, 1},
+    {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWN, 170, 10, 150, 100, 1, 0, 0},
+    {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWNLIST, 170, 41, 150, 100, 1, 0, 1},
+    {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWNLIST, 10, 72, 150, 100, 0, 0, 2},
 };
+static const WCHAR *const combo_items[] = {L"Hello", L"World", L"Notepad", L"Calculator"};
 
 static HWND controls_win;
+static int controls_set;
 
 static LRESULT CALLBACK controls_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_DESTROY) {
@@ -953,12 +970,15 @@ static LRESULT CALLBACK controls_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static DWORD WINAPI controls_thread(LPVOID ready) {
-    INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS};
+    INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
     WNDCLASSW wc = {0};
     RECT r = {0, 0, 330, 175};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+    HFONT font = CreateFontW(-11, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0,
+                             L"Tahoma");
+    HWND focus = NULL;
     MSG m;
-    unsigned i;
+    unsigned i, j;
     InitCommonControlsEx(&icc);
     wc.lpfnWndProc = controls_proc;
     wc.hInstance = GetModuleHandleW(NULL);
@@ -971,10 +991,20 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
                                    r.right - r.left, r.bottom - r.top, NULL, NULL,
                                    wc.hInstance, NULL);
     for (i = 0; i < sizeof controls / sizeof *controls; i++) {
-        HWND c = CreateWindowExW(0, controls[i].cls, NULL, WS_CHILD | WS_VISIBLE | controls[i].style,
-                                 controls[i].x, controls[i].y, controls[i].w, controls[i].h,
-                                 controls_win, NULL, wc.hInstance, NULL);
-        if (!controls[i].page) {
+        HWND c;
+        if (controls[i].set != controls_set) continue;
+        c = CreateWindowExW(0, controls[i].cls, NULL,
+                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | controls[i].style, controls[i].x,
+                            controls[i].y, controls[i].w, controls[i].h, controls_win, NULL,
+                            wc.hInstance, NULL);
+        if (!lstrcmpW(controls[i].cls, WC_COMBOBOXW)) {
+            SendMessageW(c, WM_SETFONT, (WPARAM)font, FALSE);
+            for (j = 0; j < sizeof combo_items / sizeof *combo_items; j++)
+                SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)combo_items[j]);
+            SendMessageW(c, CB_SETCURSEL, controls[i].pos, 0);
+            if (controls[i].max) EnableWindow(c, FALSE);
+            else focus = c;
+        } else if (!controls[i].page) {
             SendMessageW(c, PBM_SETRANGE32, 0, 100);
             SendMessageW(c, PBM_SETPOS, controls[i].pos, 0);
         } else {
@@ -986,21 +1016,34 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
         }
     }
     ShowWindow(controls_win, SW_SHOW);
+    if (focus) SetFocus(focus);
     SetEvent(ready);
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+    DeleteObject(font);
     return 0;
 }
 
 static void cmd_controls(int argc, WCHAR **argv) {
-    if (argc > 1 && !lstrcmpW(argv[1], L"close")) {
+    int set = SET_BARS, arg = 1;
+    if (argc > arg) {
+        for (set = 0; set < SET_COUNT && lstrcmpW(argv[arg], control_sets[set]); set++) {}
+        if (set < SET_COUNT) arg++;
+        else set = SET_BARS;
+    }
+    if (argc > arg && !lstrcmpW(argv[arg], L"close")) {
         if (controls_win) PostMessageW(controls_win, WM_CLOSE, 0, 0);
+        return;
+    }
+    if (controls_win && controls_set != set) {
+        say(L"error: another set is open: close it first\n");
         return;
     }
     if (!controls_win) {
         HANDLE ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+        controls_set = set;
         CloseHandle(CreateThread(NULL, 0, controls_thread, ready, 0, NULL));
         WaitForSingleObject(ready, 5000);
         CloseHandle(ready);

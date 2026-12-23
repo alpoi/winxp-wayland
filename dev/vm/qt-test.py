@@ -2,7 +2,9 @@
 """Qt windows laid out as XP's, to compare the Qt theme with XP (tools/scenes/qt-*).
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
-  qt-test controls   scroll bars and progress bars, as xp.sh probe controls opens
+  qt-test controls [combo]
+                     scroll bars and progress bars, or combo boxes, as xp.sh probe controls
+                     [combo] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -13,10 +15,11 @@ does, so a difference is the theme's.
 import sys
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QGuiApplication, QPalette
+from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
     QGroupBox,
     QLabel,
@@ -29,7 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 args = sys.argv[1:]
-if len(args) != 1 or args[0] not in ("find", "controls", "settings"):
+if args not in (["find"], ["controls"], ["controls", "combo"], ["settings"]):
     sys.exit(__doc__.strip())
 
 
@@ -114,6 +117,31 @@ def controls():
     return win
 
 
+def combo_controls():
+    # As probe.c's combo set: combo boxes with an edit and without, enabled and disabled, the
+    # last focused. Each is 150x21, as XP makes it for Tahoma 8pt.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    items = []
+    for editable, x, y, disabled, current in [
+        (True, 10, 10, False, 0),
+        (False, 10, 41, False, 1),
+        (True, 170, 10, True, 0),
+        (False, 170, 41, True, 1),
+        (False, 10, 72, False, 2),
+    ]:
+        box = QComboBox()
+        box.setEditable(editable)
+        box.addItems(["Hello", "World", "Notepad", "Calculator"])
+        box.setCurrentIndex(current)
+        box.setEnabled(not disabled)
+        items.append((box, x, y, 150, 21))
+    place(win, items)
+    items[-1][0].setFocus()
+    return win
+
+
 def progress(value, orientation=Qt.Orientation.Horizontal):
     bar = QProgressBar()
     bar.setOrientation(orientation)
@@ -126,6 +154,20 @@ def progress(value, orientation=Qt.Orientation.Horizontal):
 def settings():
     print("platform", QGuiApplication.platformName(), "style", app.style().name())
     print("font", app.font().toString())
+    metrics = QFontMetrics(app.font())
+    print(
+        "font metrics: ascent",
+        metrics.ascent(),
+        "descent",
+        metrics.descent(),
+        "height",
+        metrics.height(),
+    )
+    box = QComboBox()
+    box.addItems(["Hello", "World"])
+    print("combo box size hint", box.sizeHint().toTuple(), "editable", end=" ")
+    box.setEditable(True)
+    print(box.sizeHint().toTuple())
     palette = app.palette()
     for role in ("Window", "Base", "Text", "Button", "Highlight", "ToolTipBase"):
         print(role, palette.color(getattr(QPalette.ColorRole, role)).name())
@@ -135,6 +177,9 @@ app = QApplication([sys.argv[0]])
 if args[0] == "settings":
     settings()
     sys.exit()
-win = {"find": find, "controls": controls}[args[0]]()
+if args == ["controls", "combo"]:
+    win = combo_controls()
+else:
+    win = {"find": find, "controls": controls}[args[0]]()
 win.show()
 app.exec()

@@ -1,0 +1,15 @@
+# As qt-combo, with the focused drop-down list's list open, from a click on its button. The
+# pointer stays on the button, out of the other boxes: in the button's, it is the same on both.
+xp probe controls combo
+vm run qt-test controls combo
+sleep 2
+xp click 254 211
+vm move 380 290
+vm click 386 292
+sleep 1
+diff field 113 201 130 21 --at 245,282
+diff list 113 222 150 70 --at 245,303
+diff button 245 202 17 19 --at 377,283
+undo xp key esc
+undo xp probe controls combo close
+undo vm kill qt-test

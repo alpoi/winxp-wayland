@@ -1,0 +1,12 @@
+# As qt-combo, with the pointer over the edit's text: XP lights its drop-down button too.
+# XP sometimes misses a single move, so its pointer moves twice.
+xp probe controls combo
+vm run qt-test controls combo
+sleep 2
+xp move 200 148
+xp move 201 149
+vm move 333 230
+sleep 1
+diff button 245 140 17 19 --at 377,221
+undo xp probe controls combo close
+undo vm kill qt-test

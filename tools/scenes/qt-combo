@@ -1,0 +1,15 @@
+# Combo boxes (dev/vm/xp.sh probe controls combo) against the same in Qt
+# (dev/vm/qt-test.py controls combo), the last focused. labwc centres the window: its client
+# area at 235,210, XP's at 103,129, so ours is 132,81 further.
+xp probe controls combo
+vm run qt-test controls combo
+sleep 2
+both move 700 560
+sleep 1
+diff edit 113 139 150 21 --at 245,220
+diff list 113 170 150 21 --at 245,251
+diff edit-disabled 273 139 150 21 --at 405,220
+diff list-disabled 273 170 150 21 --at 405,251
+diff list-focused 113 201 150 21 --at 245,282
+undo xp probe controls combo close
+undo vm kill qt-test

@@ -543,6 +543,8 @@ else
     "BLUE_CHECKBOX13_BMP=check.png" \
     "BLUE_RADIOBUTTON13_BMP=radio.png" \
     "BLUE_GROUPBOX_BMP=group-box.png --transparent ff00ff" \
+    "BLUE_COMBOBUTTON_BMP=combo-button.png" \
+    "BLUE_COMBOBUTTONGLYPH_BMP=combo-button-glyph.png --transparent ff00ff" \
     "BLUE_SCROLLARROWS_BMP=scroll-arrows.png" \
     "BLUE_SCROLLARROWGLYPHS_BMP=scroll-arrow-glyphs.png --transparent ff00ff" \
     "BLUE_SCROLLSHAFTHORIZONTAL_BMP=scroll-shaft-horizontal.png" \

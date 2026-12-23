@@ -6,7 +6,9 @@
 
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QFrame>
 #include <QGroupBox>
+#include <QLineEdit>
 #include <QPainter>
 #include <QProxyStyle>
 #include <QScrollBar>
@@ -25,6 +27,9 @@ const QColor buttonDisabledText(0xa1, 0xa1, 0x92);
 const QRgb groupBoxText = 0xff0046d5;
 // [Edit] BorderColor: a bordered edit's 1px outline, inside which XP fills the background.
 const QColor editBorder(0x7f, 0x9d, 0xb9);
+// [Combobox] BorderColor and FillColor, disabled: the outline, and a ring inside it.
+const QColor comboDisabledBorder(0xc9, 0xc7, 0xba);
+const QColor comboDisabledFill(0xf5, 0xf4, 0xea);
 
 // A frame of a part's bitmap for the option's state, in luna.msstyles' order: normal, hot,
 // pressed, disabled.
@@ -59,6 +64,12 @@ public:
         if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
             qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
             widget->setAttribute(Qt::WA_Hover);
+        // A combo box's edit puts its text 1px further in and 1px higher than QLineEdit's
+        // margins and centring do.
+        if (auto edit = qobject_cast<QLineEdit *>(widget)) {
+            if (qobject_cast<QComboBox *>(edit->parentWidget()))
+                edit->setTextMargins(1, -2, 0, 0);
+        }
     }
 
     void unpolish(QWidget *widget) override
@@ -109,8 +120,32 @@ public:
                     proxy()->drawPrimitive(PE_FrameLineEdit, option, painter, widget);
                     return;
                 }
+                // A disabled combo box's edit is the window's colour, as XP's.
+                if (!(option->state & State_Enabled) && widget &&
+                    qobject_cast<const QComboBox *>(widget->parentWidget())) {
+                    painter->fillRect(option->rect, option->palette.brush(QPalette::Window));
+                    return;
+                }
             }
             break;
+        case PE_FrameFocusRect:
+            // DrawFocusRect inverts every other pixel, text included, where the Windows style
+            // paints them in the background's inverse.
+            if (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ||
+                option->state & State_KeyboardFocusChange) {
+                const QRect r = option->rect;
+                painter->save();
+                painter->setCompositionMode(QPainter::RasterOp_SourceXorDestination);
+                painter->setBrush(QBrush(Qt::white, Qt::Dense4Pattern));
+                painter->setBrushOrigin(r.topLeft());
+                painter->setPen(Qt::NoPen);
+                painter->drawRect(r.left(), r.top(), r.width(), 1);
+                painter->drawRect(r.left(), r.bottom(), r.width(), 1);
+                painter->drawRect(r.left(), r.top() + 1, 1, r.height() - 2);
+                painter->drawRect(r.right(), r.top() + 1, 1, r.height() - 2);
+                painter->restore();
+            }
+            return;
         case PE_FrameLineEdit:
             painter->save();
             painter->setPen(editBorder);
@@ -146,6 +181,12 @@ public:
                 return;
             }
             break;
+        case CE_ComboBoxLabel:
+            if (auto box = qstyleoption_cast<const QStyleOptionComboBox *>(option)) {
+                if (comboBoxLabel(box, painter))
+                    return;
+            }
+            break;
         case CE_ProgressBar:
             // Whole, as the base style would place the chunks by its own rect.
             if (auto bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
@@ -171,6 +212,12 @@ public:
         if (control == CC_ScrollBar) {
             if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option)) {
                 if (scrollBar(bar, painter))
+                    return;
+            }
+        }
+        if (control == CC_ComboBox) {
+            if (auto box = qstyleoption_cast<const QStyleOptionComboBox *>(option)) {
+                if (comboBox(box, painter))
                     return;
             }
         }
@@ -203,6 +250,27 @@ public:
             if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option))
                 return scrollBarRect(bar, sub);
         }
+        if (control == CC_ComboBox) {
+            // [Combobox]: a 1px border; the drop-down button inside it at the right,
+            // SM_CXVSCROLL wide; the edit, or a drop-down list's text, 2px inside the border,
+            // ending 2px before the button.
+            const QRect r = option->rect;
+            const QRect button(r.right() - ComboButtonWidth, r.y() + 1, ComboButtonWidth,
+                               r.height() - 2);
+            switch (sub) {
+            case SC_ComboBoxFrame:
+            case SC_ComboBoxListBoxPopup:
+                return r;
+            case SC_ComboBoxArrow:
+                return visualRect(option->direction, r, button);
+            case SC_ComboBoxEditField:
+                return visualRect(option->direction, r,
+                                  QRect(r.x() + 3, r.y() + 3, r.width() - 6 - ComboButtonWidth,
+                                        r.height() - 6));
+            default:
+                break;
+            }
+        }
         return QProxyStyle::subControlRect(control, option, sub, widget);
     }
 
@@ -228,9 +296,25 @@ public:
             return 17;
         case PM_ScrollBarSliderMin:
             return ScrollThumbMin;
+        case PM_FocusFrameHMargin:
+            // Item views' text 2px in, as XP's list boxes' (a combo box's list): Qt's
+            // delegates put it this and 1px more in.
+            return 1;
         default:
             return QProxyStyle::pixelMetric(metric, option, widget);
         }
+    }
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &contents,
+                           const QWidget *widget) const override
+    {
+        if (type == CT_ComboBox) {
+            // As XP sizes a combo box for its font: the text's height and 8px, 21px for
+            // Tahoma 8pt. Across, the text 4px in, then 1px, the gap, the button and the border.
+            return {contents.width() + 4 + 1 + 2 + ComboButtonWidth + 1,
+                    option->fontMetrics.height() + 8};
+        }
+        return QProxyStyle::sizeFromContents(type, option, contents, widget);
     }
 
     int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
@@ -239,6 +323,9 @@ public:
         switch (hint) {
         case SH_GroupBox_TextLabelColor:
             return int(groupBoxText);
+        case SH_ComboBox_PopupFrameStyle:
+            // XP's list: a 1px black border.
+            return QFrame::Box | QFrame::Plain;
         case SH_EtchDisabledText:
         case SH_DitherDisabledText:
             // Themed controls draw disabled text flat, in their own grey.
@@ -270,6 +357,93 @@ private:
         return luna::draw(painter, option->rect, QStringLiteral("button"), index, 5,
                           QMargins(8, 9, 8, 9));
     }
+
+    // SM_CXVSCROLL: the drop-down button's width.
+    static constexpr int ComboButtonWidth = 17;
+
+    // [Combobox]: a 1px border (BorderColor) round a white field; disabled, the border is grey
+    // and the field FillColor, with a disabled drop-down list's text box the window's colour
+    // and 1px bigger. The drop-down button ([Combobox.DropDownButton]), 4 frames of 15x16
+    // (normal, hot, pressed, disabled) within SizingMargins 3, its 10x7 glyph (the same frames)
+    // centred, rounded down. The button is hot while the pointer is over a drop-down list, but
+    // only over the button of one with an edit, and normal while the list is open. A focused
+    // drop-down list fills its text's box with the selection's colour, and draws a focus
+    // rectangle on its edge.
+    bool comboBox(const QStyleOptionComboBox *box, QPainter *painter) const
+    {
+        if (luna::frame(QStringLiteral("combo-button"), 0, 4).isNull())
+            return false;
+        const QRect r = box->rect;
+        const bool enabled = box->state & State_Enabled;
+        painter->fillRect(r, enabled ? editBorder : comboDisabledBorder);
+        painter->fillRect(r.adjusted(1, 1, -1, -1),
+                          enabled ? box->palette.brush(QPalette::Base) : comboDisabledFill);
+        const QRect field = subControlRect(CC_ComboBox, box, SC_ComboBoxEditField, nullptr);
+        if (!enabled && !box->editable)
+            painter->fillRect(field.adjusted(-1, -1, 1, 1), box->palette.brush(QPalette::Window));
+        int index = 0;
+        if (!enabled)
+            index = 3;
+        else if (box->state & State_On)
+            index = 0;
+        else if (box->state & State_Sunken && box->activeSubControls & SC_ComboBoxArrow)
+            index = 2;
+        else if (box->state & State_MouseOver &&
+                 (!box->editable || box->activeSubControls & SC_ComboBoxArrow))
+            index = 1;
+        const QRect button = subControlRect(CC_ComboBox, box, SC_ComboBoxArrow, nullptr);
+        luna::draw(painter, button, QStringLiteral("combo-button"), index, 4, QMargins(3, 3, 3, 3));
+        const QImage glyph = luna::frame(QStringLiteral("combo-button-glyph"), index, 4);
+        painter->drawImage(button.x() + (button.width() - glyph.width()) / 2,
+                           button.y() + (button.height() - glyph.height()) / 2, glyph);
+        if (enabled && !box->editable && box->state & State_HasFocus) {
+            painter->fillRect(field, box->palette.brush(QPalette::Highlight));
+            focusRect(painter, field, box->palette.color(QPalette::Highlight));
+        }
+        return true;
+    }
+
+    // XP's focus rectangle on a colour: DrawFocusRect's dots alternate with black pixels, the
+    // dots the colour inverted, starting with a dot at the top left.
+    static void focusRect(QPainter *painter, const QRect &r, const QColor &under)
+    {
+        const QColor dot(under.rgb() ^ 0xffffff);
+        auto pixel = [&](int x, int y) {
+            painter->fillRect(x, y, 1, 1,
+                              (x - r.x() + y - r.y()) % 2 ? QColor(Qt::black) : dot);
+        };
+        for (int x = r.left(); x <= r.right(); x++) {
+            pixel(x, r.top());
+            pixel(x, r.bottom());
+        }
+        for (int y = r.top() + 1; y < r.bottom(); y++) {
+            pixel(r.left(), y);
+            pixel(r.right(), y);
+        }
+    }
+
+    // A drop-down list's text, 1px into its box, in the selection's colours while focused.
+    bool comboBoxLabel(const QStyleOptionComboBox *box, QPainter *painter) const
+    {
+        if (box->editable || box->currentText.isEmpty() ||
+            luna::frame(QStringLiteral("combo-button"), 0, 4).isNull())
+            return false;
+        const QRect field = subControlRect(CC_ComboBox, box, SC_ComboBoxEditField, nullptr);
+        const bool enabled = box->state & State_Enabled;
+        const QPalette::ColorRole role = enabled && box->state & State_HasFocus
+                                             ? QPalette::HighlightedText
+                                             : QPalette::Text;
+        painter->save();
+        painter->setPen(box->palette.color(enabled ? QPalette::Active : QPalette::Disabled, role));
+        painter->drawText(field.adjusted(ComboTextX, ComboTextY, 0, 0),
+                          Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, box->currentText);
+        painter->restore();
+        return true;
+    }
+
+    // Where a drop-down list's text starts in its box.
+    static constexpr int ComboTextX = 1;
+    static constexpr int ComboTextY = 1;
 
     // [ScrollBar]: the smallest thumb, as XP's.
     static constexpr int ScrollThumbMin = 8;

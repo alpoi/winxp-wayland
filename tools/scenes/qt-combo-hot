@@ -1,0 +1,13 @@
+# As qt-combo, with the pointer over the drop-down list's text, not its button: XP lights the
+# button while the pointer is anywhere over the combo box. XP sometimes misses a single move, so
+# its pointer moves twice.
+xp probe controls combo
+vm run qt-test controls combo
+sleep 2
+xp move 150 180
+xp move 151 181
+vm move 283 262
+sleep 1
+diff list 113 170 150 21 --at 245,251
+undo xp probe controls combo close
+undo vm kill qt-test
