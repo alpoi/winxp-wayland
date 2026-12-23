@@ -69,7 +69,7 @@ dev/vm/ctl poweroff
 
 `xembed-test` (`dev/vm/xembed-test.py`) shows a tray icon through the X11 tray instead: GTK 3's `GtkStatusIcon` on Xwayland, docked by `winxp-xembed`, with a menu on right click; it prints what reaches it the same way.
 
-`gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session. `qt-test` (`dev/vm/qt-test.py`, PySide6) does the same for the Qt theme: `qt-test find`, and `qt-test settings` for the platform, style, font and palette.
+`gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session. `qt-test` (`dev/vm/qt-test.py`, PySide6) does the same for the Qt theme: `qt-test find`, `qt-test controls` (as `xp.sh probe controls`), and `qt-test settings` for the platform, style, font and palette.
 
 `ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
 

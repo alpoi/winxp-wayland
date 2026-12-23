@@ -220,16 +220,16 @@ Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's: buttons, 
 
 ### Qt theme (`qt/`)
 
-Two Qt 6 plugins, which the session selects (`QT_QPA_PLATFORMTHEME=winxp`, `QT_PLUGIN_PATH`). The platform theme, on Qt's generic Unix one (private API, so built against the pinned Qt), gives XP's fonts (Tahoma 8.25pt, 11px as XP's -11; the caption font for title bars), its system colours as the palette, its icon theme, and Windows' behaviour (keyboard scheme, dialog button order, double-click time, drag distance, caret blink, context menu on release). Its style is Qt's Windows style, whose metrics are classic Windows', with Luna's controls drawn from luna.msstyles' whole bitmaps (`extract-assets` saves them to `luna/qt/`), stretched as XP does, by each pixel's centre (`luna.cpp`): push buttons, check boxes, radios, group boxes, and the edit's border. Checked with `dev/vm/qt-test.py find` against Notepad's Find dialog. Scene: `qt-find`.
+Two Qt 6 plugins, which the session selects (`QT_QPA_PLATFORMTHEME=winxp`, `QT_PLUGIN_PATH`). The platform theme, on Qt's generic Unix one (private API, so built against the pinned Qt), gives XP's fonts (Tahoma 8.25pt, 11px as XP's -11; the caption font for title bars), its system colours as the palette, its icon theme, and Windows' behaviour (keyboard scheme, dialog button order, double-click time, drag distance, caret blink, context menu on release). Its style is Qt's Windows style, whose metrics are classic Windows', with Luna's controls drawn from luna.msstyles' whole bitmaps (`extract-assets` saves them to `luna/qt/`), stretched or tiled as XP does (`luna.cpp`: each pixel takes the one under its centre, a row on a tie the earlier; a part smaller than its sizing margins shrinks them in proportion): push buttons, check boxes, radios, group boxes, the edit's border, scroll bars (placed by Win32's arithmetic) and progress bars (whole chunks, as XP fills them). Checked with `dev/vm/qt-test.py find` against Notepad's Find dialog, and `qt-test controls` against Win32 controls at the same values (`xp.sh probe controls`). Scenes: `qt-find`, `qt-controls*`.
 
 - **Differs:**
   - Top-aligned text (a label's, a group box's title) is 1px higher than XP's: Qt's font engine takes a smaller ascent than GDI's (Microsoft Sans Serif -11), as stock Pango did. Vertically centred text (buttons, check boxes) is placed as XP's.
   - One pixel of the "M" in "Match case" (FreeType vs GDI).
   - 1-level rounding on buttons' and radios' translucent edges.
   - Access keys are always underlined (XP hides them until the keyboard is used).
-- **Unchecked:** hot, pressed and focused states; a focused button's focus rectangle; disabled check boxes, radios and edits; Tahoma's metrics in Qt; Qt 5 programs (not themed: Qt 6 only).
-- **Missing:** scroll bars, progress bars, combo boxes, tabs, menus, menu bars, tooltips, spin boxes, sliders, list and tree views, headers, tool bars and buttons (the Windows style's classic look).
-- **Without assets:** the Windows style's classic controls in XP's colours.
+- **Unchecked:** buttons' hot, pressed and focused states; a focused button's focus rectangle; disabled check boxes, radios and edits; scroll bars' pressed states, the shaft's hot and pressed states, the size below which XP hides the gripper, mirrored (right-to-left) bars; busy progress bars (no range: the Windows style's) and a progress bar's text (the Windows style's, beside the bar); Tahoma's metrics in Qt; Qt 5 programs (not themed: Qt 6 only).
+- **Missing:** combo boxes, tabs, menus, menu bars, tooltips, spin boxes, sliders, list and tree views, headers, tool bars and buttons (the Windows style's classic look).
+- **Without assets:** the Windows style's classic controls in XP's colours, scroll bars 17px wide.
 
 ### Sounds
 
@@ -249,7 +249,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Qt theme, continued.** What its Missing lists, by Win32 controls at the same values (`xp.sh probe controls` against a `qt-test controls`); then Qt's text metrics as GDI's (a qtbase patch, as Pango's: ascent and descent from `VDMX`, advances from `hdmx`).
+1. **Qt theme, continued.** What its Missing lists, by Win32 controls at the same values (extend `xp.sh probe controls` and `qt-test controls` together); then Qt's text metrics as GDI's (a qtbase patch, as Pango's: ascent and descent from `VDMX`, advances from `hdmx`).
 2. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases

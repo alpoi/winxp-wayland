@@ -1,0 +1,12 @@
+# As qt-controls, with the pointer over the first vertical scroll bar's thumb.
+# XP sometimes misses a single move, so its pointer moves twice.
+xp probe controls
+vm run qt-test controls
+sleep 2
+xp move 120 201
+xp move 121 202
+vm move 253 283
+sleep 1
+diff thumb 113 191 17 23 --at 245,272
+undo xp probe controls close
+undo vm kill qt-test

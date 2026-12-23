@@ -27,26 +27,44 @@ const QImage &bitmap(const QString &name)
     return *it;
 }
 
+// Fill map[at, at + to) with the source pixels first..first + count that `to` pixels take when
+// stretched as XP does: the pixel under each one's centre. A centre exactly on a boundary takes
+// the later pixel across, but the earlier one down: XP steps down in 16.16 fixed point, rounded
+// down (the scroll bar's thumb: its 12px middle stretched to 13 rows takes row 5 twice, to 23
+// columns column 6).
+void stretch(QList<int> &map, int at, int to, int first, int count, bool rows)
+{
+    if (to <= 0)
+        return;
+    const qint64 step = (qint64(count) << 16) / to;
+    for (int i = 0; i < to; ++i)
+        map[at + i] = first + (rows ? int((step / 2 + i * step) >> 16)
+                                    : (2 * i + 1) * count / (2 * to));
+}
+
 // For each of `to` pixels along an axis, the source pixel it takes from `from`: `start` and
-// `end` pixels kept at each edge, the rest by each pixel's centre.
-QList<int> fit(int from, int to, int start, int end)
+// `end` pixels kept at each edge, the middle stretched, or tiled from its start. Smaller than
+// its edges, the edges shrink in proportion, each stretched to its share (the smallest thumb).
+QList<int> fit(int from, int to, int start, int end, bool tile, bool rows)
 {
     QList<int> map(to);
     const int middle = from - start - end;
     const int stretched = to - start - end;
-    if (stretched <= 0 || middle <= 0) {
-        // Smaller than its edges: the whole bitmap scaled, by centres.
-        for (int i = 0; i < to; ++i)
-            map[i] = (2 * i + 1) * from / (2 * to);
+    if (stretched < 0 || middle <= 0) {
+        const int head = to * start / (start + end);
+        stretch(map, 0, head, 0, start, rows);
+        stretch(map, head, to - head, from - end, end, rows);
         return map;
     }
-    for (int i = 0; i < to; ++i) {
-        if (i < start)
-            map[i] = i;
-        else if (i >= to - end)
-            map[i] = from - (to - i);
-        else
-            map[i] = start + (2 * (i - start) + 1) * middle / (2 * stretched);
+    for (int i = 0; i < start; ++i)
+        map[i] = i;
+    for (int i = 0; i < end; ++i)
+        map[to - end + i] = from - end + i;
+    if (tile) {
+        for (int i = 0; i < stretched; ++i)
+            map[start + i] = start + i % middle;
+    } else {
+        stretch(map, start, stretched, start, middle, rows);
     }
     return map;
 }
@@ -63,7 +81,7 @@ QImage frame(const QString &name, int index, int count)
 }
 
 bool draw(QPainter *painter, const QRect &rect, const QString &name, int index, int count,
-          const QMargins &sizing)
+          const QMargins &sizing, bool tile)
 {
     if (rect.isEmpty())
         return true;
@@ -77,8 +95,10 @@ bool draw(QPainter *painter, const QRect &rect, const QString &name, int index, 
         const QImage source = frame(name, index, count);
         if (source.isNull())
             return false;
-        const QList<int> xs = fit(source.width(), rect.width(), sizing.left(), sizing.right());
-        const QList<int> ys = fit(source.height(), rect.height(), sizing.top(), sizing.bottom());
+        const QList<int> xs = fit(source.width(), rect.width(), sizing.left(), sizing.right(),
+                                    tile, false);
+        const QList<int> ys = fit(source.height(), rect.height(), sizing.top(), sizing.bottom(),
+                                    tile, true);
         QImage out(rect.size(), QImage::Format_ARGB32_Premultiplied);
         for (int y = 0; y < out.height(); ++y) {
             const auto *in = reinterpret_cast<const QRgb *>(source.constScanLine(ys[y]));

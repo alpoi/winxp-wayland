@@ -2,6 +2,7 @@
 """Qt windows laid out as XP's, to compare the Qt theme with XP (tools/scenes/qt-*).
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
+  qt-test controls   scroll bars and progress bars, as xp.sh probe controls opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -20,12 +21,15 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QProgressBar,
     QPushButton,
     QRadioButton,
+    QScrollBar,
+    QWidget,
 )
 
 args = sys.argv[1:]
-if len(args) != 1 or args[0] not in ("find", "settings"):
+if len(args) != 1 or args[0] not in ("find", "controls", "settings"):
     sys.exit(__doc__.strip())
 
 
@@ -81,6 +85,44 @@ def find():
     return win
 
 
+def controls():
+    # As dev/vm/xp-probe/probe.c's controls window: client 330x175. A Win32 scroll bar's range
+    # 0..max with a page is Qt's 0..max - page + 1, and one with nothing to scroll is disabled.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    items = []
+    for orientation, x, y, w, h in [
+        (Qt.Orientation.Vertical, 10, 10, 17, 150),
+        (Qt.Orientation.Vertical, 37, 10, 17, 150),
+        (Qt.Orientation.Vertical, 64, 10, 17, 150),
+        (Qt.Orientation.Horizontal, 91, 10, 200, 17),
+        (Qt.Orientation.Horizontal, 91, 37, 200, 17),
+        (Qt.Orientation.Horizontal, 91, 64, 200, 17),
+    ]:
+        top, page, value = [(99, 20, 30), (0, 1, 0), (999, 10, 500)][len(items) % 3]
+        bar = QScrollBar(orientation)
+        bar.setRange(0, max(top - page + 1, 0))
+        bar.setPageStep(page)
+        bar.setValue(value)
+        bar.setEnabled(top >= page)
+        items.append((bar, x, y, w, h))
+    for y, value in [(91, 0), (119, 37), (147, 100)]:
+        items.append((progress(value), 91, y, 200, 18))
+    items.append((progress(37, Qt.Orientation.Vertical), 301, 10, 18, 150))
+    place(win, items)
+    return win
+
+
+def progress(value, orientation=Qt.Orientation.Horizontal):
+    bar = QProgressBar()
+    bar.setOrientation(orientation)
+    bar.setRange(0, 100)
+    bar.setValue(value)
+    bar.setTextVisible(False)
+    return bar
+
+
 def settings():
     print("platform", QGuiApplication.platformName(), "style", app.style().name())
     print("font", app.font().toString())
@@ -93,6 +135,6 @@ app = QApplication([sys.argv[0]])
 if args[0] == "settings":
     settings()
     sys.exit()
-win = find()
+win = {"find": find, "controls": controls}[args[0]]()
 win.show()
 app.exec()

@@ -542,7 +542,19 @@ else
     "BLUE_BUTTON_BMP=button.png" \
     "BLUE_CHECKBOX13_BMP=check.png" \
     "BLUE_RADIOBUTTON13_BMP=radio.png" \
-    "BLUE_GROUPBOX_BMP=group-box.png --transparent ff00ff"
+    "BLUE_GROUPBOX_BMP=group-box.png --transparent ff00ff" \
+    "BLUE_SCROLLARROWS_BMP=scroll-arrows.png" \
+    "BLUE_SCROLLARROWGLYPHS_BMP=scroll-arrow-glyphs.png --transparent ff00ff" \
+    "BLUE_SCROLLSHAFTHORIZONTAL_BMP=scroll-shaft-horizontal.png" \
+    "BLUE_SCROLLSHAFTVERTICAL_BMP=scroll-shaft-vertical.png" \
+    "BLUE_SCROLLTHUMBHORIZONTAL_BMP=scroll-thumb-horizontal.png" \
+    "BLUE_SCROLLTHUMBVERTICAL_BMP=scroll-thumb-vertical.png" \
+    "BLUE_SCROLLTHUMBGRIPPERHORIZONTAL_BMP=scroll-gripper-horizontal.png --transparent ff00ff" \
+    "BLUE_SCROLLTHUMBGRIPPERVERTICAL_BMP=scroll-gripper-vertical.png --transparent ff00ff" \
+    "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal.png" \
+    "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical.png" \
+    "BLUE_PROGRESSCHUNK_BMP=progress-chunk-horizontal.png" \
+    "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png"
   do
     save_luna "$QT_DIR" "$entry"
   done

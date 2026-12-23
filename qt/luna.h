@@ -15,8 +15,10 @@ QImage frame(const QString &name, int index, int count);
 
 // Draw a frame fitted to `rect` as XP's uxtheme does: the SizingMargins' edges and corners as
 // they are, the middle stretched, each pixel taking the source pixel under its centre.
-// Returns false, drawing nothing, when the bitmap is missing.
+// Smaller than its SizingMargins, the edges shrink in proportion.
+// With `tile`, the middle is tiled instead (SizingType 2). Returns false, drawing nothing, when
+// the bitmap is missing.
 bool draw(QPainter *painter, const QRect &rect, const QString &name, int index, int count,
-          const QMargins &sizing);
+          const QMargins &sizing, bool tile = false);
 
 }  // namespace luna
