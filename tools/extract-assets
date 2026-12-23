@@ -556,7 +556,12 @@ else
     "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal.png" \
     "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical.png" \
     "BLUE_PROGRESSCHUNK_BMP=progress-chunk-horizontal.png" \
-    "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png"
+    "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png" \
+    "BLUE_TABITEM_BMP=tab.png" \
+    "BLUE_TABITEMLEFT_BMP=tab-left.png" \
+    "BLUE_TABITEMRIGHT_BMP=tab-right.png" \
+    "BLUE_TABPANEEDGE_BMP=tab-pane.png" \
+    "BLUE_TABBACKGROUND_BMP=tab-body.png"
   do
     save_luna "$QT_DIR" "$entry"
   done

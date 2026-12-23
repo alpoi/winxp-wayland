@@ -2,9 +2,9 @@
 """Qt windows laid out as XP's, to compare the Qt theme with XP (tools/scenes/qt-*).
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
-  qt-test controls [combo]
-                     scroll bars and progress bars, or combo boxes, as xp.sh probe controls
-                     [combo] opens
+  qt-test controls [combo|tabs]
+                     scroll bars and progress bars, combo boxes, or tab widgets, as
+                     xp.sh probe controls [combo|tabs] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -28,11 +28,18 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollBar,
+    QTabWidget,
     QWidget,
 )
 
 args = sys.argv[1:]
-if args not in (["find"], ["controls"], ["controls", "combo"], ["settings"]):
+if args not in (
+    ["find"],
+    ["controls"],
+    ["controls", "combo"],
+    ["controls", "tabs"],
+    ["settings"],
+):
     sys.exit(__doc__.strip())
 
 
@@ -142,6 +149,30 @@ def combo_controls():
     return win
 
 
+def tab_controls():
+    # As probe.c's tabs set: tab widgets with the middle, first and last tab selected, the last
+    # disabled, each page empty.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    items = []
+    for x, y, w, h, count, current, disabled in [
+        (10, 10, 310, 75, 3, 1, False),
+        (10, 92, 150, 73, 2, 0, False),
+        (170, 92, 150, 73, 2, 1, True),
+    ]:
+        tabs = QTabWidget()
+        for name in ["General", "Advanced", "Options"][:count]:
+            tabs.addTab(QWidget(), name)
+        tabs.setCurrentIndex(current)
+        tabs.setEnabled(not disabled)
+        items.append((tabs, x, y, w, h))
+    place(win, items)
+    # The window keeps the focus, as XP's: no tab control has it.
+    win.setFocus()
+    return win
+
+
 def progress(value, orientation=Qt.Orientation.Horizontal):
     bar = QProgressBar()
     bar.setOrientation(orientation)
@@ -179,6 +210,8 @@ if args[0] == "settings":
     sys.exit()
 if args == ["controls", "combo"]:
     win = combo_controls()
+elif args == ["controls", "tabs"]:
+    win = tab_controls()
 else:
     win = {"find": find, "controls": controls}[args[0]]()
 win.show()

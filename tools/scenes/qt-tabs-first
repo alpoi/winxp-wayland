@@ -1,0 +1,17 @@
+# As qt-tabs, with the first tab of the top control selected by a click, so the last tab's
+# left edge shows; the pointer then leaves. The click focuses the tab control: XP hides the
+# focus rectangle until the keyboard is used, ours shows it, so the first tab is left out.
+xp probe controls tabs
+vm run qt-test controls tabs
+sleep 2
+both move 700 560
+sleep 0.5
+xp click 135 150
+vm click 267 231
+sleep 0.5
+both move 700 560
+sleep 1
+diff tabs 164 139 259 22 --at 296,220
+diff pane 113 161 310 53 --at 245,242
+undo xp probe controls tabs close
+undo vm kill qt-test

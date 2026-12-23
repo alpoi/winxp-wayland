@@ -1,0 +1,18 @@
+# As qt-tabs, with the top control focused by a click on its selected tab and the keyboard
+# used on it (right, then left: back on the same tab), so XP shows its focus rectangle.
+xp probe controls tabs
+vm run qt-test controls tabs
+sleep 2
+both move 700 560
+sleep 0.5
+xp click 190 150
+vm click 322 231
+sleep 0.5
+both key right
+sleep 0.3
+both key left
+both move 700 560
+sleep 1
+diff tabs 113 139 310 22 --at 245,220
+undo xp probe controls tabs close
+undo vm kill qt-test

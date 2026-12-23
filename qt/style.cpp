@@ -16,6 +16,7 @@
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
+#include <QTabWidget>
 
 #include <utility>
 
@@ -64,6 +65,9 @@ public:
         if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
             qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
             widget->setAttribute(Qt::WA_Hover);
+        // A click on a tab focuses the tab bar, as a tab control.
+        if (auto bar = qobject_cast<QTabBar *>(widget))
+            bar->setFocusPolicy(Qt::StrongFocus);
         // A combo box's edit puts its text 1px further in and 1px higher than QLineEdit's
         // margins and centring do.
         if (auto edit = qobject_cast<QLineEdit *>(widget)) {
@@ -132,20 +136,15 @@ public:
             // DrawFocusRect inverts every other pixel, text included, where the Windows style
             // paints them in the background's inverse.
             if (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ||
-                option->state & State_KeyboardFocusChange) {
-                const QRect r = option->rect;
-                painter->save();
-                painter->setCompositionMode(QPainter::RasterOp_SourceXorDestination);
-                painter->setBrush(QBrush(Qt::white, Qt::Dense4Pattern));
-                painter->setBrushOrigin(r.topLeft());
-                painter->setPen(Qt::NoPen);
-                painter->drawRect(r.left(), r.top(), r.width(), 1);
-                painter->drawRect(r.left(), r.bottom(), r.width(), 1);
-                painter->drawRect(r.left(), r.top() + 1, 1, r.height() - 2);
-                painter->drawRect(r.right(), r.top() + 1, 1, r.height() - 2);
-                painter->restore();
-            }
+                option->state & State_KeyboardFocusChange)
+                xorFocusRect(painter, option->rect, Qt::white);
             return;
+        case PE_FrameTabWidget:
+            if (auto frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame *>(option)) {
+                if (tabPane(frame, painter))
+                    return;
+            }
+            break;
         case PE_FrameLineEdit:
             painter->save();
             painter->setPen(editBorder);
@@ -184,6 +183,18 @@ public:
         case CE_ComboBoxLabel:
             if (auto box = qstyleoption_cast<const QStyleOptionComboBox *>(option)) {
                 if (comboBoxLabel(box, painter))
+                    return;
+            }
+            break;
+        case CE_TabBarTabShape:
+            if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
+                if (tabShape(tab, painter, widget))
+                    return;
+            }
+            break;
+        case CE_TabBarTabLabel:
+            if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
+                if (tabLabel(tab, painter, widget))
                     return;
             }
             break;
@@ -274,9 +285,42 @@ public:
         return QProxyStyle::subControlRect(control, option, sub, widget);
     }
 
+    QRect subElementRect(SubElement element, const QStyleOption *option,
+                         const QWidget *widget) const override
+    {
+        switch (element) {
+        case SE_TabWidgetTabContents:
+            // A property sheet's page: on the pane, 4px in from its sides and bottom, 2px
+            // below its top (the tab control's display area).
+            if (auto frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame *>(option)) {
+                if (lunaTabs(frame->shape))
+                    return proxy()->subElementRect(SE_TabWidgetTabPane, option, widget)
+                        .adjusted(4, 2, -4, -4);
+            }
+            break;
+        case SE_TabBarTabText:
+            if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
+                if (lunaTabs(tab->shape))
+                    return tabText(tab);
+            }
+            break;
+        default:
+            break;
+        }
+        return QProxyStyle::subElementRect(element, option, widget);
+    }
+
     int pixelMetric(PixelMetric metric, const QStyleOption *option,
                     const QWidget *widget) const override
     {
+        if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option);
+            tab && lunaTabs(tab->shape)) {
+            // A tab is its text's size and 12 across, 5 down (TCM_GETITEMRECT).
+            if (metric == PM_TabBarTabHSpace)
+                return 12;
+            if (metric == PM_TabBarTabVSpace)
+                return 5;
+        }
         switch (metric) {
         case PM_ButtonDefaultIndicator:
         case PM_ButtonShiftHorizontal:
@@ -296,6 +340,9 @@ public:
             return 17;
         case PM_ScrollBarSliderMin:
             return ScrollThumbMin;
+        case PM_TabBarBaseOverlap:
+            // The pane starts 2px above the tabs' bottom, under the selected one.
+            return TabGrow;
         case PM_FocusFrameHMargin:
             // Item views' text 2px in, as XP's list boxes' (a combo box's list): Qt's
             // delegates put it this and 1px more in.
@@ -313,6 +360,15 @@ public:
             // Tahoma 8pt. Across, the text 4px in, then 1px, the gap, the button and the border.
             return {contents.width() + 4 + 1 + 2 + ComboButtonWidth + 1,
                     option->fontMetrics.height() + 8};
+        }
+        if (type == CT_TabBarTab) {
+            // Room for the selected tab to grow into: above and below each tab, and beside
+            // the first and the last.
+            if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option);
+                tab && lunaTabs(tab->shape)) {
+                const QRect item = tabItem(tab);
+                return contents + QSize(tab->rect.width() - item.width(), 2 * TabGrow);
+            }
         }
         return QProxyStyle::sizeFromContents(type, option, contents, widget);
     }
@@ -401,6 +457,23 @@ private:
             focusRect(painter, field, box->palette.color(QPalette::Highlight));
         }
         return true;
+    }
+
+    // DrawFocusRect: every other pixel of the rectangle's edge, XORed with `with`. Its brush is
+    // aligned to the window's origin, not the rectangle's: the dots are where x + y is odd.
+    static void xorFocusRect(QPainter *painter, const QRect &r, const QColor &with)
+    {
+        painter->save();
+        painter->setCompositionMode(QPainter::RasterOp_SourceXorDestination);
+        painter->setBrush(QBrush(with, Qt::Dense4Pattern));
+        // Dense4Pattern leaves its origin's pixel out, so its dots are where x + y is odd.
+        painter->setBrushOrigin(0, 0);
+        painter->setPen(Qt::NoPen);
+        painter->drawRect(r.left(), r.top(), r.width(), 1);
+        painter->drawRect(r.left(), r.bottom(), r.width(), 1);
+        painter->drawRect(r.left(), r.top() + 1, 1, r.height() - 2);
+        painter->drawRect(r.right(), r.top() + 1, 1, r.height() - 2);
+        painter->restore();
     }
 
     // XP's focus rectangle on a colour: DrawFocusRect's dots alternate with black pixels, the
@@ -629,6 +702,109 @@ private:
 
     static constexpr int ChunkSize = 6;
     static constexpr int ChunkStep = 8;
+
+    // [Tab]: tabs on top, as a tab control's, when the bitmaps are there. Other shapes are the
+    // Windows style's.
+    static bool lunaTabs(QTabBar::Shape shape)
+    {
+        return (shape == QTabBar::RoundedNorth || shape == QTabBar::TriangularNorth) &&
+               !luna::frame(QStringLiteral("tab"), 0, 5).isNull();
+    }
+
+    // The selected tab grows by this much up, down and sideways, over its neighbours and the
+    // pane's top edge.
+    static constexpr int TabGrow = 2;
+
+    // A tab's item rect, as TCM_GETITEMRECT's: the tab bar gives each tab room to grow into
+    // when selected, above and below it and beside the first and the last.
+    static QRect tabItem(const QStyleOptionTab *tab)
+    {
+        const bool first = tab->position == QStyleOptionTab::Beginning ||
+                           tab->position == QStyleOptionTab::OnlyOneTab;
+        const bool last = tab->position == QStyleOptionTab::End ||
+                          tab->position == QStyleOptionTab::OnlyOneTab;
+        return tab->rect.adjusted(first ? TabGrow : 0, TabGrow, last ? -TabGrow : 0, -TabGrow);
+    }
+
+    // A tab's text: centred across its item rect, its line 3px below the item's top, or 1px
+    // on the selected tab.
+    static QRect tabText(const QStyleOptionTab *tab)
+    {
+        const QRect item = tabItem(tab);
+        const int top = tab->state & State_Selected ? 1 : 3;
+        return {item.x() + 6, item.y() + top, item.width() - 12, tab->fontMetrics.height()};
+    }
+
+    // [Tab.TabItem]: 5 frames of 18x18 (normal, hot, selected, disabled, focused) within
+    // SizingMargins 6. The selected tab is its item rect grown by TabGrow. The first tab is
+    // drawn from [Tab.TabItemLeftEdge]'s bitmap (selected, its bottom-left pixel is the pane's
+    // edge), the last, unless selected, from [Tab.TabItemRightEdge]'s (its right edge 1px
+    // further in). A whole disabled tab control draws its tabs as an enabled one's: the
+    // disabled frame is for a disabled tab.
+    bool tabShape(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const
+    {
+        if (!lunaTabs(tab->shape))
+            return false;
+        const bool selected = tab->state & State_Selected;
+        QString name = QStringLiteral("tab");
+        if (tab->position == QStyleOptionTab::Beginning)
+            name = QStringLiteral("tab-left");
+        else if (tab->position == QStyleOptionTab::End && !selected)
+            name = QStringLiteral("tab-right");
+        int index = 0;
+        if (selected)
+            index = 2;
+        else if (!(tab->state & State_Enabled) && (!widget || widget->isEnabled()))
+            index = 3;
+        else if (tab->state & State_MouseOver)
+            index = 1;
+        const QRect item = tabItem(tab);
+        return luna::draw(painter,
+                          selected ? item.adjusted(-TabGrow, -TabGrow, TabGrow, TabGrow) : item,
+                          name, index, 5, QMargins(6, 6, 6, 6));
+    }
+
+    // A tab's text, in the window's text colour, as on a disabled tab control's tabs; a disabled
+    // tab's in the disabled one.
+    bool tabLabel(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const
+    {
+        if (!lunaTabs(tab->shape) || !tab->icon.isNull())
+            return false;
+        int flags = Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine | Qt::TextShowMnemonic;
+        if (!proxy()->styleHint(SH_UnderlineShortcut, tab, widget))
+            flags |= Qt::TextHideMnemonic;
+        const bool disabledTab = !(tab->state & State_Enabled) && (!widget || widget->isEnabled());
+        painter->save();
+        painter->setPen(tab->palette.color(disabledTab ? QPalette::Disabled : QPalette::Active,
+                                           QPalette::WindowText));
+        const QRect text = tabText(tab);
+        // The item's width, as the text may be wider than its share.
+        const QRect item = tabItem(tab);
+        painter->drawText(QRect(item.x(), text.y(), item.width(), text.height()), flags, tab->text);
+        painter->restore();
+        // The focused tab's focus rectangle: its item rect, 1px in, XORed with the button
+        // face's colour.
+        if (tab->state & State_HasFocus &&
+            (proxy()->styleHint(SH_UnderlineShortcut, tab, widget) ||
+             tab->state & State_KeyboardFocusChange))
+            xorFocusRect(painter, item.adjusted(1, 1, -1, -1),
+                         tab->palette.color(QPalette::Active, QPalette::Button));
+        return true;
+    }
+
+    // [Tab.Pane]: 48x48 within SizingMargins 2, 4, 2, 4, stretched; the page's background
+    // ([Tab.Body], 10x600, at its true size) repeated from the contents' top-left corner, as a
+    // property sheet's page draws it.
+    bool tabPane(const QStyleOptionTabWidgetFrame *frame, QPainter *painter) const
+    {
+        if (!lunaTabs(frame->shape) ||
+            !luna::draw(painter, frame->rect, QStringLiteral("tab-pane"), 0, 1,
+                        QMargins(2, 2, 4, 4)))
+            return false;
+        luna::draw(painter, frame->rect.adjusted(4, 2, -4, -4), QStringLiteral("tab-body"), 0, 1,
+                   {}, true);
+        return true;
+    }
 
     bool groupBox(const QStyleOptionGroupBox *box, QPainter *painter, const QWidget *widget) const
     {

@@ -30,7 +30,8 @@
  *                              (spacing, origin, colours); a tab control's, its display area
  *   controls [SET] [close]     open (or close) a window of common controls at fixed values,
  *                              and print its tree as windows HWND does. SET: bars (scroll
- *                              bars and progress bars, the default) or combo (combo boxes)
+ *                              bars and progress bars, the default), combo (combo boxes) or
+ *                              tabs (tab controls with pages)
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
  *                              forward, as a background program: XP refuses while the user
  *                              works elsewhere, and flashes its button
@@ -925,8 +926,8 @@ static void cmd_items(int argc, WCHAR **argv) {
  * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
  * window with a client area of 330x175. Its own thread runs the window, as the main one waits
  * on the serial port. Positions are in the client area. */
-enum { SET_BARS, SET_COMBO, SET_COUNT };
-static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo"};
+enum { SET_BARS, SET_COMBO, SET_TABS, SET_COUNT };
+static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs"};
 
 static const struct {
     int set;
@@ -934,7 +935,8 @@ static const struct {
     DWORD style;
     int x, y, w, h;
     /* A scroll bar's range is 0..max; a progress bar's 0..100, its page 0. A combo box's pos is
-     * its selected item, its max 1 to disable it, its h the dropped list's bottom. */
+     * its selected item, its max 1 to disable it, its h the dropped list's bottom. A tab
+     * control's page is its number of tabs, its pos the selected one, its max 1 to disable it. */
     int max, page, pos;
 } controls[] = {
     {SET_BARS, L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
@@ -954,8 +956,38 @@ static const struct {
     {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWN, 170, 10, 150, 100, 1, 0, 0},
     {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWNLIST, 170, 41, 150, 100, 1, 0, 1},
     {SET_COMBO, WC_COMBOBOXW, CBS_DROPDOWNLIST, 10, 72, 150, 100, 0, 0, 2},
+    /* Tab controls in Tahoma 8pt, each with a page on its display area as a property sheet's
+     * (a dialog with the tab's texture): the middle, first and last tab selected, the last
+     * control disabled. */
+    {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 10, 310, 75, 0, 3, 1},
+    {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 92, 150, 73, 0, 2, 0},
+    {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 170, 92, 150, 73, 1, 2, 1},
 };
 static const WCHAR *const combo_items[] = {L"Hello", L"World", L"Notepad", L"Calculator"};
+static const WCHAR *const tab_names[] = {L"General", L"Advanced", L"Options"};
+
+static INT_PTR CALLBACK page_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    (void)w, (void)msg, (void)wp, (void)lp;
+    return FALSE;
+}
+
+/* A property sheet's page on tab control TAB: an empty child dialog on its display area,
+ * drawn with the tab's texture. */
+static void tab_page(HWND tab, HWND parent) {
+    static const struct {
+        DLGTEMPLATE t;
+        WORD menu, cls, title;
+    } tmpl = {{WS_CHILD | WS_VISIBLE | DS_CONTROL, 0, 0, 0, 0, 0, 0}, 0, 0, 0};
+    RECT rc;
+    HWND page = CreateDialogIndirectParamW(GetModuleHandleW(NULL), &tmpl.t, parent, page_proc, 0);
+    GetClientRect(tab, &rc);
+    SendMessageW(tab, TCM_ADJUSTRECT, FALSE, (LPARAM)&rc);
+    MapWindowPoints(tab, parent, (POINT *)&rc, 2);
+    EnableThemeDialogTexture(page, ETDT_ENABLETAB);
+    EnableWindow(page, IsWindowEnabled(tab));
+    SetWindowPos(page, HWND_TOP, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
+                 SWP_NOACTIVATE);
+}
 
 static HWND controls_win;
 static int controls_set;
@@ -970,7 +1002,8 @@ static LRESULT CALLBACK controls_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static DWORD WINAPI controls_thread(LPVOID ready) {
-    INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES |
+                                                     ICC_TAB_CLASSES};
     WNDCLASSW wc = {0};
     RECT r = {0, 0, 330, 175};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1004,6 +1037,18 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
             SendMessageW(c, CB_SETCURSEL, controls[i].pos, 0);
             if (controls[i].max) EnableWindow(c, FALSE);
             else focus = c;
+        } else if (!lstrcmpW(controls[i].cls, WC_TABCONTROLW)) {
+            TCITEMW it;
+            memset(&it, 0, sizeof it);
+            it.mask = TCIF_TEXT;
+            SendMessageW(c, WM_SETFONT, (WPARAM)font, FALSE);
+            for (j = 0; j < (unsigned)controls[i].page; j++) {
+                it.pszText = (WCHAR *)tab_names[j];
+                SendMessageW(c, TCM_INSERTITEMW, j, (LPARAM)&it);
+            }
+            SendMessageW(c, TCM_SETCURSEL, controls[i].pos, 0);
+            if (controls[i].max) EnableWindow(c, FALSE);
+            tab_page(c, controls_win);
         } else if (!controls[i].page) {
             SendMessageW(c, PBM_SETRANGE32, 0, 100);
             SendMessageW(c, PBM_SETPOS, controls[i].pos, 0);
