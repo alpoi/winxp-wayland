@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check a cursor against XP's: draw an Xcursor file over XP's screen without the pointer, at
 the pointer's position, and compare that with XP's screen with the pointer there. Checks the
-image, the hotspot and the shadow at once.
+image, the hotspot and the shadow at once, and inverting pixels (tools/xcursor.py's INVERT) as
+the patched wlroots draws them: check those over dark and mid backgrounds too, not only white.
 
   cursor-diff.py CURSOR WITH.png WITHOUT.png X Y
 
@@ -19,6 +20,8 @@ import struct
 import sys
 
 from PIL import Image
+
+INVERT = 0xFF000001  # premultiplied ARGB: tools/xcursor.py's inverting pixels
 
 
 def read_xcursor(path):
@@ -65,7 +68,10 @@ def main(argv):
             a = argb >> 24
             src = (argb >> 16 & 255, argb >> 8 & 255, argb & 255)  # premultiplied
             bg = rgb(without, sx, sy)
-            ours = [s + c * (255 - a) / 255 for s, c in zip(src, bg)]
+            if argb == INVERT:
+                ours = [255 - c for c in bg]
+            else:
+                ours = [s + c * (255 - a) / 255 for s, c in zip(src, bg)]
             diff = max(abs(o - t) for o, t in zip(ours, rgb(with_pointer, sx, sy)))
             worst = max(worst, diff)
             if diff > 1:

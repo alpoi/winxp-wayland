@@ -6,8 +6,9 @@
 # The patches are written against this version: check them when nixpkgs updates labwc. It draws
 # text with the patched Pango (pango.nix), as wide as XP's.
 #
-# Its wlroots is patched too (patches/wlroots-foreign-toplevel-urgent.patch), only for labwc: an
-# urgent state in wlr-foreign-toplevel-management, which the shell shows as a flashing button.
+# Its wlroots is patched too, only for labwc: an urgent state in wlr-foreign-toplevel-management,
+# which the shell shows as a flashing button (patches/wlroots-foreign-toplevel-urgent.patch), and
+# cursors that invert the screen, as XP's I-beam does (patches/wlroots-cursor-invert.patch).
 {
   labwc,
   pango,
@@ -16,7 +17,10 @@
 
 let
   wlroots = wlroots_0_20.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./patches/wlroots-foreign-toplevel-urgent.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./patches/wlroots-foreign-toplevel-urgent.patch
+      ./patches/wlroots-cursor-invert.patch
+    ];
   });
 in
 (labwc.override {

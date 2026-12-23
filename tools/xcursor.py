@@ -13,8 +13,10 @@ SOURCE is FILE.dll:GROUP, a cursor group's number.
 --png also saves the first frame, for looking at.
 
 Monochrome cursors have an AND mask and an XOR image. Where the mask is set, a black pixel
-leaves the screen alone and any other color inverts it. Wayland can't invert the screen, so
-inverting pixels are drawn black, as they show over white.
+leaves the screen alone and a white one inverts it (XP's cursors have no other color there).
+Xcursor can't say that, so inverting pixels are drawn INVERT, black with 1 level of blue: the
+patched wlroots (nix/patches/wlroots-cursor-invert.patch) inverts the screen there, and other
+cursor code shows them black, as they look over white.
 """
 
 import struct
@@ -24,6 +26,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 pe_bitmap = __import__("pe-bitmap")
 
 XCURSOR_IMAGE = 0xFFFD0002
+INVERT = (0, 0, 1, 255)
 
 
 def decode_cursor(data):
@@ -51,9 +54,11 @@ def decode_cursor(data):
                 row.append(p)
             elif p[:3] == (0, 0, 0):
                 row.append((0, 0, 0, 0))
-            else:
-                row.append((0, 0, 0, 255))  # inverts the screen
+            elif p[:3] == (255, 255, 255):
+                row.append(INVERT)
                 inverts = True
+            else:
+                sys.exit(f"a mask pixel of color {p[:3]}: only white (inverting) is supported")
         out.append(row)
     return width, height, out, inverts
 

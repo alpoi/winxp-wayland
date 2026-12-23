@@ -9,7 +9,7 @@ A Wayland desktop environment that looks, sounds and feels like Windows XP.
 | Target distro | NixOS, via a flake: package, NixOS module (`programs.winxp-wayland`), dev shell, test VM (`flake.nix`, `nix/`). Pinned to nixos-26.11 |
 | Compositor | labwc (stacking, wlroots, server-side decorations) |
 | Shell (taskbar, Start menu, dialogs) | One Rust + GTK4 app using gtk4-layer-shell (`shell/`) |
-| Fidelity | Pixel-perfect is the goal. Where a stock component can't reach it, patch it and carry the patch: labwc and its wlroots (`compositor/labwc/patches/`), Pango (`nix/patches/`) |
+| Fidelity | Pixel-perfect is the goal. Where a stock component can't reach it, patch it and carry the patch: labwc (`compositor/labwc/patches/`), its wlroots and Pango (`nix/patches/`) |
 | Repo visibility | Public, so **no Microsoft assets are committed**. See "Assets" below |
 
 ## Repo layout
@@ -172,10 +172,10 @@ msgina's, at its place, on a full-screen overlay layer surface that takes the ke
 
 ### Cursors
 
-`tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). Checked in labwc and GTK 4 with `tools/cursor-diff.py`.
+`tools/extract-assets` converts XP's default scheme, monochrome cursors in user32.dll, to an Xcursor theme, `icons/winxp/cursors` (`tools/xcursor.py`). The I-beam and cross invert the screen, as XP's: their inverting pixels are marked in the files (black with 1 level of blue, so other cursor code draws them black, as they look over white), and the patched wlroots (`nix/patches/wlroots-cursor-invert.patch`) inverts the screen there, for the compositor's cursors and programs' own cursor surfaces alike; such a cursor is drawn in software, not on a cursor plane. Checked with `tools/cursor-diff.py` in labwc, GTK 4, GTK 3 and Xwayland, the I-beam over an entry's top edge (white, its border, the dialog's face) as XP's, the Run dialog's.
 
-- **Differs:** the I-beam and cross invert the screen in XP; ours are black, as XP's look over white (next step 4).
-- **Unchecked:** the cross's shadow (none, by the I-beam's rule).
+- **Differs:** under wlroots' Vulkan renderer (`WLR_RENDERER=vulkan`, not the default) the I-beam and cross are black.
+- **Unchecked:** the cross's shadow (none, by the I-beam's rule) and its inverting (the I-beam's code); the switch to and from a hardware cursor plane (the VM draws every cursor in software).
 - **Missing:** XP's drag-and-drop cursors (arrow with a box, from ole32); CSS names XP lacks show the arrow.
 - **Without assets:** no look-alike cursors.
 
@@ -236,9 +236,8 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Inverting cursors.** Patch labwc/wlroots to draw a cursor's inverting pixels as XP does (keep them apart in `tools/xcursor.py`'s output, then blend with the screen's inverse), and check them with `tools/cursor-diff.py` over dark and mid backgrounds, not just white.
-2. **Qt theme**, matching the GTK one.
-3. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
+1. **Qt theme**, matching the GTK one.
+2. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases
 
@@ -250,7 +249,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Known gaps and risks
 
-- **Patched labwc, wlroots and Pango.** Our patches are written against labwc 0.20.2 and Pango 1.58.2. Check them, and port them if needed, whenever nixpkgs updates any of them.
+- **Patched labwc, wlroots and Pango.** Our patches are written against labwc 0.20.2, wlroots 0.20.2 and Pango 1.58.2. Check them, and port them if needed, whenever nixpkgs updates any of them.
 - **libadwaita apps** ignore GTK themes. Prefer non-libadwaita defaults.
 - **The patched Pango replaces nixpkgs' system-wide** (`system.replaceDependencies` in the module): each system build rewrites every store path that depends on Pango, which costs disk and build time but no compiling. Programs outside the system closure (`nix shell`, profiles) keep stock Pango.
 - **Balloon tips** need precise positioning relative to tray icons, so the shell should own notifications rather than using mako.

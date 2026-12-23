@@ -1,0 +1,281 @@
+Let a cursor invert the screen, as Windows' monochrome cursors do
+
+A Windows cursor's pixel whose mask is set and whose color is white inverts the screen: XP's
+I-beam and cross are drawn so. An Xcursor image can't say that, so its inverting pixels are
+drawn exactly black with 1 level of blue (premultiplied 0xff000001), which any other cursor
+code shows black, as they look over white. The output cursor finds those pixels in its texture
+whenever it changes, whether it comes from a cursor theme or a client's cursor surface, and
+draws them as a rect with a new blend mode, WLR_RENDER_BLEND_MODE_INVERT (GLES2: 1 - dst;
+pixman: DIFFERENCE with white; Vulkan draws the rect's black). A cursor with such pixels is a
+software cursor: a cursor plane can't invert what's below it.
+
+Against wlroots 0.20.2. Like wlroots, this patch is licensed MIT.
+
+diff --git a/include/wlr/render/pass.h b/include/wlr/render/pass.h
+index 61ab771..f512d7a 100644
+--- a/include/wlr/render/pass.h
++++ b/include/wlr/render/pass.h
+@@ -72,6 +72,9 @@ enum wlr_render_blend_mode {
+ 	WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
+ 	/* Blending is disabled */
+ 	WLR_RENDER_BLEND_MODE_NONE,
++	/* Rects only: inverts the destination's color, as XOR with white, ignoring the rect's
++	 * color. The Vulkan renderer draws the color instead. */
++	WLR_RENDER_BLEND_MODE_INVERT,
+ };
+ 
+ /**
+diff --git a/include/wlr/types/wlr_output.h b/include/wlr/types/wlr_output.h
+index 4485b36..684ed98 100644
+--- a/include/wlr/types/wlr_output.h
++++ b/include/wlr/types/wlr_output.h
+@@ -54,6 +54,8 @@ struct wlr_output_cursor {
+ 	struct {
+ 		struct wl_listener renderer_destroy;
+ 		struct wlr_color_transform *color_transform;
++		// Where the cursor inverts the screen, in its box's coordinates
++		pixman_region32_t invert;
+ 	} WLR_PRIVATE;
+ };
+ 
+diff --git a/render/gles2/pass.c b/render/gles2/pass.c
+index a70ea13..6111407 100644
+--- a/render/gles2/pass.c
++++ b/render/gles2/pass.c
+@@ -157,10 +157,16 @@ static void setup_blending(enum wlr_render_blend_mode mode) {
+ 	switch (mode) {
+ 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:
+ 		glEnable(GL_BLEND);
++		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+ 		break;
+ 	case WLR_RENDER_BLEND_MODE_NONE:
+ 		glDisable(GL_BLEND);
+ 		break;
++	case WLR_RENDER_BLEND_MODE_INVERT:
++		// With a white source: 1 - destination, keeping the destination's alpha
++		glEnable(GL_BLEND);
++		glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ZERO, GL_ZERO, GL_ONE);
++		break;
+ 	}
+ }
+ 
+@@ -264,8 +270,13 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
+ 	wlr_render_rect_options_get_box(options, wlr_buffer, &box);
+ 
+ 	push_gles2_debug(renderer);
+-	enum wlr_render_blend_mode blend_mode =
+-		color->a == 1.0 ? WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
++	static const struct wlr_render_color white = { 1, 1, 1, 1 };
++	enum wlr_render_blend_mode blend_mode = options->blend_mode;
++	if (blend_mode == WLR_RENDER_BLEND_MODE_INVERT) {
++		color = &white;
++	} else if (color->a == 1.0) {
++		blend_mode = WLR_RENDER_BLEND_MODE_NONE;
++	}
+ 	if (blend_mode == WLR_RENDER_BLEND_MODE_NONE &&
+ 			options->clip == NULL &&
+ 			box.x == 0 && box.y == 0 &&
+diff --git a/render/pixman/pass.c b/render/pixman/pass.c
+index af738bb..e39d4d4 100644
+--- a/render/pixman/pass.c
++++ b/render/pixman/pass.c
+@@ -32,6 +32,9 @@ static pixman_op_t get_pixman_blending(enum wlr_render_blend_mode mode) {
+ 		return PIXMAN_OP_OVER;
+ 	case WLR_RENDER_BLEND_MODE_NONE:
+ 		return PIXMAN_OP_SRC;
++	case WLR_RENDER_BLEND_MODE_INVERT:
++		// With a white source: 1 - destination
++		return PIXMAN_OP_DIFFERENCE;
+ 	}
+ 	abort();
+ }
+@@ -206,14 +209,15 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
+ 	struct wlr_box box;
+ 	wlr_render_rect_options_get_box(options, pass->buffer->buffer, &box);
+ 
+-	pixman_op_t op = get_pixman_blending(options->color.a == 1 ?
++	bool invert = options->blend_mode == WLR_RENDER_BLEND_MODE_INVERT;
++	pixman_op_t op = get_pixman_blending(options->color.a == 1 && !invert ?
+ 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
+ 
+ 	struct pixman_color color = {
+-		.red = options->color.r * 0xFFFF,
+-		.green = options->color.g * 0xFFFF,
+-		.blue = options->color.b * 0xFFFF,
+-		.alpha = options->color.a * 0xFFFF,
++		.red = invert ? 0xFFFF : options->color.r * 0xFFFF,
++		.green = invert ? 0xFFFF : options->color.g * 0xFFFF,
++		.blue = invert ? 0xFFFF : options->color.b * 0xFFFF,
++		.alpha = invert ? 0xFFFF : options->color.a * 0xFFFF,
+ 	};
+ 
+ 	pixman_image_t *fill = pixman_image_create_solid_fill(&color);
+diff --git a/render/vulkan/pass.c b/render/vulkan/pass.c
+index 503e37c..1ad612b 100644
+--- a/render/vulkan/pass.c
++++ b/render/vulkan/pass.c
+@@ -759,6 +759,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
+ 			vkCmdDraw(cb, 4, 1, 0, 0);
+ 		}
+ 		break;
++	case WLR_RENDER_BLEND_MODE_INVERT: // not supported: draws the color
+ 	case WLR_RENDER_BLEND_MODE_NONE:;
+ 		VkClearAttachment clear_att = {
+ 			.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+diff --git a/types/output/cursor.c b/types/output/cursor.c
+index 5e93b0b..fe3fdc5 100644
+--- a/types/output/cursor.c
++++ b/types/output/cursor.c
+@@ -1,6 +1,7 @@
+ #include <assert.h>
+ #include <drm_fourcc.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <wlr/interfaces/wlr_output.h>
+ #include <wlr/render/allocator.h>
+ #include <wlr/render/swapchain.h>
+@@ -88,6 +89,63 @@ static void output_cursor_get_box(struct wlr_output_cursor *cursor,
+ 	box->height = cursor->height;
+ }
+ 
++// Pixels of exactly this premultiplied color, black with 1 level of blue, invert the screen,
++// as the pixels of a Windows cursor whose mask is set and whose color is white do. Elsewhere,
++// such as on a hardware cursor plane, they show black, as those do over white.
++static const uint8_t INVERT_RGBA[4] = { 0, 0, 1, 255 };
++
++static void output_cursor_find_invert(struct wlr_output_cursor *cursor) {
++	pixman_region32_clear(&cursor->invert);
++	struct wlr_texture *texture = cursor->texture;
++	if (texture == NULL || texture->width > 256 || texture->height > 256) {
++		return;
++	}
++	uint32_t stride = texture->width * 4;
++	uint8_t *data = malloc(stride * texture->height);
++	if (data == NULL) {
++		return;
++	}
++	if (!wlr_texture_read_pixels(texture, &(struct wlr_texture_read_pixels_options){
++			.data = data,
++			.format = DRM_FORMAT_ABGR8888, // RGBA bytes, which every renderer reads
++			.stride = stride,
++		})) {
++		free(data);
++		return;
++	}
++	pixman_region32_t region;
++	pixman_region32_init(&region);
++	for (uint32_t y = 0; y < texture->height; y++) {
++		uint32_t start = 0;
++		for (uint32_t x = 0; x <= texture->width; x++) {
++			bool inverts = x < texture->width &&
++				memcmp(data + y * stride + x * 4, INVERT_RGBA, 4) == 0;
++			if (!inverts) {
++				if (x > start) {
++					pixman_region32_union_rect(&region, &region, start, y, x - start, 1);
++				}
++				start = x + 1;
++			}
++		}
++	}
++	free(data);
++
++	// From the texture to the cursor's box: its source box, transform and size
++	struct wlr_fbox *src = &cursor->src_box;
++	pixman_region32_translate(&region, -(int)src->x, -(int)src->y);
++	pixman_region32_intersect_rect(&region, &region, 0, 0,
++		(int)src->width, (int)src->height);
++	wlr_region_transform(&region, &region, cursor->transform,
++		(int)src->width, (int)src->height);
++	struct wlr_box size = { .width = (int)src->width, .height = (int)src->height };
++	wlr_box_transform(&size, &size, cursor->transform, 0, 0);
++	if (size.width > 0 && size.height > 0) {
++		wlr_region_scale_xy(&cursor->invert, &region,
++			(float)cursor->width / size.width, (float)cursor->height / size.height);
++	}
++	pixman_region32_fini(&region);
++}
++
+ void wlr_output_add_software_cursors_to_render_pass(struct wlr_output *output,
+ 		struct wlr_render_pass *render_pass, const pixman_region32_t *damage) {
+ 	int width, height;
+@@ -107,6 +165,12 @@ void wlr_output_add_software_cursors_to_render_pass(struct wlr_output *output,
+ 
+ 		struct wlr_box box;
+ 		output_cursor_get_box(cursor, &box);
++		pixman_region32_t invert;
++		pixman_region32_init(&invert);
++		pixman_region32_copy(&invert, &cursor->invert);
++		pixman_region32_translate(&invert, box.x, box.y);
++		wlr_region_transform(&invert, &invert,
++			wlr_output_transform_invert(output->transform), width, height);
+ 		wlr_box_transform(&box, &box,
+ 			wlr_output_transform_invert(output->transform), width, height);
+ 
+@@ -119,9 +183,14 @@ void wlr_output_add_software_cursors_to_render_pass(struct wlr_output *output,
+ 
+ 		if (pixman_region32_empty(&cursor_damage)) {
+ 			pixman_region32_fini(&cursor_damage);
++			pixman_region32_fini(&invert);
+ 			continue;
+ 		}
+ 
++		// The inverting pixels as an inverting rect, the texture around them
++		pixman_region32_intersect(&invert, &invert, &cursor_damage);
++		pixman_region32_subtract(&cursor_damage, &cursor_damage, &invert);
++
+ 		wlr_render_pass_add_texture(render_pass, &(struct wlr_render_texture_options) {
+ 			.texture = texture,
+ 			.src_box = cursor->src_box,
+@@ -129,8 +198,17 @@ void wlr_output_add_software_cursors_to_render_pass(struct wlr_output *output,
+ 			.clip = &cursor_damage,
+ 			.transform = output->transform,
+ 		});
++		if (!pixman_region32_empty(&invert)) {
++			wlr_render_pass_add_rect(render_pass, &(struct wlr_render_rect_options) {
++				.box = box,
++				.color = { 0, 0, 0, 1 },
++				.clip = &invert,
++				.blend_mode = WLR_RENDER_BLEND_MODE_INVERT,
++			});
++		}
+ 
+ 		pixman_region32_fini(&cursor_damage);
++		pixman_region32_fini(&invert);
+ 	}
+ }
+ 
+@@ -295,6 +373,10 @@ static bool output_cursor_attempt_hardware(struct wlr_output_cursor *cursor) {
+ 	if (!output->impl->set_cursor || output->software_cursor_locks > 0) {
+ 		return false;
+ 	}
++	// A cursor plane can't invert what's below it
++	if (!pixman_region32_empty(&cursor->invert)) {
++		return false;
++	}
+ 
+ 	struct wlr_texture *texture = cursor->texture;
+ 
+@@ -402,6 +484,7 @@ bool output_cursor_set_texture(struct wlr_output_cursor *cursor,
+ 	}
+ 	cursor->texture = texture;
+ 	cursor->own_texture = own_texture;
++	output_cursor_find_invert(cursor);
+ 
+ 	wlr_drm_syncobj_timeline_unref(cursor->wait_timeline);
+ 	if (wait_timeline != NULL) {
+@@ -474,6 +557,7 @@ struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
+ 	wl_list_insert(&output->cursors, &cursor->link);
+ 	cursor->visible = true; // default position is at (0, 0)
+ 	wl_list_init(&cursor->renderer_destroy.link);
++	pixman_region32_init(&cursor->invert);
+ 	output_cursor_refresh_color_transform(cursor, output->image_description);
+ 	return cursor;
+ }
+@@ -495,6 +579,7 @@ void wlr_output_cursor_destroy(struct wlr_output_cursor *cursor) {
+ 	wlr_drm_syncobj_timeline_unref(cursor->wait_timeline);
+ 	wl_list_remove(&cursor->link);
+ 	wlr_color_transform_unref(cursor->color_transform);
++	pixman_region32_fini(&cursor->invert);
+ 	free(cursor);
+ }
+ 
