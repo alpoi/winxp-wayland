@@ -100,7 +100,9 @@ xdg-user-dirs-update
 # Toolkit theming
 export GTK_THEME="${GTK_THEME:-Luna-Blue}"
 export QT_QPA_PLATFORM="wayland;xcb"
-export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"
+# Our Qt platform theme and style (qt/): XP's fonts, colours and Luna's controls.
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-winxp}"
+export QT_PLUGIN_PATH="$PREFIX_DIR/lib/qt-6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export XCURSOR_THEME="${XCURSOR_THEME:-winxp}"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-32}"
 

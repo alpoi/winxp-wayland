@@ -17,7 +17,8 @@
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
 #                            Taskbar and Start Menu Properties' previews, and gtk/: the GTK
 #                            theme's buttons, check boxes, radios, combo boxes, scroll bars,
-#                            progress bars and tabs; and the Turn Off dialog's
+#                            progress bars and tabs; qt/: the Qt style's bitmaps, whole; and
+#                            the Turn Off dialog's
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -533,6 +534,18 @@ else
     save_luna "$GTK_DIR" "BLUE_TABPANEEDGE_BMP=tab-pane-$name.png --cols $cols --rows $rows"
   done
   save_luna "$GTK_DIR" "BLUE_TABBACKGROUND_BMP=tab-body.png"
+  # The Qt style's (qt/style.cpp) bitmaps, whole, their frames stacked: it crops and stretches
+  # them as XP does, so they need no fitting here.
+  QT_DIR="$LUNA_DIR/qt"
+  mkdir -p "$QT_DIR"
+  for entry in \
+    "BLUE_BUTTON_BMP=button.png" \
+    "BLUE_CHECKBOX13_BMP=check.png" \
+    "BLUE_RADIOBUTTON13_BMP=radio.png" \
+    "BLUE_GROUPBOX_BMP=group-box.png --transparent ff00ff"
+  do
+    save_luna "$QT_DIR" "$entry"
+  done
   save_explorer() { # NAME OUT.png
     if [[ -n "$explorer" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$explorer" 2 "$1" "$LUNA_DIR/$2" >/dev/null 2>&1; then
       echo "  ok      $2"

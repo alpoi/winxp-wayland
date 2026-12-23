@@ -28,7 +28,8 @@
           craneLib = crane.mkLib pkgs;
           inherit pango;
         };
-        winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc winxp-shell; };
+        winxp-qt = pkgs.callPackage ./nix/qt.nix { };
+        winxp-wayland = pkgs.callPackage ./nix/package.nix { inherit labwc winxp-shell winxp-qt; };
         # The reference XP VM's probe (dev/vm/xp.sh probe).
         xp-probe = pkgs.pkgsCross.mingw-msvcrt-i686.callPackage ./nix/xp-probe.nix { };
         default = winxp-wayland;

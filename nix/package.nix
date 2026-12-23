@@ -8,6 +8,7 @@
   lib,
   stdenv,
   winxp-shell,
+  winxp-qt,
   wrapGAppsHook4,
   makeWrapper,
   dconf,
@@ -58,6 +59,8 @@ stdenv.mkDerivation {
     make install-data PREFIX=$out
     install -Dm755 ${winxp-shell}/bin/winxp-shell $out/bin/winxp-shell
     install -Dm755 ${winxp-shell}/bin/winxp-xembed $out/bin/winxp-xembed
+    mkdir -p $out/lib
+    cp -r ${winxp-qt}/lib/qt-6 $out/lib/
     runHook postInstall
   '';
 
@@ -83,7 +86,7 @@ stdenv.mkDerivation {
     # Lets NixOS's display manager list the session (services.displayManager.sessionPackages).
     providedSessions = [ "winxp" ];
     # The patched labwc the session runs (nix/labwc.nix), for a staged build in the test VM.
-    inherit labwc winxp-shell;
+    inherit labwc winxp-shell winxp-qt;
   };
 
   meta = {

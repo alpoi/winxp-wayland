@@ -19,10 +19,11 @@ session/               winxp.desktop (wayland-sessions entry) + winxp-session la
 compositor/labwc/      rc.xml, menu.xml, autostart, environment; patches/ for labwc (nix/labwc.nix)
 themes/labwc/          title bars/borders: Luna-Blue (later Olive, Silver, Classic)
 themes/gtk/            GTK 3 and 4: Luna-Blue (common.css, gtk-3.0/, gtk-4.0/)
+qt/                    Qt 6 plugins: the "winxp" platform theme (fonts, colours, hints) and style (Luna's controls)
 shell/                 Rust GTK4 app: taskbar, Start menu, the desktop (wallpaper and icons), tray, clock, task switcher, window menu, Run/Turn Off dialogs; winxp-xembed (src/xembed), the X11 tray and XSETTINGS
 sounds/winxp/          freedesktop sound theme (+ event daemon, later)
 tools/                 extract-assets and its helpers; measuring against XP (compare, screen-diff, film, fit-stretch, text-width, match-sound, cursor-diff)
-flake.nix, nix/        the shell (crane), the package, the module, the test VM, patched labwc and Pango
+flake.nix, nix/        the shell (crane), the Qt plugins, the package, the module, the test VM, patched labwc and Pango
 dev/                   NixOS test VM, XP reference VM and its probe
 extracted/             git-ignored: the user's XP ISO, extracted assets, reference screenshots
 ```
@@ -217,6 +218,19 @@ Checked with `dev/vm/gtk-test.py`, which lays GTK widgets out as XP's: buttons, 
   - Lists, and every widget not in those scenes. Notebooks: GTK 3's (unstyled), tabs other than on top, more than two tabs (which XP draws narrower: seen only on the last), disabled tabs, and keyboard focus on a tab.
 - **Without assets:** buttons, check boxes, radios, combo boxes' buttons and notebooks are look-alikes (the notebook's untested); scroll bars have no arrows; progress bars have no look-alike at all.
 
+### Qt theme (`qt/`)
+
+Two Qt 6 plugins, which the session selects (`QT_QPA_PLATFORMTHEME=winxp`, `QT_PLUGIN_PATH`). The platform theme, on Qt's generic Unix one (private API, so built against the pinned Qt), gives XP's fonts (Tahoma 8.25pt, 11px as XP's -11; the caption font for title bars), its system colours as the palette, its icon theme, and Windows' behaviour (keyboard scheme, dialog button order, double-click time, drag distance, caret blink, context menu on release). Its style is Qt's Windows style, whose metrics are classic Windows', with Luna's controls drawn from luna.msstyles' whole bitmaps (`extract-assets` saves them to `luna/qt/`), stretched as XP does, by each pixel's centre (`luna.cpp`): push buttons, check boxes, radios, group boxes, and the edit's border. Checked with `dev/vm/qt-test.py find` against Notepad's Find dialog. Scene: `qt-find`.
+
+- **Differs:**
+  - Top-aligned text (a label's, a group box's title) is 1px higher than XP's: Qt's font engine takes a smaller ascent than GDI's (Microsoft Sans Serif -11), as stock Pango did. Vertically centred text (buttons, check boxes) is placed as XP's.
+  - One pixel of the "M" in "Match case" (FreeType vs GDI).
+  - 1-level rounding on buttons' and radios' translucent edges.
+  - Access keys are always underlined (XP hides them until the keyboard is used).
+- **Unchecked:** hot, pressed and focused states; a focused button's focus rectangle; disabled check boxes, radios and edits; Tahoma's metrics in Qt; Qt 5 programs (not themed: Qt 6 only).
+- **Missing:** scroll bars, progress bars, combo boxes, tabs, menus, menu bars, tooltips, spin boxes, sliders, list and tree views, headers, tool bars and buttons (the Windows style's classic look).
+- **Without assets:** the Windows style's classic controls in XP's colours.
+
 ### Sounds
 
 The session's settings (`session/dconf`) select the `winxp` sound theme. Logging on plays the Startup sound, as XP does (its Logon sound is for Switch User), from `canberra-gtk-play`, a GTK 3 program, which is why `session/xdg/gtk-3.0` exists; phase 3 replaces it.
@@ -228,7 +242,6 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 | Piece | State |
 |---|---|
-| Qt theme | Nothing yet. |
 | Xwayland | Always running: `winxp-xembed` holds it, and is the XSETTINGS manager (`shell/src/xembed/xsettings.rs`): it serves the dconf keys GTK 3 reads on Wayland, and follows their changes, so GTK 3 programs on Xwayland draw as on Wayland (`gtk-test --gtk 3 find` pixel for pixel; `gtk-test --gtk 3 settings` differs only in the backends' own im-module, dialogs-use-header and shell-shows-desktop). |
 | Session, module, portals | Work. The session makes the XDG user folders (`xdg-user-dirs-update`). |
 | `tools/extract-assets` | Works on XP Pro SP3. |
@@ -236,7 +249,7 @@ The session's settings (`session/dconf`) select the `winxp` sound theme. Logging
 
 ## Next steps, in order
 
-1. **Qt theme**, matching the GTK one.
+1. **Qt theme, continued.** What its Missing lists, by Win32 controls at the same values (`xp.sh probe controls` against a `qt-test controls`); then Qt's text metrics as GDI's (a qtbase patch, as Pango's: ascent and descent from `VDMX`, advances from `hdmx`).
 2. **Desktop icons, continued.** What its Differs lists as disabled or not renamed, with XP's Create Shortcut wizard and its dialog and balloon for unusable names; info tips; drops from other programs; XP's drag cursors (`ole32.dll`'s, as `tools/extract-assets` takes `user32.dll`'s).
 
 ## Phases

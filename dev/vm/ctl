@@ -353,6 +353,8 @@ def main(argv):
         subprocess.run(["nix", "develop", REPO, "-c", "make", "-C", REPO, "stage"], check=True)
         subprocess.run(["nix", "build", f"{REPO}#labwc", "-o", os.path.join(REPO, "build", "labwc")],
                        check=True)
+        subprocess.run(["nix", "build", f"{REPO}#winxp-qt", "-o", os.path.join(REPO, "build", "qt")],
+                       check=True)
         # greetd runs initial_session (the autologin) once per boot, recorded in /run/greetd.run.
         # ssh joins its arguments into one remote command line, so quote it as one.
         ssh("sudo sh -c 'rm -f /run/greetd.run && systemctl restart greetd'")

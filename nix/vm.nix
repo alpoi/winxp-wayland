@@ -25,6 +25,10 @@ let
       export LD_LIBRARY_PATH=${(pkgs.callPackage ./pango.nix { }).out}/lib
       # The schemas the packaged winxp-xembed's wrapper gives it, for the staged one's XSETTINGS.
       export GSETTINGS_SCHEMA_DIR=${pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas}
+      # The Qt plugins ctl reload built (winxp-session puts the staged prefix's, none, first).
+      if [ -d /mnt/winxp/build/qt/lib/qt-6/plugins ]; then
+        export QT_PLUGIN_PATH=/mnt/winxp/build/qt/lib/qt-6/plugins
+      fi
       if [ -x /mnt/winxp/build/labwc/bin/labwc ]; then
         export PATH="/mnt/winxp/build/labwc/bin:$PATH"
       fi
@@ -33,8 +37,8 @@ let
     exec winxp-session
   '';
 
-  # dev/vm/gtk-test.py, tray-test.py and xembed-test.py, run from the shared repo, so editing them rebuilds
-  # nothing: Python with PyGObject, and the typelibs of both GTKs.
+  # dev/vm/gtk-test.py, tray-test.py, xembed-test.py and qt-test.py, run from the shared repo, so
+  # editing them rebuilds nothing: Python with PyGObject and the typelibs of both GTKs, or PySide6.
   gtkTest = pkgs.stdenv.mkDerivation {
     name = "gtk-test";
     dontUnpack = true;
@@ -54,6 +58,8 @@ let
         --add-flags /mnt/winxp/dev/vm/tray-test.py
       makeWrapper ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 $out/bin/xembed-test \
         --add-flags /mnt/winxp/dev/vm/xembed-test.py
+      makeWrapper ${pkgs.python3.withPackages (p: [ p.pyside6 ])}/bin/python3 $out/bin/qt-test \
+        --add-flags /mnt/winxp/dev/vm/qt-test.py
     '';
   };
 in
