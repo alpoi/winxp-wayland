@@ -1,0 +1,23 @@
+# Create Shortcut in My Computer's menu, then the Recycle Bin's, each
+# own icon with the arrow. The selection stays where it is.
+include desktop
+both click 40 100 right
+sleep 1
+both click 80 231
+sleep 1.5
+both click 40 180 right
+sleep 1
+both click 80 251
+sleep 1.5
+both move 500 300
+sleep 1
+diff computer 80 162 80 81
+diff bin 80 243 80 81
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Shortcut to My Computer.lnk" "Shortcut to Recycle Bin.lnk"'
+undo xp key ret
+undo sleep 2
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to My Computer' '/home/winxp/Desktop/Shortcut to My Computer.desktop'
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to Recycle Bin' '/home/winxp/Desktop/Shortcut to Recycle Bin.desktop'

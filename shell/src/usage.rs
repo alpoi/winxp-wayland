@@ -35,8 +35,13 @@ fn record(id: &str) {
 
 /// Start `app` and count it.
 pub fn launch(app: &impl IsA<gio::AppInfo>) {
+    open_with(app, &[]);
+}
+
+/// Start `app` with files, and count it.
+pub fn open_with(app: &impl IsA<gio::AppInfo>, files: &[gio::File]) {
     let app = app.as_ref();
-    if let Err(e) = app.launch(&[], None::<&gio::AppLaunchContext>) {
+    if let Err(e) = app.launch(files, None::<&gio::AppLaunchContext>) {
         log!("cannot launch {}: {e}", app.name());
         return;
     }

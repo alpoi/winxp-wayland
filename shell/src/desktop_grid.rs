@@ -50,7 +50,7 @@ impl Grid {
         )
     }
 
-    fn first_free(&self, cells: &[Cell], except: usize) -> Option<Cell> {
+    pub fn first_free(&self, cells: &[Cell], except: usize) -> Option<Cell> {
         (0..self.cols * self.rows)
             .map(|i| self.cell(i))
             .find(|c| !cells.iter().enumerate().any(|(j, d)| j != except && d == c))
@@ -145,6 +145,20 @@ pub fn drop_several(grid: Grid, cells: &mut [Cell], moved: &[usize], dragged: us
             (row + dr).clamp(0, grid.rows - 1),
         );
         drop(grid, cells, j, target);
+    }
+}
+
+/// Put new icons in their cells, each pushing others on as one dropped does, those past an edge
+/// at it. Until its turn, one takes no cell.
+pub fn paste_several(grid: Grid, cells: &mut [Cell], places: &[(usize, Cell)]) {
+    for &(i, _) in places {
+        cells[i] = (-1, -1);
+    }
+    for &(i, (col, row)) in places {
+        let last = grid.cell(grid.cols * grid.rows - 1);
+        cells[i] = grid.first_free(cells, i).unwrap_or(last);
+        let to = (col.clamp(0, grid.cols - 1), row.clamp(0, grid.rows - 1));
+        drop(grid, cells, i, to);
     }
 }
 
@@ -289,6 +303,14 @@ mod tests {
 
     /// XP's desktop with Auto Arrange: the icons in XP's order, My Documents, My Computer,
     /// Recycle Bin, Adir, Zdir, a, b, c.
+    /// Wxyz and New Folder, from (1, 1) and (5, 5), pasted with the menu at (7, 1).
+    #[test]
+    fn pastes_as_far_apart_as_xp() {
+        let mut cells = [(1, 1), (5, 5), (0, 0), (0, 1)];
+        paste_several(GRID, &mut cells, &[(2, (7, 1)), (3, (11, 5))]);
+        assert_eq!(cells, [(1, 1), (5, 5), (7, 1), (9, 5)]);
+    }
+
     #[test]
     fn auto_arranges_as_xp() {
         let keys = ["D", "M", "R", "Adir", "Zdir", "a", "b", "c"];

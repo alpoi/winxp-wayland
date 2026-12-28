@@ -1,28 +1,29 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`. Scenes: `desktop*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`. Scenes: `desktop*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
 ### desktop-paste-rare
 
-- **check** Where several pasted icons go (ours: the first as one alone, the others as far from it as they were, as dragged together).
 - **check** Moving or deleting a folder that holds read-only files (ours: without asking about them).
 - **check** Deleting what no Recycle Bin can take, as on a drive without one (ours: the system's error).
 - **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
-### desktop-shortcuts
+### desktop-shortcut-wizard
 
 - **build** The Create Shortcut wizard, for New's Shortcut.
-- **build** Create Shortcut in the icons' menus.
-- **build** Paste Shortcut (XP grays it too while the clipboard is empty or holds cut files).
-- **fix** Dragging My Documents, My Computer or the Recycle Bin onto a folder moves only the icon; XP makes a shortcut.
-- **check** A launcher's (shortcut's) menu (ours: a file's).
-- **check** Auto Arrange's mark over a launcher (ours: as over a file).
+- **check** Opening a shortcut whose file is gone (ours: nothing happens; XP has "Missing Shortcut" and "Problem with Shortcut" dialogs), and its icon (ours: the unknown file's).
+- **check** Dropping or pasting files on a program's shortcut (ours: opens them with it), and dropping XP's own icons on one (ours: nothing).
+- **check** Which icon the question about replacing a shortcut shows (ours: the unknown file's, without the arrow).
+- **check** The Recycle Bin's shortcut once the bin holds something (ours: the full bin's icon).
+- **check** What XP says when a shortcut can't be made on the desktop itself (ours: a box "Error Creating Shortcut" with the reason).
+- **check** Where Create Shortcut and Paste Shortcut put several with Auto Arrange on (ours: last, by name), and several pasted from another folder (ours: as far from each other as the free cells they'd take).
+- **check** Where Arrange Icons By's Type and Size put shortcuts (ours: by the type "Shortcut", and the link's own size).
 
 ### desktop-item-menus
 
@@ -32,7 +33,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** The question about several files: XP writes a thousand and more with a separator ("these 1,178 items").
 - **build** Open With and Send To, with their submenus.
 - **build** XP's verbs for a file's type (a text file's Print and Edit).
-- **build** Delete on My Documents and My Computer.
+- **build** Delete on My Documents and My Computer, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
+- **build** Run as and Pin to Start menu, for a program's shortcut (ours: grayed).
 - **fix** The menu for My Computer, the Recycle Bin and a folder selected together, the focus on My Computer: XP's has their common items (Open, Explore, Search, Manage, Create Shortcut, Properties), ours is My Computer's (scene `desktop-menu-key-first`).
 - **check** The menu for other mixed selections.
 - **check** How XP draws a disabled owner-drawn item.
@@ -99,6 +101,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - XP's drag image doesn't follow a 1px move; ours follows every move.
 - A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
+- A shortcut is a symbolic link, or a program's launcher copied: one whose file is moved leads nowhere, where XP looks for the file. Its number goes before the extension ("t (2).txt"), XP's after the whole name: programs know a link's type by its extension.
 - A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.
 - **The progress dialog:**
   - The time left can be 5 or 10 seconds off XP's, and moves on after a question where XP's stayed: XP's way of averaging the speed isn't known, only that it follows it slowly.

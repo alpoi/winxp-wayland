@@ -1,0 +1,27 @@
+# Wxyz and New Folder copied, the focus on Wxyz, then Paste Shortcut from the desktop's menu
+# opened at 590,123: the focused one's goes where a drop would put it, the other as far from it as
+# New Folder is from Wxyz. Both are selected.
+include desktop
+both click 120 20
+sleep 1
+both click 120 100 --ctrl
+sleep 0.5
+both key ctrl-c
+sleep 0.5
+both click 590 203 right
+sleep 1
+both click 640 274
+sleep 2
+both move 500 300
+sleep 1
+diff first 560 162 80 81
+diff second 560 81 80 81
+diff icons 0 0 800 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Shortcut to Wxyz.lnk" "Shortcut to New Folder.lnk"'
+undo xp key ret
+undo sleep 2
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to Wxyz' '/home/winxp/Desktop/Shortcut to Wxyz.desktop'
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to New Folder' '/home/winxp/Desktop/Shortcut to New Folder.desktop'
+include desktop-keys

@@ -1,0 +1,17 @@
+# My Computer dropped on Wxyz: a shortcut to it there, both icons staying where they are; dropped
+# on it again, "My Computer (2)". Nothing on the desktop but the selection changes.
+include desktop
+both drag 40 100 120 100
+sleep 1.5
+both drag 40 100 120 100
+sleep 1.5
+both move 500 300
+sleep 1
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Wxyz\My Computer.lnk" "Wxyz\My Computer (2).lnk"'
+undo xp key ret
+undo sleep 2
+undo vm run rm -f '/home/winxp/Desktop/Wxyz/My Computer' '/home/winxp/Desktop/Wxyz/My Computer.desktop'
+undo vm run rm -f '/home/winxp/Desktop/Wxyz/My Computer (2)' '/home/winxp/Desktop/Wxyz/My Computer (2).desktop'

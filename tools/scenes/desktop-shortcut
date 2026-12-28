@@ -1,0 +1,17 @@
+# Create Shortcut in a folder's menu: "Shortcut to Wxyz" in the first free cell, selected, its
+# icon with XP's arrow.
+include desktop
+both click 120 100 right
+sleep 1
+both click 160 266
+sleep 1.5
+both move 500 300
+sleep 1
+diff shortcut 80 162 80 81
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Shortcut to Wxyz.lnk"'
+undo xp key ret
+undo sleep 2
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to Wxyz' '/home/winxp/Desktop/Shortcut to Wxyz.desktop'

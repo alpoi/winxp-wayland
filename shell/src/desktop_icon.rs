@@ -341,15 +341,20 @@ impl Placed {
         icon.contains(x, y) || self.label_rect(selected).contains(x, y)
     }
 
+    /// Draw the icon, with a shortcut's arrow over it (which XP never tints or
+    /// fades), and the label.
     pub fn draw(
         &self,
         cr: &cairo::Context,
         layout: &pango::Layout,
-        icon: Option<&Pixbuf>,
+        (icon, arrow): (Option<&Pixbuf>, Option<&Pixbuf>),
         look: Look,
     ) -> Result<(), cairo::Error> {
-        if let Some(pixbuf) = icon {
-            let r = self.icon_rect();
+        let r = self.icon_rect();
+        for (pixbuf, look) in [(icon, look), (arrow, Look::NORMAL)] {
+            let Some(pixbuf) = pixbuf else {
+                continue;
+            };
             cr.set_source_surface(icon_surface(pixbuf, look)?, r.x.into(), r.y.into())?;
             cr.paint_with_alpha(if look.cut { CUT_ALPHA } else { 1.0 })?;
         }

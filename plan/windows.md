@@ -9,7 +9,7 @@ Works: frames active, inactive and maximized, title text and shadow included; Al
 ### dialog-frames
 
 - **fix** Run's, Customize Notifications' and Taskbar and Start Menu Properties' frames have the window icon, Minimize and Maximize; XP's have only Help and Close.
-- **fix** Message boxes' and the progress dialog's (scene `copy-progress`) have them too; XP's have only Close.
+- **fix** Message boxes' and the progress dialog's (scene `copy-progress`) have them too; XP's have only Close, grayed on the question about placing a shortcut on the desktop (scene `desktop-shortcut-denied`).
 - **fix** Run's, message boxes' and the progress dialog's borders are 4px, XP's 3px (the client area is placed as XP's).
 - **check** What XP does when the desktop is clicked behind a message box (ours: the box stays active, in silence).
 

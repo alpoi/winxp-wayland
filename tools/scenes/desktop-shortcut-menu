@@ -1,0 +1,11 @@
+# The menu of a folder's shortcut: a folder's without Sharing and Security, with Cut.
+include desktop-shortcut
+both click 600 300
+sleep 0.5
+both click 120 180 right
+sleep 1.5
+both move 120 176
+sleep 0.5
+diff menu 120 180 126 220
+undo both key esc
+undo sleep 0.5

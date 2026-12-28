@@ -66,6 +66,9 @@ struct Layout {
     button_width: i32,
     /// What else it shows, and where.
     more: Vec<(gtk::Widget, (i32, i32))>,
+    /// Whether Close and Esc answer with the last button: not where MessageBox has only Yes and
+    /// No.
+    closes: bool,
 }
 
 /// XP's dialog frame, both sides of it.
@@ -139,6 +142,7 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
             .collect(),
         button_width: 75,
         more: Vec::new(),
+        closes: buttons == 1,
     }
 }
 
@@ -182,16 +186,32 @@ pub fn error(
     text: &str,
     closed: impl FnOnce() + 'static,
 ) {
-    message(owner, title, text, false, closed);
+    message(owner, title, text, false, ERROR, |_| closed());
+    // XP's SystemHand.
+    spawn("canberra-gtk-play -i dialog-error");
 }
 
-/// MessageBox with one button, OK, and MB_ICONERROR. `classic` draws the button without Luna.
+/// Whether to go on, as shell32 asks it: a MessageBox with MB_ICONQUESTION, Yes and No, and
+/// Windows 2000's buttons.
+pub async fn yes(owner: &gtk::Window, title: &str, text: &str) -> bool {
+    let (answered, wait) = answer_later();
+    let question = ("dialog-question", &["_Yes", "_No"][..]);
+    message(Some(owner), title, text, true, question, answered);
+    wait.await == 0
+}
+
+/// MB_ICONERROR and MB_OK.
+const ERROR: (&str, &[&str]) = ("dialog-error", &["OK"]);
+
+/// MessageBox with an icon and buttons; `answered` gets the button's index. `classic` draws the
+/// buttons without Luna.
 fn message(
     owner: Option<&gtk::Window>,
     title: &str,
     text: &str,
     classic: bool,
-    closed: impl FnOnce() + 'static,
+    (icon, buttons): (&str, &[&str]),
+    answered: impl FnOnce(usize) + 'static,
 ) {
     let window = gtk::Window::new();
     if classic {
@@ -204,19 +224,10 @@ fn message(
     let (text, width) = wrap(&context, text, most - FRAME - 68);
     let lines = text.lines().count() as i32;
     let title_width = text_width(&context, title, Some("Trebuchet MS Bold 13px"));
-    let layout = layout(width, lines, title_width, 1, area);
+    let layout = layout(width, lines, title_width, buttons.len() as i32, area);
     show(
-        &window,
-        owner,
-        title,
-        "dialog-error",
-        &text,
-        &["OK"],
-        layout,
-        |_| closed(),
+        &window, owner, title, icon, &text, buttons, layout, answered,
     );
-    // XP's SystemHand.
-    spawn("canberra-gtk-play -i dialog-error");
 }
 
 /// An error as shell32 shows it while it moves, copies, deletes and renames files: a MessageBox
@@ -227,7 +238,8 @@ pub fn file_error(
     text: &str,
     closed: impl FnOnce() + 'static,
 ) {
-    message(owner, title, text, true, closed);
+    message(owner, title, text, true, ERROR, |_| closed());
+    spawn("canberra-gtk-play -i dialog-error");
 }
 
 /// `file_error`, until it's closed.
@@ -396,6 +408,7 @@ impl Question<'_> {
                         buttons: vec![(221, 74), (315, 74)],
                         button_width: 87,
                         more: Vec::new(),
+                        closes: true,
                     };
                 }
                 Deleted::File { .. } => ("winxp-confirm", (413, 108), (62, 16, 330), 62, 74),
@@ -449,6 +462,7 @@ impl Question<'_> {
                 .collect(),
             button_width: 80,
             more,
+            closes: true,
         }
     }
 }
@@ -613,7 +627,7 @@ fn show(
             }
         }
     };
-    let last = buttons.len() - 1;
+    let (last, closes) = (buttons.len() - 1, layout.closes);
     let mut access = Vec::new();
     for (i, (text, &at)) in buttons.iter().zip(&layout.buttons).enumerate() {
         let button = gtk::Button::with_mnemonic(text);
@@ -633,7 +647,9 @@ fn show(
     window.connect_close_request({
         let answer = answer.clone();
         move |_| {
-            answer(last);
+            if closes {
+                answer(last);
+            }
             glib::Propagation::Stop
         }
     });
@@ -642,7 +658,7 @@ fn show(
     keys.connect_key_pressed(move |_, key, _, state| {
         let typed = key.to_unicode().map(|c| c.to_ascii_lowercase());
         let pressed = if key == gdk::Key::Escape {
-            Some(last)
+            closes.then_some(last)
         } else if state.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SUPER_MASK)
         {
             None

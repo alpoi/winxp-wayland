@@ -8,7 +8,7 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [desktop-shortcuts](plan/desktop.md#desktop-shortcuts): Create Shortcut and its wizard
+1. [desktop-shortcut-wizard](plan/desktop.md#desktop-shortcut-wizard): New's Shortcut, and shortcuts' rare cases
 2. [desktop-item-menus](plan/desktop.md#desktop-item-menus): Open With, Send To, Empty Recycle Bin, each type's verbs
 3. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
 4. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show
@@ -94,6 +94,7 @@ Finished items are deleted, not ticked: git has the history. A task's `Needs:` l
 | Compositor | labwc (stacking, wlroots, server-side decorations) |
 | Shell | One Rust + GTK4 app using gtk4-layer-shell (`shell/`) |
 | Fidelity | Pixel-perfect is the goal. Where a stock component can't reach it, patch it and carry the patch: labwc, its wlroots, Pango and Qt |
+| Shortcuts | Symbolic links, which every program follows; a program's is its launcher copied; to what has no path (the Recycle Bin), a desktop entry of type Link |
 | Notifications | The shell owns them, not mako: balloons point at tray icons |
 | Repo visibility | Public, so **no Microsoft assets are committed**, nor put in the Nix store: the session reads them at runtime (README.md) |
 

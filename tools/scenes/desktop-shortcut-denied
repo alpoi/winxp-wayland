@@ -1,0 +1,25 @@
+# My Computer dropped on Wxyz, where nothing can be written: XP offers the desktop instead. Its
+# Close button is grayed (plan/windows.md).
+include desktop
+xp key meta_l-r
+sleep 2
+xp type 'cmd /c echo y| cacls "%USERPROFILE%\Desktop\Wxyz" /e /d %USERNAME%'
+xp key ret
+vm run chmod a-w /home/winxp/Desktop/Wxyz
+sleep 2
+both drag 40 100 120 100
+sleep 1.5
+both move 500 500
+sleep 0.5
+diff client 218 279 372 94
+diff title 215 250 340 29
+undo both key esc
+undo sleep 0.5
+undo both click 443 350
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cacls "%USERPROFILE%\Desktop\Wxyz" /e /r %USERNAME%'
+undo xp key ret
+undo sleep 2
+undo vm run chmod u+w /home/winxp/Desktop/Wxyz

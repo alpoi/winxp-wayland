@@ -18,6 +18,7 @@ use gtk::{gio, glib};
 
 use crate::file_progress::{Dialog, Kind, PER_FILE, Progress};
 use crate::message_box::{self, Answer, Deleted, Details, Question};
+use crate::shortcut::Entry;
 use crate::{clock, desktop};
 
 /// What to do with files, and the folder they go to.
@@ -95,7 +96,7 @@ impl Failure {
 }
 
 /// XP's words for a system error, or the system's own where XP has none.
-fn why(error: &glib::Error) -> String {
+pub fn why(error: &glib::Error) -> String {
     match error.kind::<gio::IOErrorEnum>() {
         Some(gio::IOErrorEnum::PermissionDenied) => {
             "Access is denied.\n\nMake sure the disk is not full or write-protected\nand that the \
@@ -150,9 +151,9 @@ async fn look(file: &gio::File) -> Result<Found, glib::Error> {
         )
         .await?;
     let folder = info.file_type() == gio::FileType::Directory;
-    let launcher = desktop::launcher(file, &info);
-    let icon = match &launcher {
-        Some(app) => desktop::launcher_icon(app),
+    let entry = Entry::read(file, &info);
+    let icon = match &entry {
+        Some(entry) => entry.icon(),
         None => desktop::file_icon(info.icon().unwrap_or_else(|| desktop::themed("unknown"))),
     };
     let size = if folder { 0 } else { info.size().max(0) };
@@ -161,9 +162,7 @@ async fn look(file: &gio::File) -> Result<Found, glib::Error> {
         .and_then(|utc| utc.to_local().ok())
         .map(|at| format!("\nmodified: {}", clock::long_date_and_time(&at)));
     Ok(Found {
-        name: launcher
-            .map_or_else(|| info.display_name(), |app| app.name())
-            .into(),
+        name: entry.map_or_else(|| info.display_name().into(), |entry| entry.name()),
         folder,
         read_only: info.file_type() == gio::FileType::Regular
             && info.has_attribute("access::can-write")
@@ -203,13 +202,13 @@ fn size_text(bytes: u64) -> String {
 
 /// Do `job` to `files`, in their order, asking and explaining in boxes over `owner`, and showing
 /// how far it is once it's a second since `started`: before the question that led to it, if one
-/// did. Gives the names of those done, as they are in the folder they went to.
+/// did. Gives those done, by their index, and their names in the folder they went to.
 pub async fn run(
     owner: &gtk::Window,
     files: Vec<gio::File>,
     job: Job,
     started: Instant,
-) -> Vec<String> {
+) -> Vec<(usize, String)> {
     let progress = Arc::new(Progress::default());
     let dialog = Dialog::new(owner, job.kind(), progress.clone(), started);
     let count = files.len();
@@ -233,7 +232,7 @@ pub async fn run(
     };
     let mut done = Vec::new();
     let mut before = 0;
-    for (file, weight) in files.iter().zip(weights) {
+    for (i, (file, weight)) in files.iter().zip(weights).enumerate() {
         if progress.cancel.is_cancelled() {
             break;
         }
@@ -242,7 +241,7 @@ pub async fn run(
         before += weight;
         progress.done.store(before, Relaxed);
         match one {
-            Ok(name) => done.extend(name),
+            Ok(name) => done.extend(name.map(|name| (i, name))),
             Err(Stop::Cancelled) => break,
             Err(Stop::Failed(failure)) => {
                 running

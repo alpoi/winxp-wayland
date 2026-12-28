@@ -1,0 +1,25 @@
+# Auto Arrange's insert mark, New Folder held in the cell of Wxyz's shortcut but beside its icon
+# (XP shows none only over the icon and label): at the cell's top, as it would go before it.
+include desktop-shortcut
+both click 600 300 right
+sleep 1
+both click 650 311
+sleep 1
+both click 500 405
+sleep 1.5
+both down 120 20
+sleep 0.2
+both move 130 60
+both move 86 170
+both move 84 180
+sleep 1
+diff mark 80 150 100 100
+undo both move 120 22
+undo both up 120 20
+undo sleep 0.5
+undo both click 600 300 right
+undo sleep 1
+undo both click 650 311
+undo sleep 1
+undo both click 500 405
+undo sleep 1
