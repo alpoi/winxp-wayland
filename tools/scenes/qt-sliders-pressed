@@ -1,0 +1,15 @@
+# As qt-sliders, with the button held down on the first control's thumb.
+xp probe controls sliders
+vm run qt-test controls sliders
+sleep 2
+both move 700 560
+sleep 0.5
+xp down 163 155
+vm down 295 236
+sleep 1
+diff channel 113 150 150 18 --at 245,231
+diff disabled 113 229 150 70 --at 245,310
+undo xp up 163 155
+undo vm up 295 236
+undo xp probe controls sliders close
+undo vm kill qt-test

@@ -3,9 +3,9 @@
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
   qt-test notepad    Notepad's window: its menu bar over an empty text edit
-  qt-test controls [combo|tabs]
-                     scroll bars and progress bars, combo boxes, or tab widgets, as
-                     xp.sh probe controls [combo|tabs] opens
+  qt-test controls [combo|tabs|spin|sliders]
+                     scroll bars and progress bars, or combo boxes, tab widgets, spin boxes
+                     or sliders, as xp.sh probe controls [...] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -38,6 +38,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollBar,
+    QSlider,
+    QSpinBox,
     QTabWidget,
     QWidget,
 )
@@ -49,6 +51,8 @@ if args not in (
     ["controls"],
     ["controls", "combo"],
     ["controls", "tabs"],
+    ["controls", "spin"],
+    ["controls", "sliders"],
     ["settings"],
 ):
     sys.exit(__doc__.strip())
@@ -229,6 +233,62 @@ def tab_controls():
     return win
 
 
+def spin_controls():
+    # As probe.c's spin set: 0..10, between its limits, at the upper one, disabled, and taller.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    items = []
+    for x, y, w, h, value, disabled in [
+        (10, 10, 60, 20, 5, False),
+        (90, 10, 60, 20, 10, False),
+        (170, 10, 60, 20, 5, True),
+        (10, 50, 60, 23, 5, False),
+        (90, 50, 100, 31, 0, False),
+    ]:
+        box = QSpinBox()
+        box.setRange(0, 10)
+        box.setValue(value)
+        box.setEnabled(not disabled)
+        items.append((box, x, y, w, h))
+    place(win, items)
+    win.setFocus()
+    return win
+
+
+def slider_controls():
+    # As probe.c's sliders set: 0..10. A vertical trackbar's least value is at its top.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    across, down = Qt.Orientation.Horizontal, Qt.Orientation.Vertical
+    below, above = QSlider.TickPosition.TicksBelow, QSlider.TickPosition.TicksAbove
+    both, none = QSlider.TickPosition.TicksBothSides, QSlider.TickPosition.NoTicks
+    items = []
+    for orientation, ticks, x, y, w, h, interval, value, disabled in [
+        (across, below, 10, 10, 150, 30, 1, 3, False),
+        (across, above, 170, 10, 150, 30, 1, 7, False),
+        (across, both, 10, 50, 150, 40, 2, 0, False),
+        (across, none, 170, 50, 150, 30, 1, 10, False),
+        (across, below, 10, 100, 150, 30, 1, 3, True),
+        (across, none, 10, 140, 150, 30, 1, 3, True),
+        (down, below, 180, 90, 30, 80, 1, 3, False),
+        (down, above, 230, 90, 30, 80, 1, 7, False),
+        (down, none, 280, 90, 30, 80, 1, 5, False),
+    ]:
+        slider = QSlider(orientation)
+        slider.setRange(0, 10)
+        slider.setTickPosition(ticks)
+        slider.setTickInterval(interval)
+        slider.setInvertedAppearance(orientation == down)
+        slider.setValue(value)
+        slider.setEnabled(not disabled)
+        items.append((slider, x, y, w, h))
+    place(win, items)
+    win.setFocus()
+    return win
+
+
 def progress(value, orientation=Qt.Orientation.Horizontal):
     bar = QProgressBar()
     bar.setOrientation(orientation)
@@ -255,6 +315,10 @@ def settings():
     print("combo box size hint", box.sizeHint().toTuple(), "editable", end=" ")
     box.setEditable(True)
     print(box.sizeHint().toTuple())
+    print("spin box size hint", QSpinBox().sizeHint().toTuple())
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+    print("slider size hint", slider.sizeHint().toTuple())
     palette = app.palette()
     for role in ("Window", "Base", "Text", "Button", "Highlight", "ToolTipBase"):
         print(role, palette.color(getattr(QPalette.ColorRole, role)).name())
@@ -264,10 +328,13 @@ app = QApplication([sys.argv[0]])
 if args[0] == "settings":
     settings()
     sys.exit()
-if args == ["controls", "combo"]:
-    win = combo_controls()
-elif args == ["controls", "tabs"]:
-    win = tab_controls()
+if args[1:]:
+    win = {
+        "combo": combo_controls,
+        "tabs": tab_controls,
+        "spin": spin_controls,
+        "sliders": slider_controls,
+    }[args[1]]()
 else:
     win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()
 win.show()

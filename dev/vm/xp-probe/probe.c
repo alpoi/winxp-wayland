@@ -30,8 +30,10 @@
  *                              (spacing, origin, colours); a tab control's, its display area
  *   controls [SET] [close]     open (or close) a window of common controls at fixed values,
  *                              and print its tree as windows HWND does. SET: bars (scroll
- *                              bars and progress bars, the default), combo (combo boxes) or
- *                              tabs (tab controls with pages)
+ *                              bars and progress bars, the default), combo (combo boxes),
+ *                              tabs (tab controls with pages), spin (edits with up-down
+ *                              controls) or sliders (trackbars, each one's thumb and channel
+ *                              printed first)
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
  *                              forward, as a background program: XP refuses while the user
  *                              works elsewhere, and flashes its button
@@ -926,8 +928,9 @@ static void cmd_items(int argc, WCHAR **argv) {
  * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
  * window with a client area of 330x175. Its own thread runs the window, as the main one waits
  * on the serial port. Positions are in the client area. */
-enum { SET_BARS, SET_COMBO, SET_TABS, SET_COUNT };
-static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs"};
+enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_COUNT };
+static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs", L"spin",
+                                                     L"sliders"};
 
 static const struct {
     int set;
@@ -936,7 +939,9 @@ static const struct {
     int x, y, w, h;
     /* A scroll bar's range is 0..max; a progress bar's 0..100, its page 0. A combo box's pos is
      * its selected item, its max 1 to disable it, its h the dropped list's bottom. A tab
-     * control's page is its number of tabs, its pos the selected one, its max 1 to disable it. */
+     * control's page is its number of tabs, its pos the selected one, its max 1 to disable it.
+     * An up-down control (an edit's buddy) and a trackbar are 0..10, a trackbar's page the
+     * ticks' frequency, max 1 to disable them. */
     int max, page, pos;
 } controls[] = {
     {SET_BARS, L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
@@ -962,6 +967,24 @@ static const struct {
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 10, 310, 75, 0, 3, 1},
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 92, 150, 73, 0, 2, 0},
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 170, 92, 150, 73, 1, 2, 1},
+    /* Edits in Tahoma 8pt with an up-down control inside their right edge, as a property
+     * sheet's: between its limits, at the upper one, disabled, and taller. */
+    {SET_SPIN, UPDOWN_CLASSW, 0, 10, 10, 60, 20, 0, 0, 5},
+    {SET_SPIN, UPDOWN_CLASSW, 0, 90, 10, 60, 20, 0, 0, 10},
+    {SET_SPIN, UPDOWN_CLASSW, 0, 170, 10, 60, 20, 1, 0, 5},
+    {SET_SPIN, UPDOWN_CLASSW, 0, 10, 50, 60, 23, 0, 0, 5},
+    {SET_SPIN, UPDOWN_CLASSW, 0, 90, 50, 100, 31, 0, 0, 0},
+    /* Trackbars, across with ticks below, above, on both sides and none, one disabled; and
+     * down with ticks right, left and none. */
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS, 10, 10, 150, 30, 0, 1, 3},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_TOP, 170, 10, 150, 30, 0, 1, 7},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_BOTH, 10, 50, 150, 40, 0, 2, 0},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_BOTH | TBS_NOTICKS, 170, 50, 150, 30, 0, 1, 10},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS, 10, 100, 150, 30, 1, 1, 3},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_BOTH | TBS_NOTICKS, 10, 140, 150, 30, 1, 1, 3},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_VERT, 180, 90, 30, 80, 0, 1, 3},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_VERT | TBS_LEFT, 230, 90, 30, 80, 0, 1, 7},
+    {SET_SLIDERS, TRACKBAR_CLASSW, TBS_VERT | TBS_BOTH | TBS_NOTICKS, 280, 90, 30, 80, 0, 1, 5},
 };
 static const WCHAR *const combo_items[] = {L"Hello", L"World", L"Notepad", L"Calculator"};
 static const WCHAR *const tab_names[] = {L"General", L"Advanced", L"Options"};
@@ -1001,9 +1024,42 @@ static LRESULT CALLBACK controls_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 
+/* Up-down control I and its edit, the edit made first and given I's rect. */
+static void spin(unsigned i, HWND parent, HFONT font) {
+    HINSTANCE inst = GetModuleHandleW(NULL);
+    HWND edit = CreateWindowExW(WS_EX_CLIENTEDGE, WC_EDITW, NULL,
+                                WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, controls[i].x,
+                                controls[i].y, controls[i].w, controls[i].h, parent, NULL, inst,
+                                NULL);
+    HWND updown;
+    SendMessageW(edit, WM_SETFONT, (WPARAM)font, FALSE);
+    updown = CreateWindowExW(0, UPDOWN_CLASSW, NULL,
+                             WS_CHILD | WS_VISIBLE | UDS_ALIGNRIGHT | UDS_SETBUDDYINT |
+                                 UDS_ARROWKEYS,
+                             0, 0, 0, 0, parent, NULL, inst, NULL);
+    SendMessageW(updown, UDM_SETBUDDY, (WPARAM)edit, 0);
+    SendMessageW(updown, UDM_SETRANGE32, 0, 10);
+    SendMessageW(updown, UDM_SETPOS32, 0, controls[i].pos);
+    if (controls[i].max) {
+        EnableWindow(edit, FALSE);
+        EnableWindow(updown, FALSE);
+    }
+}
+
+/* A trackbar's thumb and channel, in its own client area (the channel's as if horizontal). */
+static void slider_rects(HWND c) {
+    RECT t, ch;
+    SendMessageW(c, TBM_GETTHUMBRECT, 0, (LPARAM)&t);
+    SendMessageW(c, TBM_GETCHANNELRECT, 0, (LPARAM)&ch);
+    say(L"slider thumb %d,%d %dx%d channel %d,%d %dx%d\n", (int)t.left, (int)t.top,
+        (int)(t.right - t.left), (int)(t.bottom - t.top), (int)ch.left, (int)ch.top,
+        (int)(ch.right - ch.left), (int)(ch.bottom - ch.top));
+}
+
 static DWORD WINAPI controls_thread(LPVOID ready) {
     INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES |
-                                                     ICC_TAB_CLASSES};
+                                                     ICC_TAB_CLASSES | ICC_UPDOWN_CLASS |
+                                                     ICC_BAR_CLASSES};
     WNDCLASSW wc = {0};
     RECT r = {0, 0, 330, 175};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1026,6 +1082,10 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
     for (i = 0; i < sizeof controls / sizeof *controls; i++) {
         HWND c;
         if (controls[i].set != controls_set) continue;
+        if (!lstrcmpW(controls[i].cls, UPDOWN_CLASSW)) {
+            spin(i, controls_win, font);
+            continue;
+        }
         c = CreateWindowExW(0, controls[i].cls, NULL,
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | controls[i].style, controls[i].x,
                             controls[i].y, controls[i].w, controls[i].h, controls_win, NULL,
@@ -1049,6 +1109,13 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
             SendMessageW(c, TCM_SETCURSEL, controls[i].pos, 0);
             if (controls[i].max) EnableWindow(c, FALSE);
             tab_page(c, controls_win);
+        } else if (!lstrcmpW(controls[i].cls, TRACKBAR_CLASSW)) {
+            SendMessageW(c, TBM_SETRANGE, FALSE, MAKELPARAM(0, 10));
+            if (!(controls[i].style & TBS_NOTICKS))
+                SendMessageW(c, TBM_SETTICFREQ, controls[i].page, 0);
+            SendMessageW(c, TBM_SETPOS, TRUE, controls[i].pos);
+            if (controls[i].max) EnableWindow(c, FALSE);
+            slider_rects(c);
         } else if (!controls[i].page) {
             SendMessageW(c, PBM_SETRANGE32, 0, 100);
             SendMessageW(c, PBM_SETPOS, controls[i].pos, 0);

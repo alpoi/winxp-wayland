@@ -1,0 +1,13 @@
+# As qt-spin, with the pointer on the first control's up button, which is hot.
+xp probe controls spin
+vm run qt-test controls spin
+sleep 2
+both move 700 560
+sleep 0.5
+xp move 163 144
+vm move 295 225
+sleep 1
+diff buttons 154 139 19 5 --at 286,220
+diff glyphs 154 150 19 9 --at 286,231
+undo xp probe controls spin close
+undo vm kill qt-test

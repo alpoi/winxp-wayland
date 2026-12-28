@@ -5,6 +5,7 @@
 #include "luna.h"
 
 #include <QAbstractButton>
+#include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QFrame>
 #include <QGroupBox>
@@ -14,12 +15,14 @@
 #include <QPainter>
 #include <QProxyStyle>
 #include <QScrollBar>
+#include <QSlider>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
 
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -33,6 +36,18 @@ const QColor editBorder(0x7f, 0x9d, 0xb9);
 // [Combobox] BorderColor and FillColor, disabled: the outline, and a ring inside it.
 const QColor comboDisabledBorder(0xc9, 0xc7, 0xba);
 const QColor comboDisabledFill(0xf5, 0xf4, 0xea);
+
+// [TrackBar.Tics] Color.
+const QColor sliderTick(0xa1, 0xa1, 0x92);
+
+// Widgets with hot states, which need hover events.
+bool hasHotState(const QWidget *widget)
+{
+    return qobject_cast<const QAbstractButton *>(widget) ||
+           qobject_cast<const QComboBox *>(widget) || qobject_cast<const QScrollBar *>(widget) ||
+           qobject_cast<const QTabBar *>(widget) ||
+           qobject_cast<const QAbstractSpinBox *>(widget) || qobject_cast<const QSlider *>(widget);
+}
 
 // A frame of a part's bitmap for the option's state, in luna.msstyles' order: normal, hot,
 // pressed, disabled.
@@ -76,9 +91,7 @@ public:
     void polish(QWidget *widget) override
     {
         QProxyStyle::polish(widget);
-        // Hot states need hover events.
-        if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
-            qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
+        if (hasHotState(widget))
             widget->setAttribute(Qt::WA_Hover);
         // A menu draws its own shadow, beyond its right and bottom edges.
         if (auto menu = qobject_cast<QMenu *>(widget)) {
@@ -93,13 +106,15 @@ public:
         if (auto edit = qobject_cast<QLineEdit *>(widget)) {
             if (qobject_cast<QComboBox *>(edit->parentWidget()))
                 edit->setTextMargins(1, -2, 0, 0);
+            // A spin box's puts it 3px further in, 1px higher.
+            if (qobject_cast<QAbstractSpinBox *>(edit->parentWidget()))
+                edit->setTextMargins(3, -2, 0, 0);
         }
     }
 
     void unpolish(QWidget *widget) override
     {
-        if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget) ||
-            qobject_cast<QScrollBar *>(widget) || qobject_cast<QTabBar *>(widget))
+        if (hasHotState(widget))
             widget->setAttribute(Qt::WA_Hover, false);
         if (auto menu = qobject_cast<QMenu *>(widget)) {
             menu->setAttribute(Qt::WA_TranslucentBackground, false);
@@ -148,9 +163,10 @@ public:
                     proxy()->drawPrimitive(PE_FrameLineEdit, option, painter, widget);
                     return;
                 }
-                // A disabled combo box's edit is the window's colour, as XP's.
+                // A disabled combo box's or spin box's edit is the window's colour, as XP's.
                 if (!(option->state & State_Enabled) && widget &&
-                    qobject_cast<const QComboBox *>(widget->parentWidget())) {
+                    (qobject_cast<const QComboBox *>(widget->parentWidget()) ||
+                     qobject_cast<const QAbstractSpinBox *>(widget->parentWidget()))) {
                     painter->fillRect(option->rect, option->palette.brush(QPalette::Window));
                     return;
                 }
@@ -288,6 +304,18 @@ public:
                     return;
             }
         }
+        if (control == CC_SpinBox) {
+            if (auto box = qstyleoption_cast<const QStyleOptionSpinBox *>(option)) {
+                if (spinBox(box, painter))
+                    return;
+            }
+        }
+        if (control == CC_Slider) {
+            if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option)) {
+                if (slider(bar, painter, widget))
+                    return;
+            }
+        }
         QProxyStyle::drawComplexControl(control, option, painter, widget);
     }
 
@@ -337,6 +365,15 @@ public:
             default:
                 break;
             }
+        }
+        if (control == CC_SpinBox) {
+            if (auto box = qstyleoption_cast<const QStyleOptionSpinBox *>(option))
+                return spinBoxRect(box, sub);
+        }
+        if (control == CC_Slider && lunaSliders()) {
+            if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
+                bar && (sub == SC_SliderGroove || sub == SC_SliderHandle))
+                return sliderRect(bar, sub);
         }
         return QProxyStyle::subControlRect(control, option, sub, widget);
     }
@@ -396,6 +433,11 @@ public:
             return 17;
         case PM_ScrollBarSliderMin:
             return ScrollThumbMin;
+        case PM_SliderLength:
+            return SliderBreadth;
+        case PM_SliderThickness:
+        case PM_SliderControlThickness:
+            return SliderLength;
         case PM_TabBarBaseOverlap:
             // The pane starts 2px above the tabs' bottom, under the selected one.
             return TabGrow;
@@ -427,6 +469,22 @@ public:
             // Tahoma 8pt. Across, the text 4px in, then 1px, the gap, the button and the border.
             return {contents.width() + 4 + 1 + 2 + ComboButtonWidth + 1,
                     option->fontMetrics.height() + 8};
+        }
+        if (type == CT_SpinBox) {
+            // An edit for its font, 20px tall for Tahoma 8pt, its text 5px in, and the buttons.
+            auto box = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
+            const bool buttons = !box || box->buttonSymbols != QAbstractSpinBox::NoButtons;
+            return {contents.width() + 5 + 3 + (buttons ? ComboButtonWidth : 0),
+                    option->fontMetrics.height() + 7};
+        }
+        if (type == CT_Slider && lunaSliders()) {
+            // Room for the thumb and its ticks, 30px with ticks below, as XP's dialogs give it.
+            if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option)) {
+                const int across = sliderThumbY(bar) + SliderLength +
+                                   (bar->tickPosition & QSlider::TicksBelow ? 6 : 2);
+                return bar->orientation == Qt::Horizontal ? QSize(contents.width(), across)
+                                                          : QSize(across, contents.height());
+            }
         }
         if (type == CT_MenuItem) {
             if (auto item = qstyleoption_cast<const QStyleOptionMenuItem *>(option))
@@ -782,6 +840,205 @@ private:
 
     static constexpr int ChunkSize = 6;
     static constexpr int ChunkStep = 8;
+
+    // An edit with an up-down control inside its right edge (UDS_ALIGNRIGHT), as XP's dialogs
+    // use: a 1px border, the buttons SM_CXVSCROLL wide inside it, each half the height, rounded
+    // down. The edit gets the rest.
+    QRect spinBoxRect(const QStyleOptionSpinBox *box, SubControl sub) const
+    {
+        const int border = box->frame ? 1 : 0;
+        const QRect r = box->rect;
+        const QRect in = r.adjusted(border, border, -border, -border);
+        const bool buttons = box->buttonSymbols != QAbstractSpinBox::NoButtons;
+        const int width = buttons ? ComboButtonWidth : 0;
+        const int height = in.height() / 2;
+        QRect part;
+        switch (sub) {
+        case SC_SpinBoxFrame:
+            return r;
+        case SC_SpinBoxUp:
+            part = QRect(in.right() + 1 - width, in.y(), width, height);
+            break;
+        case SC_SpinBoxDown:
+            part = QRect(in.right() + 1 - width, in.bottom() + 1 - height, width, height);
+            break;
+        case SC_SpinBoxEditField:
+            part = in.adjusted(0, 0, -width, 0);
+            break;
+        default:
+            return {};
+        }
+        return visualRect(box->direction, r, part);
+    }
+
+    // [Spin.Up], stretched, and [Spin.Down], tiled: 4 frames of 15x16 (normal, hot, pressed,
+    // disabled) within SizingMargins 4, their 7x6 glyphs (the same frames) centred, rounded
+    // down. At an odd height the window's colour shows between them. XP's buttons look the same
+    // at the range's ends, and disabled the edit is the window's colour in the same border.
+    bool spinBox(const QStyleOptionSpinBox *box, QPainter *painter) const
+    {
+        if (luna::frame(QStringLiteral("spin-up"), 0, 4).isNull())
+            return false;
+        const bool enabled = box->state & State_Enabled;
+        const QBrush window = box->palette.brush(QPalette::Window);
+        if (box->frame)
+            painter->fillRect(box->rect, editBorder);
+        painter->fillRect(box->frame ? box->rect.adjusted(1, 1, -1, -1) : box->rect,
+                          enabled ? box->palette.brush(QPalette::Base) : window);
+        if (box->buttonSymbols == QAbstractSpinBox::NoButtons)
+            return true;
+        const QRect up = spinBoxRect(box, SC_SpinBoxUp);
+        const QRect down = spinBoxRect(box, SC_SpinBoxDown);
+        painter->fillRect(up.united(down), window);
+        for (auto [sub, r, name] : {std::tuple{SC_SpinBoxUp, up, QStringLiteral("spin-up")},
+                                    std::tuple{SC_SpinBoxDown, down, QStringLiteral("spin-down")}}) {
+            int index = 0;
+            if (!enabled)
+                index = 3;
+            else if (box->activeSubControls & sub)
+                index = box->state & State_Sunken ? 2 : box->state & State_MouseOver ? 1 : 0;
+            luna::draw(painter, r, name, index, 4, QMargins(4, 4, 4, 4), sub == SC_SpinBoxDown);
+            const QImage glyph = luna::frame(name + QStringLiteral("-glyph"), index, 4);
+            painter->drawImage(r.x() + (r.width() - glyph.width()) / 2,
+                               r.y() + (r.height() - glyph.height()) / 2, glyph);
+        }
+        return true;
+    }
+
+    // A trackbar's thumb, along the bar and across it, and how far the channel's ends are from
+    // the bar's.
+    static constexpr int SliderBreadth = 11;
+    static constexpr int SliderLength = 22;
+    static constexpr int SliderChannelX = 8;
+
+    static bool lunaSliders()
+    {
+        return !luna::frame(QStringLiteral("slider-track"), 0, 1).isNull();
+    }
+
+    // Where the thumb starts across the bar: below the ticks above it (or right of those left).
+    static int sliderThumbY(const QStyleOptionSlider *bar)
+    {
+        return bar->tickPosition & QSlider::TicksAbove ? 10 : 2;
+    }
+
+    // How far along the bar the thumb is at a value, from the channel's start (MulDiv).
+    static int sliderPosition(const QStyleOptionSlider *bar, qint64 value)
+    {
+        const int length = bar->orientation == Qt::Horizontal ? bar->rect.width()
+                                                              : bar->rect.height();
+        const int span = qMax(0, length - 2 * SliderChannelX - SliderBreadth);
+        const qint64 range = qint64(bar->maximum) - bar->minimum;
+        value -= bar->minimum;
+        return mulDiv(span, bar->upsideDown ? range - value : value, range);
+    }
+
+    // A trackbar's parts as Win32's (TBM_GETTHUMBRECT, TBM_GETCHANNELRECT), placed from the
+    // bar's top or left, however thick it is: the thumb, and the 4px channel, through the
+    // middle of the thumb less its point.
+    static QRect sliderRect(const QStyleOptionSlider *bar, SubControl sub)
+    {
+        const QRect r = bar->rect;
+        const bool horizontal = bar->orientation == Qt::Horizontal;
+        int along, length, across, thickness;
+        if (sub == SC_SliderHandle) {
+            along = SliderChannelX + sliderPosition(bar, bar->sliderPosition);
+            length = SliderBreadth;
+            across = sliderThumbY(bar);
+            thickness = SliderLength;
+        } else {
+            along = SliderChannelX;
+            length = (horizontal ? r.width() : r.height()) - 2 * SliderChannelX;
+            across = sliderThumbY(bar) + (bar->tickPosition == QSlider::TicksBelow   ? 8
+                                          : bar->tickPosition == QSlider::TicksAbove ? 10
+                                                                                     : 9);
+            thickness = 4;
+        }
+        return horizontal ? QRect(r.x() + along, r.y() + across, length, thickness)
+                          : QRect(r.x() + across, r.y() + along, thickness, length);
+    }
+
+    // [TrackBar]: the channel ([TrackBar.Track], 5x5 within SizingMargins 2, stretched); the
+    // ticks, 1px away from the thumb and 3px long, 4px at the range's ends, at the middle of
+    // the thumb's places; and the thumb, 5 frames (normal, hot, pressed, focused, disabled):
+    // pointing at the ticks, 11x21 at its true size, or with ticks on both sides or none, a
+    // box tiled within SizingMargins 3, 4, 3, 4.
+    bool slider(const QStyleOptionSlider *bar, QPainter *painter, const QWidget *widget) const
+    {
+        if (!lunaSliders())
+            return false;
+        const bool horizontal = bar->orientation == Qt::Horizontal;
+        const QRect thumb = sliderRect(bar, SC_SliderHandle);
+        if (bar->subControls & SC_SliderGroove)
+            luna::draw(painter, sliderRect(bar, SC_SliderGroove), QStringLiteral("slider-track"),
+                       0, 1, QMargins(2, 2, 2, 2));
+        if (bar->subControls & SC_SliderTickmarks && bar->tickPosition != QSlider::NoTicks) {
+            const int before = sliderThumbY(bar) - 1;
+            const int after = sliderThumbY(bar) + SliderLength + 1;
+            auto tick = [&](qint64 value, int size) {
+                const int at = SliderChannelX + sliderPosition(bar, value) + SliderBreadth / 2;
+                auto line = [&](int across) {
+                    painter->fillRect(horizontal ? QRect(bar->rect.x() + at,
+                                                         bar->rect.y() + across, 1, size)
+                                                 : QRect(bar->rect.x() + across,
+                                                         bar->rect.y() + at, size, 1),
+                                      sliderTick);
+                };
+                if (bar->tickPosition & QSlider::TicksAbove)
+                    line(before - size);
+                if (bar->tickPosition & QSlider::TicksBelow)
+                    line(after);
+            };
+            // Without an interval, a single step, or a page if those are under 3px apart, as
+            // Qt's styles.
+            const qint64 range = qint64(bar->maximum) - bar->minimum;
+            const int span = qMax(1, sliderRect(bar, SC_SliderGroove).width() +
+                                         sliderRect(bar, SC_SliderGroove).height() - 4 -
+                                         SliderBreadth);
+            qint64 interval = bar->tickInterval;
+            if (interval <= 0)
+                interval = mulDiv(span, bar->singleStep, range) < 3 ? bar->pageStep
+                                                                    : bar->singleStep;
+            // No closer than a pixel.
+            interval = qMax(qMax(interval, qint64(1)), range / span);
+            tick(bar->minimum, 4);
+            for (qint64 value = bar->minimum + interval; value < bar->maximum; value += interval)
+                tick(value, 3);
+            tick(bar->maximum, 4);
+        }
+        if (bar->subControls & SC_SliderHandle) {
+            int index = 0;
+            if (!(bar->state & State_Enabled))
+                index = 4;
+            else if (bar->activeSubControls & SC_SliderHandle && bar->state & State_Sunken)
+                index = 2;
+            else if (bar->activeSubControls & SC_SliderHandle && bar->state & State_MouseOver)
+                index = 1;
+            else if (bar->state & State_HasFocus)
+                index = 3;
+            if (bar->tickPosition == QSlider::TicksAbove ||
+                bar->tickPosition == QSlider::TicksBelow) {
+                const bool below = bar->tickPosition == QSlider::TicksBelow;
+                painter->drawImage(thumb.topLeft(),
+                                   luna::frame(horizontal ? below ? QStringLiteral("slider-down")
+                                                                  : QStringLiteral("slider-up")
+                                               : below ? QStringLiteral("slider-right")
+                                                       : QStringLiteral("slider-left"),
+                                               index, 5));
+            } else {
+                luna::draw(painter, thumb,
+                           horizontal ? QStringLiteral("slider-horizontal")
+                                      : QStringLiteral("slider-vertical"),
+                           index, 5, QMargins(3, 3, 4, 4), true);
+            }
+        }
+        if (bar->state & State_HasFocus) {
+            QStyleOptionFocusRect focus;
+            focus.QStyleOption::operator=(*bar);
+            proxy()->drawPrimitive(PE_FrameFocusRect, &focus, painter, widget);
+        }
+        return true;
+    }
 
     // [Tab]: tabs on top, as a tab control's, when the bitmaps are there. Other shapes are the
     // Windows style's.

@@ -1,0 +1,14 @@
+# As qt-spin, with the button held down on the first control's down button.
+xp probe controls spin
+vm run qt-test controls spin
+sleep 2
+both move 700 560
+sleep 0.5
+xp down 163 153
+vm down 295 234
+sleep 1
+diff buttons 154 139 19 20 --at 286,220
+undo xp up 163 153
+undo vm up 295 234
+undo xp probe controls spin close
+undo vm kill qt-test

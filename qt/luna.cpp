@@ -29,16 +29,17 @@ const QImage &bitmap(const QString &name)
 
 // Fill map[at, at + to) with the source pixels first..first + count that `to` pixels take when
 // stretched as XP does: the pixel under each one's centre. A centre exactly on a boundary takes
-// the later pixel across, but the earlier one down: XP steps down in 16.16 fixed point, rounded
-// down (the scroll bar's thumb: its 12px middle stretched to 13 rows takes row 5 twice, to 23
-// columns column 6).
+// the later pixel across, but the earlier one down (the scroll bar's thumb: its 12px middle
+// stretched to 13 rows takes row 5 twice, to 23 columns column 6; a spin box's up button: its 8px
+// middle squeezed to 1 row takes row 3, to 2 rows 1 and 5). Down, XP steps in 16.16 fixed
+// point.
 void stretch(QList<int> &map, int at, int to, int first, int count, bool rows)
 {
     if (to <= 0)
         return;
     const qint64 step = (qint64(count) << 16) / to;
     for (int i = 0; i < to; ++i)
-        map[at + i] = first + (rows ? int((step / 2 + i * step) >> 16)
+        map[at + i] = first + (rows ? int((step / 2 + i * step - 1) >> 16)
                                     : (2 * i + 1) * count / (2 * to));
 }
 

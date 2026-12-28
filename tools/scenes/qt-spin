@@ -1,0 +1,16 @@
+# Up-down controls in edits (dev/vm/xp.sh probe controls spin) against spin boxes in Qt
+# (dev/vm/qt-test.py controls spin): between the limits, at the upper one, disabled, and taller.
+# labwc centres the window: its client area at 235,210, XP's at 103,129, so ours is 132,81
+# further. The taller ones' text is left out: XP's stays at the top, Qt centres it.
+xp probe controls spin
+vm run qt-test controls spin
+sleep 2
+both move 700 560
+sleep 1
+diff enabled 113 139 60 20 --at 245,220
+diff limit 193 139 60 20 --at 325,220
+diff disabled 273 139 60 20 --at 405,220
+diff tall 143 179 30 23 --at 275,260
+diff taller 223 179 70 31 --at 355,260
+undo xp probe controls spin close
+undo vm kill qt-test

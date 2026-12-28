@@ -1,0 +1,13 @@
+# As qt-sliders, with the pointer on the first control's thumb, which is hot.
+xp probe controls sliders
+vm run qt-test controls sliders
+sleep 2
+both move 700 560
+sleep 0.5
+xp move 163 160
+vm move 295 241
+sleep 1
+diff below 113 139 150 11 --at 245,220
+diff none 273 179 150 30 --at 405,260
+undo xp probe controls sliders close
+undo vm kill qt-test

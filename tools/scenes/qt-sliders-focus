@@ -1,0 +1,14 @@
+# As qt-sliders, after a click on the first control's thumb, which focuses it, the pointer
+# moved away.
+xp probe controls sliders
+vm run qt-test controls sliders
+sleep 2
+xp click 163 155
+vm click 295 236
+sleep 0.5
+both move 700 560
+sleep 1
+diff below 113 139 150 30 --at 245,220
+diff inside 114 140 148 28 --at 246,221
+undo xp probe controls sliders close
+undo vm kill qt-test

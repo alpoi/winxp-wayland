@@ -561,7 +561,18 @@ else
     "BLUE_TABITEMLEFT_BMP=tab-left.png" \
     "BLUE_TABITEMRIGHT_BMP=tab-right.png" \
     "BLUE_TABPANEEDGE_BMP=tab-pane.png" \
-    "BLUE_TABBACKGROUND_BMP=tab-body.png"
+    "BLUE_TABBACKGROUND_BMP=tab-body.png" \
+    "BLUE_SPINBUTTONBACKGROUNDUP_BMP=spin-up.png" \
+    "BLUE_SPINBUTTONBACKGROUNDDOWN_BMP=spin-down.png" \
+    "BLUE_SPINUPGLYPH_BMP=spin-up-glyph.png --transparent ff00ff" \
+    "BLUE_SPINDOWNGLYPH_BMP=spin-down-glyph.png --transparent ff00ff" \
+    "BLUE_SLIDERTRACK_BMP=slider-track.png" \
+    "BLUE_TRACKBARHORIZONTAL_BMP=slider-horizontal.png" \
+    "BLUE_TRACKBARVERTICAL_BMP=slider-vertical.png" \
+    "BLUE_TRACKBARUP13_BMP=slider-up.png --transparent f2f1e7" \
+    "BLUE_TRACKBARDOWN13_BMP=slider-down.png --transparent f2f1e7" \
+    "BLUE_TRACKBARLEFT13_BMP=slider-left.png --transparent f2f1e7" \
+    "BLUE_TRACKBARRIGHT13_BMP=slider-right.png --transparent f2f1e7"
   do
     save_luna "$QT_DIR" "$entry"
   done
