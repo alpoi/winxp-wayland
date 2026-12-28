@@ -126,10 +126,7 @@ fn css(dir: &Path) -> String {
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
-            None => eprintln!(
-                "winxp-shell: {} lacks {part} bitmaps; using look-alikes",
-                dir.display()
-            ),
+            None => log!("{} lacks {part} bitmaps; using look-alikes", dir.display()),
         }
     }
     css

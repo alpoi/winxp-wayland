@@ -118,7 +118,7 @@ pub fn caret(edit: &gtk::TextView) -> gtk::DrawingArea {
             };
             cr.rectangle(p.x().into(), p.y().into(), 1.0, at.height().into());
             if let Err(e) = cr.fill() {
-                eprintln!("winxp-shell: cannot draw the caret: {e}");
+                log!("cannot draw the caret: {e}");
             }
         }
     });

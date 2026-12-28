@@ -73,13 +73,13 @@ impl Toplevels {
     /// compositor lacks the protocol (or there's no Wayland), leaving the task list empty.
     pub fn connect(on_change: impl Fn(Change) + 'static) -> Option<Toplevels> {
         let conn = Connection::connect_to_env()
-            .map_err(|e| eprintln!("winxp-shell: no Wayland connection for the task list: {e}"))
+            .map_err(|e| log!("no Wayland connection for the task list: {e}"))
             .ok()?;
         let (globals, queue) = registry_queue_init::<State>(&conn).ok()?;
         let qh = queue.handle();
         globals
             .bind::<ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ())
-            .map_err(|e| eprintln!("winxp-shell: no task list: {e}"))
+            .map_err(|e| log!("no task list: {e}"))
             .ok()?;
         let seat = globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=1, ()).ok();
 
@@ -101,7 +101,7 @@ impl Toplevels {
                 return glib::ControlFlow::Break;
             };
             if !Toplevels(inner).dispatch(&on_change) {
-                eprintln!("winxp-shell: lost the task list's Wayland connection");
+                log!("lost the task list's Wayland connection");
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue
@@ -121,7 +121,7 @@ impl Toplevels {
                 && !matches!(&e, wayland_client::backend::WaylandError::Io(io)
                     if io.kind() == std::io::ErrorKind::WouldBlock)
             {
-                eprintln!("winxp-shell: task list: {e}");
+                log!("task list: {e}");
                 return false;
             }
             let mut state = self.0.state.borrow_mut();

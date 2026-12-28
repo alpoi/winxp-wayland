@@ -260,13 +260,13 @@ pub fn build(app: &gtk::Application) {
             // While an icon is renamed, its box has the focus, as XP's Edit takes it from the
             // list view: the icons show as they do when the desktop isn't active.
             if let Err(e) = draw(area, cr, &s, window.is_active() && s.rename.is_none()) {
-                eprintln!("winxp-shell: cannot draw the desktop: {e}");
+                log!("cannot draw the desktop: {e}");
             }
         }
     });
     let image = wallpaper_file().and_then(|path| {
         Pixbuf::from_file(&path)
-            .inspect_err(|e| eprintln!("winxp-shell: cannot load {}: {e}", path.display()))
+            .inspect_err(|e| log!("cannot load {}: {e}", path.display()))
             .ok()
     });
     area.connect_resize({
@@ -276,7 +276,7 @@ pub fn build(app: &gtk::Application) {
             let mut s = state.borrow_mut();
             s.grid = Some(Grid::new(width, height));
             s.wallpaper = wallpaper(&window, image.as_ref(), width, height)
-                .inspect_err(|e| eprintln!("winxp-shell: cannot draw the wallpaper: {e}"))
+                .inspect_err(|e| log!("cannot draw the wallpaper: {e}"))
                 .ok();
             arrange(area, &mut s);
         }
@@ -748,7 +748,7 @@ fn rename_file(state: &mut State, key: &str, text: &str) {
             state.items[i].key = new_key;
             state.items[i].file = Some(renamed);
         }
-        Err(e) => eprintln!("winxp-shell: cannot rename {}: {e}", file.uri()),
+        Err(e) => log!("cannot rename {}: {e}", file.uri()),
     }
 }
 
@@ -927,7 +927,7 @@ fn new_menu(
             Box::new(|| {
                 let file = new_file("New Folder", "");
                 file.make_directory(None::<&gio::Cancellable>)
-                    .map_err(|e| eprintln!("winxp-shell: cannot make {}: {e}", file.uri()))
+                    .map_err(|e| log!("cannot make {}: {e}", file.uri()))
                     .ok()
                     .map(|()| file)
             }),
@@ -966,7 +966,7 @@ fn new_menu(
                         None::<&gio::Cancellable>,
                         None,
                     )
-                    .map_err(|e| eprintln!("winxp-shell: cannot make {}: {e}", file.uri()))
+                    .map_err(|e| log!("cannot make {}: {e}", file.uri()))
                     .ok()
                     .map(|()| file)
             }),
@@ -1240,7 +1240,7 @@ fn watch(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
                 });
                 monitors.push(monitor);
             }
-            Err(e) => eprintln!("winxp-shell: cannot watch {}: {e}", dir.uri()),
+            Err(e) => log!("cannot watch {}: {e}", dir.uri()),
         }
     }
     state.borrow_mut()._monitors = monitors;
@@ -1266,7 +1266,7 @@ fn trash_full() -> bool {
     ) {
         Ok(info) => info.attribute_uint32("trash::item-count") > 0,
         Err(e) => {
-            eprintln!("winxp-shell: cannot count trash:///: {e}");
+            log!("cannot count trash:///: {e}");
             false
         }
     }
@@ -1356,7 +1356,7 @@ fn items() -> Vec<Item> {
     if let Err(e) = dir.make_directory_with_parents(None::<&gio::Cancellable>)
         && !e.matches(gio::IOErrorEnum::Exists)
     {
-        eprintln!("winxp-shell: cannot make {}: {e}", dir.uri());
+        log!("cannot make {}: {e}", dir.uri());
     }
     let mut own: Vec<Item> = match dir.enumerate_children(
         "standard::*,time::modified,time::modified-usec",
@@ -1369,7 +1369,7 @@ fn items() -> Vec<Item> {
             .filter_map(|info| file_item(&dir.child(info.name()), &info))
             .collect(),
         Err(e) => {
-            eprintln!("winxp-shell: cannot read {}: {e}", dir.uri());
+            log!("cannot read {}: {e}", dir.uri());
             Vec::new()
         }
     };
@@ -1456,7 +1456,7 @@ fn pixbuf(theme: &gtk::IconTheme, icon: &gio::Icon) -> Option<Pixbuf> {
         }
     };
     loaded
-        .inspect_err(|e| eprintln!("winxp-shell: cannot load {}: {e}", file.uri()))
+        .inspect_err(|e| log!("cannot load {}: {e}", file.uri()))
         .ok()
 }
 
@@ -1691,7 +1691,7 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
                 Ok((image, (ox, oy))) => {
                     source.set_icon(Some(&image), x as i32 - ox, y as i32 - oy);
                 }
-                Err(e) => eprintln!("winxp-shell: cannot draw the dragged icons: {e}"),
+                Err(e) => log!("cannot draw the dragged icons: {e}"),
             }
             s.drag = Some((i, (x, y)));
             let own = gdk::ContentProvider::for_bytes(ICON_MIME, &glib::Bytes::from_static(&[]));
@@ -2048,7 +2048,7 @@ fn move_into(file: &gio::File, target: &Target) {
     };
     glib::spawn_future_local(async move {
         if let Err(e) = moved.await {
-            eprintln!("winxp-shell: cannot move {uri}: {e}");
+            log!("cannot move {uri}: {e}");
         }
     });
 }

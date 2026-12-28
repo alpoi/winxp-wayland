@@ -130,7 +130,7 @@ impl Switcher {
             let n = windows.len();
             move |_, cr, w, h| {
                 if let Err(e) = draw(cr, w, h, n, selected.get()) {
-                    eprintln!("winxp-shell: cannot draw the task switcher: {e}");
+                    log!("cannot draw the task switcher: {e}");
                 }
             }
         });

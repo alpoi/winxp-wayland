@@ -134,7 +134,7 @@ impl XSettings {
         let manager = conn.intern_atom(false, b"MANAGER")?.reply()?.atom;
         let root = conn.setup().roots[screen].root;
         if conn.get_selection_owner(selection)?.reply()?.owner != x11rb::NONE {
-            eprintln!("winxp-xembed: another program is the XSETTINGS manager");
+            log!("another program is the XSETTINGS manager");
             return Ok(None);
         }
 
@@ -161,7 +161,7 @@ impl XSettings {
             if source.as_ref().and_then(|s| s.lookup(id, true)).is_some() {
                 schemas.push(gio::Settings::new(id));
             } else {
-                eprintln!("winxp-xembed: no GSettings schema {id}");
+                log!("no GSettings schema {id}");
             }
         }
         let settings = XSettings {
@@ -176,7 +176,7 @@ impl XSettings {
 
         conn.set_selection_owner(window, selection, CURRENT_TIME)?;
         if conn.get_selection_owner(selection)?.reply()?.owner != window {
-            eprintln!("winxp-xembed: another program is the XSETTINGS manager");
+            log!("another program is the XSETTINGS manager");
             conn.destroy_window(window)?;
             return Ok(None);
         }
@@ -200,7 +200,7 @@ impl XSettings {
 
     /// Another program took the selection: stop serving.
     pub fn lose(&self) {
-        eprintln!("winxp-xembed: another program took over XSETTINGS");
+        log!("another program took over XSETTINGS");
         self.lost.set(true);
     }
 

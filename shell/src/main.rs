@@ -3,6 +3,9 @@
 //! Runs as a single instance. Later invocations such as `winxp-shell --start-menu`
 //! (bound to keys in labwc's rc.xml) forward their arguments to the running instance.
 
+#[macro_use]
+mod log;
+
 mod all_programs;
 mod clock;
 mod columns;
@@ -101,10 +104,10 @@ fn main() -> glib::ExitCode {
             // For dev/vm/ctl tree: prints to the invoking process's stdout.
             Some("--tree") => cmdline.print_literal(&tree::dump()),
             Some("--lock" | "--task-manager") => {
-                eprintln!("winxp-shell: {} is not implemented yet", args[0]);
+                log!("{} is not implemented yet", args[0]);
             }
             Some(other) => {
-                eprintln!("winxp-shell: unknown option {other}");
+                log!("unknown option {other}");
                 return glib::ExitCode::FAILURE;
             }
         }
@@ -120,7 +123,7 @@ fn window_menu(tasks: &tasks::Tasks, args: &[String]) {
         Some("key") => tasks::MenuFrom::Keys,
         Some("icon") => tasks::MenuFrom::Icon,
         Some("title") => tasks::MenuFrom::Title,
-        _ => return eprintln!("winxp-shell: --window-menu needs key, icon or title, X and Y"),
+        _ => return log!("--window-menu needs key, icon or title, X and Y"),
     };
     let at: Vec<f64> = args[1..].iter().filter_map(|a| a.parse().ok()).collect();
     if let (&[x, y], Some(surface)) = (at.as_slice(), desktop::surface()) {
@@ -170,13 +173,13 @@ fn load_css() {
 
 pub fn launch_uri(uri: &str) {
     if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>) {
-        eprintln!("winxp-shell: cannot open {uri}: {e}");
+        log!("cannot open {uri}: {e}");
     }
 }
 
 pub fn spawn(command: &str) {
     if let Err(e) = glib::spawn_command_line_async(command) {
-        eprintln!("winxp-shell: cannot run {command}: {e}");
+        log!("cannot run {command}: {e}");
     }
 }
 
@@ -206,6 +209,6 @@ pub fn save_state(path: &std::path::Path, text: &str) {
         .map_err(|e| e.to_string())
         .and_then(|()| glib::file_set_contents(path, text.as_bytes()).map_err(|e| e.to_string()));
     if let Err(e) = saved {
-        eprintln!("winxp-shell: cannot save {}: {e}", path.display());
+        log!("cannot save {}: {e}", path.display());
     }
 }

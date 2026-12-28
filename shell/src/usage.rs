@@ -37,7 +37,7 @@ fn record(id: &str) {
 pub fn launch(app: &impl IsA<gio::AppInfo>) {
     let app = app.as_ref();
     if let Err(e) = app.launch(&[], None::<&gio::AppLaunchContext>) {
-        eprintln!("winxp-shell: cannot launch {}: {e}", app.name());
+        log!("cannot launch {}: {e}", app.name());
         return;
     }
     if let Some(id) = app.id() {

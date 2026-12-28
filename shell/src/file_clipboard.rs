@@ -24,7 +24,7 @@ pub fn set(clipboard: &gdk::Clipboard, files: &[gio::File], cut: bool) {
         gdk::ContentProvider::for_bytes(URI_LIST, &glib::Bytes::from_owned(list.into_bytes())),
     ]);
     if let Err(e) = clipboard.set_content(Some(&provider)) {
-        eprintln!("winxp-shell: cannot set the clipboard: {e}");
+        log!("cannot set the clipboard: {e}");
     }
 }
 
@@ -42,7 +42,7 @@ pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
     let (stream, mime) = clipboard
         .read_future(&[COPIED, URI_LIST], glib::Priority::DEFAULT)
         .await
-        .inspect_err(|e| eprintln!("winxp-shell: cannot read the clipboard: {e}"))
+        .inspect_err(|e| log!("cannot read the clipboard: {e}"))
         .ok()?;
     let out = gio::MemoryOutputStream::new_resizable();
     out.splice_future(
@@ -51,7 +51,7 @@ pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
         glib::Priority::DEFAULT,
     )
     .await
-    .inspect_err(|e| eprintln!("winxp-shell: cannot read the clipboard: {e}"))
+    .inspect_err(|e| log!("cannot read the clipboard: {e}"))
     .ok()?;
     let bytes = out.steal_as_bytes();
     let text = String::from_utf8_lossy(&bytes);
@@ -67,7 +67,7 @@ pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
 /// Empty the clipboard, as XP does once cut files are pasted.
 pub fn clear(clipboard: &gdk::Clipboard) {
     if let Err(e) = clipboard.set_content(None::<&gdk::ContentProvider>) {
-        eprintln!("winxp-shell: cannot empty the clipboard: {e}");
+        log!("cannot empty the clipboard: {e}");
     }
 }
 
@@ -89,7 +89,7 @@ pub async fn paste(files: Vec<gio::File>, cut: bool, into: Target) -> Vec<String
             .iter()
             .filter_map(|file| {
                 paste_one(file, cut, &into)
-                    .inspect_err(|e| eprintln!("winxp-shell: cannot paste {}: {e}", file.uri()))
+                    .inspect_err(|e| log!("cannot paste {}: {e}", file.uri()))
                     .ok()
                     .flatten()
             })

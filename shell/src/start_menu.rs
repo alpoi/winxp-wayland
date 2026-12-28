@@ -707,7 +707,7 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widg
             label,
             None,
             false,
-            |_| eprintln!("winxp-shell: Control Panel TODO"),
+            |_| log!("Control Panel TODO"),
         ),
         label,
     );

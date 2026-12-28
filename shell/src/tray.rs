@@ -261,7 +261,7 @@ pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
     let tip = Tip::new(&icons);
     connect_chevron(&area, &tip);
     let Some(connection) = connection else {
-        eprintln!("winxp-shell: no session bus, so no tray icons");
+        log!("no session bus, so no tray icons");
         return icons;
     };
     let tray = Rc::new(Tray {
@@ -284,7 +284,7 @@ pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
         glib::ControlFlow::Continue
     });
     if let Err(e) = serve(&tray) {
-        eprintln!("winxp-shell: can't serve {WATCHER}: {e}");
+        log!("can't serve {WATCHER}: {e}");
         return icons;
     }
     gio::bus_own_name_on_connection(
@@ -301,7 +301,7 @@ pub fn new(connection: Option<gio::DBusConnection>) -> gtk::Box {
                 None,
             );
         },
-        |_, name| eprintln!("winxp-shell: {name} is another program's, so no tray icons"),
+        |_, name| log!("{name} is another program's, so no tray icons"),
     );
     icons
 }
@@ -497,7 +497,7 @@ impl Item {
         let props = match reply {
             Ok(reply) => glib::VariantDict::new(Some(&reply.child_value(0))),
             Err(e) => {
-                eprintln!("winxp-shell: tray item {}{}: {e}", self.bus, self.path);
+                log!("tray item {}{}: {e}", self.bus, self.path);
                 return;
             }
         };
@@ -719,7 +719,7 @@ impl Item {
         {
             Ok(reply) => reply.child_value(1),
             Err(e) => {
-                eprintln!("winxp-shell: tray menu {}{path}: {e}", self.bus);
+                log!("tray menu {}{path}: {e}", self.bus);
                 return;
             }
         };

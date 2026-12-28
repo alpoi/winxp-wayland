@@ -247,7 +247,7 @@ fn save_history(command: &str, old: &[String]) {
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(&file, lines.join("\n") + "\n"));
     if let Err(e) = saved {
-        eprintln!("winxp-shell: cannot save {}: {e}", file.display());
+        log!("cannot save {}: {e}", file.display());
     }
 }
 

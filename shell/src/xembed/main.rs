@@ -18,6 +18,10 @@
 //!
 //! As an X client for the session's length, it's also the XSETTINGS manager (`xsettings.rs`).
 
+#[macro_use]
+#[path = "../log.rs"]
+mod log;
+
 mod xsettings;
 
 use std::cell::{Cell, RefCell};
@@ -95,7 +99,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("winxp-xembed: {e}");
+            log!("{e}");
             ExitCode::FAILURE
         }
     }
@@ -289,12 +293,12 @@ impl Tray {
             match self.conn.poll_for_event() {
                 Ok(Some(event)) => {
                     if let Err(e) = self.handle(event) {
-                        eprintln!("winxp-xembed: {e}");
+                        log!("{e}");
                     }
                 }
                 Ok(None) => break,
                 Err(e) => {
-                    eprintln!("winxp-xembed: the X server went away: {e}");
+                    log!("the X server went away: {e}");
                     self.main_loop.quit();
                     return;
                 }
@@ -314,7 +318,7 @@ impl Tray {
                 }
             }
             Event::SelectionClear(e) if e.owner == self.manager => {
-                eprintln!("winxp-xembed: another program took over the X11 tray");
+                log!("another program took over the X11 tray");
                 self.main_loop.quit();
             }
             Event::SelectionClear(e)
@@ -374,7 +378,7 @@ impl Tray {
                     ErrorKind::Window | ErrorKind::Match | ErrorKind::Drawable
                 ) =>
             {
-                eprintln!("winxp-xembed: {e:?}");
+                log!("{e:?}");
             }
             _ => {}
         }
@@ -385,7 +389,7 @@ impl Tray {
         if let Some(xsettings) = &self.xsettings
             && let Err(e) = xsettings.publish(&self.conn)
         {
-            eprintln!("winxp-xembed: {e}");
+            log!("{e}");
         }
         let _ = self.conn.flush();
     }
@@ -579,7 +583,7 @@ impl Icon {
             if let Some(icon) = weak.upgrade() {
                 icon.capture.take();
                 if let Err(e) = icon.capture() {
-                    eprintln!("winxp-xembed: reading icon {:#x}: {e}", icon.window);
+                    log!("reading icon {:#x}: {e}", icon.window);
                 }
                 if let Some(tray) = icon.tray.upgrade() {
                     tray.pump();
@@ -648,7 +652,7 @@ impl Icon {
             let connection = match connection {
                 Ok(connection) => connection,
                 Err(e) => {
-                    eprintln!("winxp-xembed: the session bus: {e}");
+                    log!("the session bus: {e}");
                     return;
                 }
             };
@@ -668,7 +672,7 @@ impl Icon {
             match icon.serve(&connection) {
                 Ok(registration) => item.registration = Some(registration),
                 Err(e) => {
-                    eprintln!("winxp-xembed: {e}");
+                    log!("{e}");
                     return;
                 }
             }
@@ -767,7 +771,7 @@ impl Icon {
             _ => None,
         };
         if let Some(Err(e)) = result {
-            eprintln!("winxp-xembed: {method} on icon {:#x}: {e}", self.window);
+            log!("{method} on icon {:#x}: {e}", self.window);
         }
     }
 

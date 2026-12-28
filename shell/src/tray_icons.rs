@@ -215,7 +215,7 @@ pub fn seen(id: &str, name: &str, png: Option<&[u8]>) {
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(&path, png));
     if let Err(e) = saved {
-        eprintln!("winxp-shell: cannot save {}: {e}", path.display());
+        log!("cannot save {}: {e}", path.display());
     }
 }
 

@@ -49,7 +49,7 @@ impl Idle {
                 match &idle.0 {
                     Some(inner) if inner.dispatch() => glib::ControlFlow::Continue,
                     _ => {
-                        eprintln!("winxp-shell: lost the idle watch's Wayland connection");
+                        log!("lost the idle watch's Wayland connection");
                         glib::ControlFlow::Break
                     }
                 }
@@ -68,13 +68,13 @@ impl Idle {
 impl Inner {
     fn connect(timeout: Duration) -> Option<Inner> {
         let conn = Connection::connect_to_env()
-            .map_err(|e| eprintln!("winxp-shell: no Wayland connection to watch for idle: {e}"))
+            .map_err(|e| log!("no Wayland connection to watch for idle: {e}"))
             .ok()?;
         let (globals, queue) = registry_queue_init::<State>(&conn).ok()?;
         let qh = queue.handle();
         let notifier = globals
             .bind::<ExtIdleNotifierV1, _, _>(&qh, 1..=1, ())
-            .map_err(|e| eprintln!("winxp-shell: can't tell when the user is idle: {e}"))
+            .map_err(|e| log!("can't tell when the user is idle: {e}"))
             .ok()?;
         let seat = globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=1, ()).ok()?;
         let notification =
@@ -96,7 +96,7 @@ impl Inner {
             && !matches!(&e, wayland_client::backend::WaylandError::Io(io)
                 if io.kind() == std::io::ErrorKind::WouldBlock)
         {
-            eprintln!("winxp-shell: idle watch: {e}");
+            log!("idle watch: {e}");
             return false;
         }
         let ok = queue.dispatch_pending(&mut self.state.borrow_mut()).is_ok();
