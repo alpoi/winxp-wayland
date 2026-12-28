@@ -3,9 +3,9 @@
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
   qt-test notepad    Notepad's window: its menu bar over an empty text edit
-  qt-test controls [combo|tabs|spin|sliders|list|tree|toolbar]
-                     scroll bars and progress bars, or combo boxes, tab widgets, spin boxes,
-                     sliders, list views, tree views or tool bars, as xp.sh probe controls [...] opens
+  qt-test controls [combo|tabs|tabs-side|spin|sliders|list|tree|toolbar]
+                     scroll bars and progress bars, or combo boxes, tab widgets (their
+                     tabs on top, or on the other sides), spin boxes, sliders, list views, tree views or tool bars, as xp.sh probe controls [...] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -62,6 +62,7 @@ if args not in (
     ["controls"],
     ["controls", "combo"],
     ["controls", "tabs"],
+    ["controls", "tabs-side"],
     ["controls", "spin"],
     ["controls", "sliders"],
     ["controls", "list"],
@@ -244,6 +245,39 @@ def tab_controls():
     place(win, items)
     # The window keeps the focus, as XP's: no tab control has it.
     win.setFocus()
+    return win
+
+
+def side_tab_controls():
+    # As probe.c's tabs-side set: tabs at the bottom, the middle and the first selected, and on the
+    # left and the right.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    items = []
+    for side, x, y, w, h, count, current in [
+        (QTabWidget.TabPosition.South, 10, 10, 170, 73, 3, 1),
+        (QTabWidget.TabPosition.South, 10, 92, 170, 73, 2, 0),
+        (QTabWidget.TabPosition.West, 190, 5, 60, 165, 3, 1),
+        (QTabWidget.TabPosition.East, 260, 5, 60, 165, 3, 1),
+    ]:
+        tabs = QTabWidget()
+        tabs.setTabPosition(side)
+        for name in ["General", "Advanced", "Options"][:count]:
+            tabs.addTab(QWidget(), name)
+        tabs.setCurrentIndex(current)
+        items.append((tabs, x, y, w, h))
+    place(win, items)
+    win.setFocus()
+    win.show()
+    # Each tab's item rect, less the room it has to grow into, as xp.sh probe items prints it.
+    for tabs, x, y, _, _ in items:
+        bar, page = tabs.tabBar(), tabs.currentWidget()
+        origin = page.mapTo(win, page.rect().topLeft())
+        print("display", origin.toTuple(), page.size().toTuple(), flush=True)
+        for i in range(bar.count()):
+            r = bar.tabRect(i).translated(bar.mapTo(win, bar.rect().topLeft()))
+            print(i, r.getRect(), flush=True)
     return win
 
 
@@ -565,6 +599,7 @@ if args[1:]:
     win = {
         "combo": combo_controls,
         "tabs": tab_controls,
+        "tabs-side": side_tab_controls,
         "spin": spin_controls,
         "sliders": slider_controls,
         "list": list_controls,

@@ -82,31 +82,40 @@ QImage frame(const QString &name, int index, int count)
 }
 
 bool draw(QPainter *painter, const QRect &rect, const QString &name, int index, int count,
-          const QMargins &sizing, bool tile)
+          const QMargins &sizing, bool tile, Side side)
 {
     if (rect.isEmpty())
         return true;
-    const QString key = QStringLiteral("winxp-luna-%1-%2-%3x%4")
+    const bool upright = side == Side::Top || side == Side::Bottom;
+    const QSize size = upright ? rect.size() : rect.size().transposed();
+    const QString key = QStringLiteral("winxp-luna-%1-%2-%3x%4-%5")
                             .arg(name)
                             .arg(index)
-                            .arg(rect.width())
-                            .arg(rect.height());
+                            .arg(size.width())
+                            .arg(size.height())
+                            .arg(int(side));
     QPixmap pixmap;
     if (!QPixmapCache::find(key, &pixmap)) {
         const QImage source = frame(name, index, count);
         if (source.isNull())
             return false;
-        const QList<int> xs = fit(source.width(), rect.width(), sizing.left(), sizing.right(),
+        const QList<int> xs = fit(source.width(), size.width(), sizing.left(), sizing.right(),
                                     tile, false);
-        const QList<int> ys = fit(source.height(), rect.height(), sizing.top(), sizing.bottom(),
+        const QList<int> ys = fit(source.height(), size.height(), sizing.top(), sizing.bottom(),
                                     tile, true);
-        QImage out(rect.size(), QImage::Format_ARGB32_Premultiplied);
+        QImage out(size, QImage::Format_ARGB32_Premultiplied);
         for (int y = 0; y < out.height(); ++y) {
             const auto *in = reinterpret_cast<const QRgb *>(source.constScanLine(ys[y]));
             auto *line = reinterpret_cast<QRgb *>(out.scanLine(y));
             for (int x = 0; x < out.width(); ++x)
                 line[x] = in[xs[x]];
         }
+        if (!upright)
+            out = out.transformed(QTransform().rotate(90));
+        if (side == Side::Bottom)
+            out = out.flipped(Qt::Vertical);
+        else if (side == Side::Left)
+            out = out.flipped(Qt::Horizontal);
         pixmap = QPixmap::fromImage(out);
         QPixmapCache::insert(key, pixmap);
     }

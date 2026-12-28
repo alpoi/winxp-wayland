@@ -527,17 +527,17 @@ public:
     {
         switch (element) {
         case SE_TabWidgetTabContents:
-            // A property sheet's page: on the pane, 4px in from its sides and bottom, 2px
-            // below its top (the tab control's display area).
+            // A property sheet's page: on the tab control's display area.
             if (auto frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame *>(option)) {
-                if (lunaTabs(frame->shape))
-                    return proxy()->subElementRect(SE_TabWidgetTabPane, option, widget)
-                        .adjusted(4, 2, -4, -4);
+                if (lunaTabs())
+                    return tabContents(
+                        proxy()->subElementRect(SE_TabWidgetTabPane, option, widget),
+                        frame->shape);
             }
             break;
         case SE_TabBarTabText:
             if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option)) {
-                if (lunaTabs(tab->shape))
+                if (lunaTabs())
                     return tabText(tab);
             }
             break;
@@ -551,12 +551,16 @@ public:
                     const QWidget *widget) const override
     {
         if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option);
-            tab && lunaTabs(tab->shape)) {
-            // A tab is its text's size and 12 across, 5 down (TCM_GETITEMRECT).
+            tab && lunaTabs()) {
+            // A tab is its text's size and 12 along, 5 across, or 7 on the left and right
+            // (TCM_GETITEMRECT).
             if (metric == PM_TabBarTabHSpace)
                 return 12;
             if (metric == PM_TabBarTabVSpace)
-                return 5;
+                return sideways(tab->shape) ? 7 : 5;
+            // Asked with an option that has only the shape, to place a tab widget's pane.
+            if (metric == PM_TabBarBaseOverlap)
+                return tabOverlap(tab->shape);
         }
         switch (metric) {
         case PM_TreeViewIndentation:
@@ -584,9 +588,6 @@ public:
         case PM_SliderThickness:
         case PM_SliderControlThickness:
             return SliderLength;
-        case PM_TabBarBaseOverlap:
-            // The pane starts 2px above the tabs' bottom, under the selected one.
-            return TabGrow;
         case PM_MenuPanelWidth:
             // The border is drawn with the panel (menuPanel), as part of the margins.
             return 0;
@@ -682,13 +683,10 @@ public:
             return {contents.width() + 2 * MenuBarItemHMargin, MenuBarItemHeight};
         }
         if (type == CT_TabBarTab) {
-            // Room for the selected tab to grow into: above and below each tab, and beside
-            // the first and the last.
+            // Room for the selected tab to grow into (tabItem).
             if (auto tab = qstyleoption_cast<const QStyleOptionTab *>(option);
-                tab && lunaTabs(tab->shape)) {
-                const QRect item = tabItem(tab);
-                return contents + QSize(tab->rect.width() - item.width(), 2 * TabGrow);
-            }
+                tab && lunaTabs())
+                return contents + (tab->rect.size() - tabItem(tab).size());
         }
         return QProxyStyle::sizeFromContents(type, option, contents, widget);
     }
@@ -1514,36 +1512,98 @@ private:
         return true;
     }
 
-    // [Tab]: tabs on top, as a tab control's, when the bitmaps are there. Other shapes are the
-    // Windows style's.
-    static bool lunaTabs(QTabBar::Shape shape)
+    // [Tab]: a tab control's tabs, when the bitmaps are there.
+    static bool lunaTabs()
     {
-        return (shape == QTabBar::RoundedNorth || shape == QTabBar::TriangularNorth) &&
-               !luna::frame(QStringLiteral("tab"), 0, 5).isNull();
+        return !luna::frame(QStringLiteral("tab"), 0, 5).isNull();
     }
 
-    // The selected tab grows by this much up, down and sideways, over its neighbours and the
-    // pane's top edge.
+    // The side of the pane the tabs are on. XP draws a tab control's tabs elsewhere than on top
+    // from the same bitmaps, not turned (and on the left and right without their text), so those
+    // here are the top's, turned.
+    static luna::Side tabSide(QTabBar::Shape shape)
+    {
+        switch (shape) {
+        case QTabBar::RoundedSouth:
+        case QTabBar::TriangularSouth:
+            return luna::Side::Bottom;
+        case QTabBar::RoundedWest:
+        case QTabBar::TriangularWest:
+            return luna::Side::Left;
+        case QTabBar::RoundedEast:
+        case QTabBar::TriangularEast:
+            return luna::Side::Right;
+        default:
+            return luna::Side::Top;
+        }
+    }
+
+    static bool sideways(QTabBar::Shape shape)
+    {
+        const luna::Side side = tabSide(shape);
+        return side == luna::Side::Left || side == luna::Side::Right;
+    }
+
+    // The selected tab grows by this much on every side, over its neighbours and the pane's edge.
     static constexpr int TabGrow = 2;
+    // The pane's shadow, past its right and bottom lines: tabs on those sides cover it.
+    static constexpr int TabPaneShadow = 2;
+
+    // How far the pane reaches under the tab bar: its line lies along the tabs, under the
+    // selected one.
+    static int tabOverlap(QTabBar::Shape shape)
+    {
+        const luna::Side side = tabSide(shape);
+        return side == luna::Side::Bottom || side == luna::Side::Right ? TabGrow + TabPaneShadow
+                                                                       : TabGrow;
+    }
+
+    // A tab control's display area: 4px in from the pane's rect, 2px where tabs are on top or
+    // on the left.
+    static QRect tabContents(const QRect &pane, QTabBar::Shape shape)
+    {
+        const luna::Side side = tabSide(shape);
+        return pane.adjusted(side == luna::Side::Left ? 2 : 4, side == luna::Side::Top ? 2 : 4, -4,
+                             -4);
+    }
 
     // A tab's item rect, as TCM_GETITEMRECT's: the tab bar gives each tab room to grow into
-    // when selected, above and below it and beside the first and the last.
+    // when selected, on both sides across the bar and along it beside the first and the last.
     static QRect tabItem(const QStyleOptionTab *tab)
     {
-        const bool first = tab->position == QStyleOptionTab::Beginning ||
-                           tab->position == QStyleOptionTab::OnlyOneTab;
-        const bool last = tab->position == QStyleOptionTab::End ||
-                          tab->position == QStyleOptionTab::OnlyOneTab;
-        return tab->rect.adjusted(first ? TabGrow : 0, TabGrow, last ? -TabGrow : 0, -TabGrow);
+        const bool only = tab->position == QStyleOptionTab::OnlyOneTab;
+        const int before = only || tab->position == QStyleOptionTab::Beginning ? TabGrow : 0;
+        const int after = only || tab->position == QStyleOptionTab::End ? TabGrow : 0;
+        return sideways(tab->shape) ? tab->rect.adjusted(TabGrow, before, -TabGrow, -after)
+                                    : tab->rect.adjusted(before, TabGrow, -after, -TabGrow);
     }
 
-    // A tab's text: centred across its item rect, its line 3px below the item's top, or 1px
-    // on the selected tab.
+    // From the text's coordinates to the tab bar's: on the left the text runs up and on the
+    // right down, from the tab's corner, as the common style turns it.
+    static QTransform tabTurn(const QStyleOptionTab *tab)
+    {
+        const QRect &r = tab->rect;
+        switch (tabSide(tab->shape)) {
+        case luna::Side::Left:
+            return QTransform::fromTranslate(r.x(), r.y() + r.height()).rotate(-90);
+        case luna::Side::Right:
+            return QTransform::fromTranslate(r.x() + r.width(), r.y()).rotate(90);
+        default:
+            return {};
+        }
+    }
+
+    // A tab's text, in its own coordinates (tabTurn): centred along its item rect, its line 3px
+    // from the item's outer edge (4px in the thicker tabs on the left and right), and 2px
+    // further out on the selected tab.
     static QRect tabText(const QStyleOptionTab *tab)
     {
-        const QRect item = tabItem(tab);
-        const int top = tab->state & State_Selected ? 1 : 3;
-        return {item.x() + 6, item.y() + top, item.width() - 12, tab->fontMetrics.height()};
+        const QRect item = tabTurn(tab).inverted().mapRect(tabItem(tab));
+        const int out = (sideways(tab->shape) ? 4 : 3) - (tab->state & State_Selected ? 2 : 0);
+        const int height = tab->fontMetrics.height();
+        const int top =
+            tabSide(tab->shape) == luna::Side::Bottom ? item.height() - out - height : out;
+        return {item.x() + 6, item.y() + top, item.width() - 12, height};
     }
 
     // [Tab.TabItem]: 5 frames of 18x18 (normal, hot, selected, disabled, focused) within
@@ -1554,7 +1614,7 @@ private:
     // disabled frame is for a disabled tab.
     bool tabShape(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const
     {
-        if (!lunaTabs(tab->shape))
+        if (!lunaTabs())
             return false;
         const bool selected = tab->state & State_Selected;
         QString name = QStringLiteral("tab");
@@ -1572,14 +1632,14 @@ private:
         const QRect item = tabItem(tab);
         return luna::draw(painter,
                           selected ? item.adjusted(-TabGrow, -TabGrow, TabGrow, TabGrow) : item,
-                          name, index, 5, QMargins(6, 6, 6, 6));
+                          name, index, 5, QMargins(6, 6, 6, 6), false, tabSide(tab->shape));
     }
 
     // A tab's text, in the window's text colour, as on a disabled tab control's tabs; a disabled
     // tab's in the disabled one.
     bool tabLabel(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const
     {
-        if (!lunaTabs(tab->shape) || !tab->icon.isNull())
+        if (!lunaTabs() || !tab->icon.isNull())
             return false;
         int flags = Qt::AlignHCenter | Qt::AlignTop | Qt::TextSingleLine | Qt::TextShowMnemonic;
         if (!proxy()->styleHint(SH_UnderlineShortcut, tab, widget))
@@ -1588,10 +1648,25 @@ private:
         painter->save();
         painter->setPen(tab->palette.color(disabledTab ? QPalette::Disabled : QPalette::Active,
                                            QPalette::WindowText));
-        const QRect text = tabText(tab);
-        // The item's width, as the text may be wider than its share.
+        // The item's length, as the text may be longer than its share.
+        const QRect text = tabText(tab).adjusted(-6, 0, 6, 0);
         const QRect item = tabItem(tab);
-        painter->drawText(QRect(item.x(), text.y(), item.width(), text.height()), flags, tab->text);
+        if (sideways(tab->shape)) {
+            // Drawn upright, then turned, so its glyphs stay hinted.
+            QImage line(text.size(), QImage::Format_ARGB32_Premultiplied);
+            line.fill(Qt::transparent);
+            QPainter upright(&line);
+            upright.setFont(painter->font());
+            upright.setPen(painter->pen());
+            upright.drawText(line.rect(), flags, tab->text);
+            upright.end();
+            const QTransform turn = tabTurn(tab);
+            const int angle = tabSide(tab->shape) == luna::Side::Left ? -90 : 90;
+            painter->drawImage(turn.mapRect(text).topLeft(),
+                               line.transformed(QTransform().rotate(angle)));
+        } else {
+            painter->drawText(text, flags, tab->text);
+        }
         painter->restore();
         // The focused tab's focus rectangle: its item rect, 1px in, XORed with the button
         // face's colour.
@@ -1608,12 +1683,12 @@ private:
     // property sheet's page draws it.
     bool tabPane(const QStyleOptionTabWidgetFrame *frame, QPainter *painter) const
     {
-        if (!lunaTabs(frame->shape) ||
+        if (!lunaTabs() ||
             !luna::draw(painter, frame->rect, QStringLiteral("tab-pane"), 0, 1,
                         QMargins(2, 2, 4, 4)))
             return false;
-        luna::draw(painter, frame->rect.adjusted(4, 2, -4, -4), QStringLiteral("tab-body"), 0, 1,
-                   {}, true);
+        luna::draw(painter, tabContents(frame->rect, frame->shape), QStringLiteral("tab-body"), 0,
+                   1, {}, true);
         return true;
     }
 

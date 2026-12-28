@@ -31,7 +31,8 @@
  *   controls [SET] [close]     open (or close) a window of common controls at fixed values,
  *                              and print its tree as windows HWND does. SET: bars (scroll
  *                              bars and progress bars, the default), combo (combo boxes),
- *                              tabs (tab controls with pages), spin (edits with up-down
+ *                              tabs (tab controls with pages), tabs-side (with
+ *                              their tabs at the bottom, left and right), spin (edits with up-down
  *                              controls), sliders (trackbars, each one's thumb and channel
  *                              printed first), list (list views and a list box), tree (tree
  *                              views), their headers', rows' and labels' rects printed first,
@@ -931,10 +932,11 @@ static void cmd_items(int argc, WCHAR **argv) {
  * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
  * window with a client area of 330x175. Its own thread runs the window, as the main one waits
  * on the serial port. Positions are in the client area. */
-enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_LIST, SET_TREE,
+enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_LIST, SET_TREE, SET_TABS_SIDE,
        SET_TOOLBAR, SET_COUNT };
 static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs", L"spin",
-                                                     L"sliders", L"list", L"tree", L"toolbar"};
+                                                     L"sliders", L"list", L"tree", L"tabs-side",
+                                                     L"toolbar"};
 
 static const struct {
     int set;
@@ -974,6 +976,13 @@ static const struct {
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 10, 310, 75, 0, 3, 1},
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 10, 92, 150, 73, 0, 2, 0},
     {SET_TABS, WC_TABCONTROLW, WS_CLIPSIBLINGS, 170, 92, 150, 73, 1, 2, 1},
+    /* Tab controls with their tabs at the bottom, on the left and on the right. */
+    {SET_TABS_SIDE, WC_TABCONTROLW, WS_CLIPSIBLINGS | TCS_BOTTOM, 10, 10, 170, 73, 0, 3, 1},
+    {SET_TABS_SIDE, WC_TABCONTROLW, WS_CLIPSIBLINGS | TCS_BOTTOM, 10, 92, 170, 73, 0, 2, 0},
+    {SET_TABS_SIDE, WC_TABCONTROLW, WS_CLIPSIBLINGS | TCS_VERTICAL | TCS_MULTILINE,
+     190, 5, 60, 165, 0, 3, 1},
+    {SET_TABS_SIDE, WC_TABCONTROLW, WS_CLIPSIBLINGS | TCS_VERTICAL | TCS_RIGHT | TCS_MULTILINE,
+     260, 5, 60, 165, 0, 3, 1},
     /* Edits in Tahoma 8pt with an up-down control inside their right edge, as a property
      * sheet's: between its limits, at the upper one, disabled, and taller. */
     {SET_SPIN, UPDOWN_CLASSW, 0, 10, 10, 60, 20, 0, 0, 5},

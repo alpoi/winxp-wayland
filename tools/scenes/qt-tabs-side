@@ -1,0 +1,17 @@
+# Tab controls with their tabs at the bottom, left and right (dev/vm/xp.sh probe controls
+# tabs-side) against tab widgets in Qt (dev/vm/qt-test.py controls tabs-side). XP draws these
+# tabs from the top's bitmaps, not turned, and without text on the left and right; ours are
+# turned, and their panes reach 2px further at the bottom and right, to meet them, so only the
+# panes compare, away from the tabs. labwc centres the window: its
+# client area at 235,210, XP's at 103,129, so ours is 132,81 further.
+xp probe controls tabs-side
+vm run qt-test controls tabs-side
+sleep 2
+both move 700 560
+sleep 1
+diff bottom 113 139 172 47 --at 245,220
+diff bottom-first 113 221 172 47 --at 245,302
+diff left 317 134 38 165 --at 449,215
+diff right 363 134 32 165 --at 495,215
+undo xp probe controls tabs-side close
+undo vm kill qt-test
