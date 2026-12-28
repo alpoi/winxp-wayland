@@ -1,31 +1,36 @@
-Take a hinted font's ascent and descent from its VDMX table
+Take a hinted font's ascent and descent as GDI does
 
 Pango scales the font's ascender and descender and rounds them out. Windows (GDI) instead
 takes them from the VDMX table, which gives the hinted glyphs' highest and lowest pixel at each
 ppem. At 8pt (10.67px, an 11 ppem once hinted), Microsoft Sans Serif's ascender scales to 9.83,
 which Pango rounds up to 10, where GDI's ascent is VDMX's 11, so text sits a pixel higher than
-Windows draws it. With hinted metrics, look the font's ppem up in its VDMX table, as Blink does
-on Linux, for both the glyphs' logical extents and the font's metrics.
+Windows draws it. GDI only uses the table's ratios whose bCharSet is 1; for a font without one
+(Tahoma) or without the table (Lucida Console), it scales the OS/2 table's win metrics to the
+ppem and rounds them to nearest (measured in XP with tools/compare-text, for the session's fonts
+from 8px to 28px). With hinted metrics, do the same, for both the glyphs' logical extents and
+the font's metrics.
 
 Against Pango 1.58.2. Like Pango, this patch is licensed LGPL-2.1-or-later.
 
 diff --git a/pango/pango-font-private.h b/pango/pango-font-private.h
-index a77df66..b4a3ad2 100644
+index a77df66..1d67232 100644
 --- a/pango/pango-font-private.h
 +++ b/pango/pango-font-private.h
-@@ -85,6 +85,78 @@ pango_font_get_variant (PangoFont *font)
+@@ -85,6 +85,101 @@ pango_font_get_variant (PangoFont *font)
      }
  }
  
 +/* GDI takes a hinted TrueType font's ascent and descent from its VDMX table, which gives the
 + * hinted glyphs' highest and lowest pixel at each ppem, rather than from its scaled ascender
 + * and descender: at 8pt (an 11 ppem), Microsoft Sans Serif's ascender scales to 9.83, but
-+ * GDI's ascent is VDMX's 11. For fonts with hinted metrics, look the font's ppem (its size
-+ * rounded, as hinting rounds it) up in the VDMX table, for a 1:1 aspect ratio, as Blink does
-+ * on Linux. Returns whether the table has an entry; ascent and descent are in Pango units.
++ * GDI's ascent is VDMX's 11. Without an entry there, it scales the OS/2 table's win metrics to
++ * the ppem and rounds them. For fonts with hinted metrics, do the same, for a 1:1 aspect ratio;
++ * the ppem is the font's size rounded, as hinting rounds it. Returns FALSE for a font without
++ * those tables, or whose OS/2 table asks for its typographic metrics instead. ascent and
++ * descent are in Pango units.
 + */
 +static inline gboolean
-+pango_hb_font_get_vdmx_extents (hb_font_t *hb_font,
++pango_hb_font_get_gdi_extents (hb_font_t *hb_font,
 +                                int       *ascent,
 +                                int       *descent)
 +{
@@ -35,7 +40,7 @@ index a77df66..b4a3ad2 100644
 +  int x_scale, y_scale;
 +  gboolean found = FALSE;
 +
-+#define VDMX_U16(o) ((guint) (d[o] << 8 | d[(o) + 1]))
++#define TABLE_U16(o) ((guint) (d[o] << 8 | d[(o) + 1]))
 +
 +  hb_font_get_scale (hb_font, &x_scale, &y_scale);
 +  if (y_scale <= 0)
@@ -49,17 +54,19 @@ index a77df66..b4a3ad2 100644
 +   * yStartRatio, yEndRatio) and as many offsets to their groups. */
 +  if (len >= 6)
 +    {
-+      num_ratios = VDMX_U16 (4);
++      num_ratios = TABLE_U16 (4);
 +      if (len >= 6 + 6 * num_ratios)
 +        for (i = 0; i < num_ratios; i++)
 +          {
 +            const guint8 *r = d + 6 + 4 * i;
 +
-+            /* A ratio of 0:0 matches every aspect ratio; otherwise it must cover 1:1. */
-+            if ((r[1] == 0 && r[2] == 0 && r[3] == 0) ||
-+                (r[1] != 0 && r[2] <= r[1] && r[1] <= r[3]))
++            /* GDI skips a ratio whose bCharSet isn't 1, such as Tahoma's only one. A ratio
++             * of 0:0 matches every aspect ratio; otherwise it must cover 1:1. */
++            if (r[0] == 1 &&
++                ((r[1] == 0 && r[2] == 0 && r[3] == 0) ||
++                 (r[1] != 0 && r[2] <= r[1] && r[1] <= r[3])))
 +              {
-+                offset = VDMX_U16 (6 + 4 * num_ratios + 2 * i);
++                offset = TABLE_U16 (6 + 4 * num_ratios + 2 * i);
 +                break;
 +              }
 +          }
@@ -68,24 +75,43 @@ index a77df66..b4a3ad2 100644
 +  /* Group: recs, startsz, endsz; then recs entries of yPelHeight, yMax, yMin. */
 +  if (offset != 0 && len >= offset + 4)
 +    {
-+      recs = VDMX_U16 (offset);
++      recs = TABLE_U16 (offset);
 +      for (i = 0; i < recs && len >= offset + 4 + 6 * (i + 1); i++)
 +        {
 +          unsigned int e = offset + 4 + 6 * i;
 +
-+          if (VDMX_U16 (e) == ppem)
++          if (TABLE_U16 (e) == ppem)
 +            {
-+              *ascent = (gint16) VDMX_U16 (e + 2) * PANGO_SCALE;
-+              *descent = - (gint16) VDMX_U16 (e + 4) * PANGO_SCALE;
++              *ascent = (gint16) TABLE_U16 (e + 2) * PANGO_SCALE;
++              *descent = - (gint16) TABLE_U16 (e + 4) * PANGO_SCALE;
 +              found = TRUE;
 +              break;
 +            }
 +        }
 +    }
 +
-+#undef VDMX_U16
-+
 +  hb_blob_destroy (blob);
++
++  /* OS/2: fsSelection, whose bit 7 is USE_TYPO_METRICS, at 62, usWinAscent at 74 and
++   * usWinDescent at 76. */
++  if (!found)
++    {
++      blob = hb_face_reference_table (hb_font_get_face (hb_font), HB_TAG ('O','S','/','2'));
++      d = (const guint8 *) hb_blob_get_data (blob, &len);
++
++      if (len >= 78 && (TABLE_U16 (62) & 0x80) == 0 && (TABLE_U16 (74) != 0 || TABLE_U16 (76) != 0))
++        {
++          unsigned int upem = hb_face_get_upem (hb_font_get_face (hb_font));
++
++          *ascent = (TABLE_U16 (74) * ppem + upem / 2) / upem * PANGO_SCALE;
++          *descent = (TABLE_U16 (76) * ppem + upem / 2) / upem * PANGO_SCALE;
++          found = TRUE;
++        }
++      hb_blob_destroy (blob);
++    }
++
++#undef TABLE_U16
++
 +  return found;
 +}
 +
@@ -93,14 +119,14 @@ index a77df66..b4a3ad2 100644
  
  #endif /* __PANGO_FONT_PRIVATE_H__ */
 diff --git a/pango/pangocairo-font.c b/pango/pangocairo-font.c
-index 69afd74..a709482 100644
+index 69afd74..4165a59 100644
 --- a/pango/pangocairo-font.c
 +++ b/pango/pangocairo-font.c
 @@ -1251,6 +1251,7 @@ static gboolean
  _pango_cairo_font_private_glyph_extents_cache_init (PangoCairoFontPrivate *cf_priv)
  {
    hb_font_extents_t extents;
-+  int vdmx_ascent, vdmx_descent;
++  int gdi_ascent, gdi_descent;
  
    hb_font_get_h_extents (pango_font_get_hb_font (PANGO_FONT (cf_priv->cfont)),
                           &extents);
@@ -111,25 +137,25 @@ index 69afd74..a709482 100644
 -  if (cf_priv->is_hinted)
 +  if (cf_priv->is_hinted &&
 +      (cf_priv->gravity == PANGO_GRAVITY_SOUTH || cf_priv->gravity == PANGO_GRAVITY_AUTO) &&
-+      pango_hb_font_get_vdmx_extents (pango_font_get_hb_font (PANGO_FONT (cf_priv->cfont)),
-+                                      &vdmx_ascent, &vdmx_descent))
++      pango_hb_font_get_gdi_extents (pango_font_get_hb_font (PANGO_FONT (cf_priv->cfont)),
++                                      &gdi_ascent, &gdi_descent))
 +    {
-+      cf_priv->font_extents.y = - vdmx_ascent;
-+      cf_priv->font_extents.height = vdmx_ascent + vdmx_descent;
++      cf_priv->font_extents.y = - gdi_ascent;
++      cf_priv->font_extents.height = gdi_ascent + gdi_descent;
 +    }
 +  else if (cf_priv->is_hinted)
      {
        if (cf_priv->font_extents.y < 0)
          cf_priv->font_extents.y = PANGO_UNITS_FLOOR (cf_priv->font_extents.y);
 diff --git a/pango/pangofc-font.c b/pango/pangofc-font.c
-index 6b0b42c..c790f69 100644
+index 6b0b42c..5c76321 100644
 --- a/pango/pangofc-font.c
 +++ b/pango/pangofc-font.c
 @@ -365,6 +365,7 @@ get_face_metrics (PangoFcFont      *fcfont,
    hb_font_t *hb_font = pango_font_get_hb_font (PANGO_FONT (fcfont));
    hb_font_extents_t extents;
    hb_position_t position;
-+  int vdmx_ascent, vdmx_descent;
++  int gdi_ascent, gdi_descent;
  
    FcMatrix *fc_matrix;
    gboolean have_transform = FALSE;
@@ -138,11 +164,11 @@ index 6b0b42c..c790f69 100644
      }
  
 +  if (fcfont->is_hinted && !have_transform &&
-+      pango_hb_font_get_vdmx_extents (hb_font, &vdmx_ascent, &vdmx_descent))
++      pango_hb_font_get_gdi_extents (hb_font, &gdi_ascent, &gdi_descent))
 +    {
-+      metrics->ascent = vdmx_ascent;
-+      metrics->descent = vdmx_descent;
-+      metrics->height = vdmx_ascent + vdmx_descent + extents.line_gap;
++      metrics->ascent = gdi_ascent;
++      metrics->descent = gdi_descent;
++      metrics->height = gdi_ascent + gdi_descent + extents.line_gap;
 +    }
 +
    if (hb_ot_metrics_get_position (hb_font, HB_OT_METRICS_TAG_UNDERLINE_SIZE, &position) &&
