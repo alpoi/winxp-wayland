@@ -30,6 +30,14 @@ xp click 788 10
 sleep 1
 # At once, so the desktop reads them together and places them by name, as XP's F5 does.
 vm run mkdir -p '/home/winxp/Desktop/A folder with a rather long name that wraps' '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll' '/home/winxp/Desktop/New Folder' '/home/winxp/Desktop/Wxyz'
+sleep 1
+# Arranged by name too, wherever an earlier scene left our own icons.
+vm click 600 300 right
+sleep 1
+vm click 650 311
+sleep 1
+vm click 500 311
+sleep 1
 both click 600 300
 both move 500 300
 sleep 1

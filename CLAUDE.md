@@ -19,7 +19,7 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 Tokens are the main cost of working here. Keep each session to one task: PLAN.md and `plan/` carry the state between sessions. Read a task with `tools/plan show TASK`, not the whole files.
 
 - **Compare numbers first, verify with pixels.** For layout and behaviour, compare `ctl tree` with `xp.sh probe` in the same state, so neither needs measuring. Then confirm with a pixel diff: a change isn't done until it agrees.
-- **`tools/compare SCENE` does both VMs at once:** it plays a scene from `tools/scenes/` on each and prints one line per box. `--ours` reruns only our VM. Write a scene for each state you compare.
+- **`tools/compare SCENE` does both VMs at once:** it plays a scene from `tools/scenes/` on each and prints one line per box. `--ours` reruns only our VM. Several scenes that include the same ones share one setup: give them together. Write a scene for each state you compare.
 - **Measure, don't guess,** what numbers can't show (glyphs, stretching, smoothing, colours). Each tool's docstring has its usage:
   - `tools/screen-diff.py`: `diff` counts differing pixels, `ink` finds text positions, `grid` maps a small box's pixels.
   - `tools/fit-stretch.py`: which rows XP dropped or repeated to stretch a bitmap.
