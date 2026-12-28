@@ -45,7 +45,7 @@ window.button.height: 22
 window.button.spacing: 2
 window.button.hover.bg.color: #00000000
 
-# Menus (Alt+Space window menu)
+# labwc's own menus; the shell's window menu replaces them (rc.xml)
 menu.border.width: 1
 menu.border.color: #ACA899
 menu.items.bg.color: #FFFFFF
@@ -59,7 +59,7 @@ menu.separator.width: 1
 menu.separator.padding.width: 2
 menu.separator.padding.height: 3
 
-# Alt+Tab switcher
+# labwc's own Alt+Tab switcher; the shell's replaces it (rc.xml)
 osd.bg.color: #2B5BD4
 osd.border.color: #0831D9
 osd.border.width: 2

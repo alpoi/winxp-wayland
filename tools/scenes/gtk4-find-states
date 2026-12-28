@@ -1,6 +1,5 @@
 # Notepad's Find dialog with "x" to find (so Find Next, the default button, is enabled), Match
-# case checked and Up chosen with the mouse, and the pointer over Cancel; against the same
-# controls in GTK 4 (dev/vm/gtk-test.py find), placed as in gtk4-find.
+# case checked and Up chosen with the mouse, and the pointer over Cancel; placed as in gtk4-find.
 xp move 400 300
 xp key meta_l-r
 sleep 1

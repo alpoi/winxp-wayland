@@ -27,7 +27,8 @@ let
     pname = "winxp-shell";
     inherit (cargoToml.package) version;
     strictDeps = true;
-    # No tests yet; skipping the test build saves a second compile of every dependency.
+    # Building the tests would compile every dependency a second time: run them with
+    # nix develop -c cargo test.
     doCheck = false;
     cargoExtraArgs = "--locked -p winxp-shell";
     nativeBuildInputs = [ pkg-config ];

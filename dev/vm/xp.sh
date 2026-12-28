@@ -12,6 +12,7 @@
 #   dev/vm/xp.sh scroll X Y N         scroll N notches down (negative: up) at X,Y
 #   dev/vm/xp.sh keydown COMBO / keyup COMBO   hold keys across commands, as dev/vm/ctl
 #   dev/vm/xp.sh record PATH|stop     record XP's sound output to a WAV, until stop
+#   dev/vm/xp.sh film NAME SECONDS [COMMAND...]   frames of an animation, as dev/vm/ctl film
 #   dev/vm/xp.sh probe COMMAND...     ask XP for its own numbers (commands: dev/vm/README.md)
 #   dev/vm/xp.sh --fresh              delete the XP disk and reinstall from scratch
 #

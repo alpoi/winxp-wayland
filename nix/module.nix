@@ -1,5 +1,5 @@
 # NixOS module: programs.winxp-wayland.enable = true adds the "Windows XP" session and what a
-# wlroots session needs to run it. Later phases (greeter, Plymouth, sound events) add options here.
+# wlroots session needs to run it.
 {
   config,
   lib,

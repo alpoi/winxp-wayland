@@ -3,45 +3,8 @@
  * properties) instead of measuring screenshots.
  *
  * It runs hidden, with no window, and reads one command per line from COM1. Each reply ends
- * with a line holding only ".". Commands:
- *
- *   ping                       version, and whether a visual style is active
- *   windows [HWND]             visible top-level windows, front to back; or HWND and its
- *                              visible descendants: HWND Class X,Y WxH [client X,Y WxH] "title",
- *                              and a descendant's font: font "FACE" HEIGHT WEIGHT
- *   at X Y                     the window under screen pixel X,Y and its ancestors
- *   metrics                    every GetSystemMetrics value
- *   params                     SystemParametersInfo: non-client metrics, fonts, work area
- *   colors                     GetSysColor, as #rrggbb
- *   theme CLASS [PART [STATE]] every theme property set for the part and state, where it is
- *                              set (state, part, class or global), and the part's sizes.
- *                              CLASS may name an application, as luna.msstyles' sections do:
- *                              TaskBand::Toolbar, StartPanel or Start::Button.
- *   text FONT TEXT             GDI's measure of TEXT: the font it got, its metrics, the
- *                              extent and each character's advance, and where DrawText puts
- *                              ink and a & mnemonic's underline, from DrawText's origin.
- *                              FONT: caption, smcaption, menu, status, message or icon;
- *                              theme CLASS PART STATE; or "FACE" HEIGHT WEIGHT ITALIC (a
- *                              LOGFONT: HEIGHT -11 is 8pt Tahoma's). TEXT is the rest of the line.
- *   items HWND                 the items inside a toolbar (ToolbarWindow32), list view
- *                              (SysListView32), tab control (SysTabControl32) or popup menu
- *                              (#32768): index, X,Y WxH, state, "text"; a list view's items
- *                              also give their icon and label rects, after a line on the view
- *                              (spacing, origin, colours); a tab control's, its display area
- *   controls [SET] [close]     open (or close) a window of common controls at fixed values,
- *                              and print its tree as windows HWND does. SET: bars (scroll
- *                              bars and progress bars, the default), combo (combo boxes),
- *                              tabs (tab controls with pages), tabs-side (with
- *                              their tabs at the bottom, left and right), spin (edits with up-down
- *                              controls), sliders (trackbars, each one's thumb and channel
- *                              printed first), list (list views and a list box), tree (tree
- *                              views), their headers', rows' and labels' rects printed first,
- *                              or toolbar (tool bars, two in a rebar), their buttons' and
- *                              bands' rects printed first
- *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
- *                              forward, as a background program: XP refuses while the user
- *                              works elsewhere, and flashes its button
- *   quit                       exit
+ * with a line holding only ".". dev/vm/README.md lists the commands; dev/vm/xp.sh itself also
+ * sends "ping" (is it running?) and "quit" (before loading a newer one).
  *
  * It is freestanding: no C runtime, only kernel32, user32, gdi32, uxtheme and comctl32, so it
  * imports nothing XP lacks. Its manifest (probe.rc) asks for comctl32 6, the themed controls.

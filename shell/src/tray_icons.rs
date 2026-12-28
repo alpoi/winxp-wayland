@@ -166,7 +166,6 @@ fn keep(id: &str, secs: u64) {
     save(&icons);
 }
 
-/// The user clicked the icon `id`.
 pub fn clicked(id: &str) {
     keep(id, CLICKED_SECS);
 }

@@ -1,6 +1,5 @@
 # Arrange Icons By > Size: XP's own icons first, then the folders, then the files, b a c.
-# Places agree; the HTML and WAV icons differ (XP's are Internet Explorer's and Media Player's,
-# ours the icon theme's), and the labels by their extensions, which XP hides.
+# The labels differ by their extensions, which XP hides.
 include desktop-arrange
 both click 600 300 right
 sleep 1

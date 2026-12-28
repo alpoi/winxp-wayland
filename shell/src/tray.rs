@@ -98,7 +98,6 @@ struct Shared {
     tip: Rc<Tip>,
 }
 
-/// One program's icon.
 struct Item {
     connection: gio::DBusConnection,
     /// The owner's unique name.
@@ -847,7 +846,6 @@ fn png(paintable: &gdk::Paintable) -> Option<glib::Bytes> {
     Some(texture16(paintable)?.save_to_png_bytes())
 }
 
-/// `paintable` drawn at 16px.
 pub fn texture16(paintable: &gdk::Paintable) -> Option<gdk::Texture> {
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, 16.0, 16.0);

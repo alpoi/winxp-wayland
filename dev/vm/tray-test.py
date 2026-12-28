@@ -9,8 +9,9 @@
 Run it in the test VM's session with dev/vm/ctl run tray-test; nix/vm.nix wraps it with
 PyGObject. Each is a StatusNotifierItem with a dbusmenu, registered with the shell's watcher in
 the order XP added them (it adds each new icon on the left). What the shell asks of them
-(Activate, SecondaryActivate, Scroll, ContextMenu and menu clicks) is printed, for the
-session's journal. Their icons are named, as XP's in the extracted icon theme.
+(Activate, SecondaryActivate, Scroll, ContextMenu and menu clicks) is printed; ctl run discards
+that (dev/vm/README.md says how to read it). Their icons are named, as XP's in the
+extracted icon theme.
 """
 
 import os

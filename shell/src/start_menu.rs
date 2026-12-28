@@ -32,7 +32,6 @@ enum Pane {
 /// mnemonic) and its pane.
 type Entry = (gtk::Button, String, Pane);
 
-/// The Start menu's items with a submenu.
 #[derive(Clone, Copy)]
 enum Submenu {
     AllPrograms,
@@ -373,9 +372,9 @@ fn user_pane() -> gtk::Widget {
     pane.upcast()
 }
 
-/// A button that hides the menu, then runs `action`.
-/// A Start menu item. `action` learns whether it was chosen from the keyboard, as the menu
-/// then shows its mnemonics: a dialog it opens shows its own.
+/// A Start menu item: a button that hides the menu, then runs `action`, which learns whether it
+/// was chosen from the keyboard, as the menu then shows its mnemonics: a dialog it opens shows
+/// its own.
 fn button(child: &impl IsA<gtk::Widget>, action: impl Fn(bool) + 'static) -> gtk::Button {
     let button = gtk::Button::builder()
         .child(child)

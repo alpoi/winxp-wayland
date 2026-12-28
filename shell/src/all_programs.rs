@@ -146,7 +146,6 @@ impl Place {
     }
 }
 
-/// One open menu.
 pub struct Menu {
     window: gtk::Window,
     cascade: Rc<Cascade>,
@@ -339,7 +338,6 @@ impl Selection {
         (matches.len() == 1).then_some(next)
     }
 
-    /// Click item `i`.
     pub fn activate(&self, i: usize) {
         let widget = self.items.borrow().get(i).map(|(w, _)| w.clone());
         if let Some(button) = widget.and_downcast::<gtk::Button>() {

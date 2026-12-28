@@ -1,5 +1,5 @@
 # Arrange Icons By > Type: XP's own icons first, then the folders, then the files, c a b.
-# Places and icons agree; the labels differ by their extensions, which XP hides.
+# The labels differ by their extensions, which XP hides.
 include desktop-arrange
 both click 600 300 right
 sleep 1

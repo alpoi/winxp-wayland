@@ -1293,8 +1293,8 @@ private:
     // [Progress]: chunks of 6 (ProgressChunkSize), 2 apart (ProgressSpaceSize), 4px in from the
     // track's start and 3px from its sides, running to 1px from its end. XP fills whole chunks:
     // the position's share of the whole bar's length (MulDiv), rounded up to a chunk, cut at
-    // the end. A
-    // vertical bar fills from the bottom. A busy bar (no range) is the Windows style's.
+    // the end. A vertical bar fills from the bottom. A busy bar (no range) is the Windows
+    // style's.
     bool progressChunks(const QStyleOptionProgressBar *bar, QPainter *painter) const
     {
         const bool horizontal = bar->state & State_Horizontal;

@@ -1,4 +1,4 @@
-//! The taskbar: Start button, quick launch, task buttons, and the notification area.
+//! The taskbar: Start button, task buttons, and the notification area.
 
 use std::rc::Rc;
 

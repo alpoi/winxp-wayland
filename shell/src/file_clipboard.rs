@@ -14,7 +14,6 @@ pub struct Files {
     pub files: Vec<gio::File>,
 }
 
-/// Put `files` on the clipboard, cut or copied.
 pub fn set(clipboard: &gdk::Clipboard, files: &[gio::File], cut: bool) {
     let uris: Vec<String> = files.iter().map(|f| f.uri().into()).collect();
     let copied = format!("{}\n{}", if cut { "cut" } else { "copy" }, uris.join("\n"));
@@ -34,7 +33,6 @@ pub fn has_files(clipboard: &gdk::Clipboard) -> bool {
     formats.contain_mime_type(COPIED) || formats.contain_mime_type(URI_LIST)
 }
 
-/// The files on the clipboard, if it holds any.
 pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
     if !has_files(clipboard) {
         return None;

@@ -36,7 +36,6 @@ struct State {
 }
 
 impl Idle {
-    /// Watch for `timeout` without input.
     pub fn watch(timeout: Duration) -> Rc<Idle> {
         let idle = Rc::new(Idle(Inner::connect(timeout)));
         if let Some(inner) = &idle.0 {

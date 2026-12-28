@@ -1,7 +1,4 @@
-# Notepad's File menu, opened with Alt+F, so its first item is selected and access keys are
-# underlined, against the same menu in Qt (dev/vm/qt-test.py notepad). Ours is 78,54 further.
-# The shadow's first rows and columns show the window below: Notepad's edit frame, which
-# Qt's text edit draws differently (the Windows style's), so about 20 pixels there differ.
+# As qt-menu, opened with Alt+F, so its first item is selected and access keys are underlined.
 xp move 400 300
 xp key meta_l-r
 sleep 1

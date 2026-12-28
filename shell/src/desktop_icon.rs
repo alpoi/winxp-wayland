@@ -40,7 +40,6 @@ const EDIT_PAD_Y: i32 = 2;
 const EDIT_MIN_WIDTH: i32 = 30;
 /// As its text grows, the box grows up to this width, never shrinking.
 const EDIT_MAX_WIDTH: i32 = 81;
-/// A cut icon's opacity.
 const CUT_ALPHA: f64 = 0.5;
 /// COLOR_HIGHLIGHT: a selected label's background, half of a selected icon's colour.
 const HIGHLIGHT: [u8; 3] = [0x31, 0x6a, 0xc5];
@@ -171,7 +170,6 @@ fn next_word(text: &str, i: usize) -> usize {
     text[i..].find(|c| c != ' ').map_or(text.len(), |n| i + n)
 }
 
-/// How an icon is drawn.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Look {
     /// The icon tinted with the highlight.
@@ -392,9 +390,6 @@ impl Placed {
     }
 }
 
-/// Draw a rectangle's edge as XP's DrawFocusRect does, for the focused icon's label and the
-/// rubber band: every other pixel inverted, those where x + y is odd in the context's user
-/// space (the screen's, on the desktop).
 /// XP's insert mark, where icons dragged with Auto Arrange on would go, at the top of the cell
 /// at `x`,`y`: a white line 2px high across the cell, from rows `y` and `y`+1, ended by bars
 /// 6px high and 2px wide, their outer column 2px past the line above and below.
@@ -411,6 +406,9 @@ pub fn insert_mark(cr: &cairo::Context, x: i32, y: i32) -> Result<(), cairo::Err
     cr.fill()
 }
 
+/// Draw a rectangle's edge as XP's DrawFocusRect does, for the focused icon's label and the
+/// rubber band: every other pixel inverted, those where x + y is odd in the context's user
+/// space (the screen's, on the desktop).
 pub fn focus_rect(cr: &cairo::Context, r: Rect) -> Result<(), cairo::Error> {
     if r.width <= 0 || r.height <= 0 {
         return Ok(());

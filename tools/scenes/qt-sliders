@@ -1,7 +1,5 @@
-# Trackbars (dev/vm/xp.sh probe controls sliders) against sliders in Qt (dev/vm/qt-test.py
-# controls sliders): with ticks on each side, both and none, across and down, two disabled.
-# labwc centres the window: its client area at 235,210, XP's at 103,129, so ours is 132,81
-# further.
+# Trackbars with ticks on each side, both and none, across and down, two disabled. labwc
+# centres our window, 132,81 from XP's.
 xp probe controls sliders
 vm run qt-test controls sliders
 sleep 2

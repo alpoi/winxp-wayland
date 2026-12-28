@@ -1,5 +1,5 @@
-# Notepad's menu bar with the pointer on Edit, no menu open, against the same menu bar in Qt
-# (dev/vm/qt-test.py notepad). Ours is 78,54 further.
+# Notepad's menu bar with the pointer on Edit, no menu open. labwc centres our
+# window, 78,54 from XP's.
 xp move 400 300
 xp key meta_l-r
 sleep 1

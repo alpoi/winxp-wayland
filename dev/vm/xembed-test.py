@@ -6,7 +6,8 @@
 
 Run it in the test VM's session with dev/vm/ctl run xembed-test; nix/vm.nix wraps it with
 PyGObject. winxp-xembed (shell/src/xembed) docks it and gives the shell an item for it. What the
-icon gets (clicks, the wheel, menu items) is printed, for the session's journal.
+icon gets (clicks, the wheel, menu items) is printed; ctl run discards that
+(dev/vm/README.md says how to read it).
 """
 
 import os

@@ -1,7 +1,5 @@
-# Tree views in Win32 (dev/vm/xp.sh probe controls tree) against QTreeViews (dev/vm/qt-test.py
-# controls tree): a selection without the focus, focused with icons, and disabled with a lone
-# item. labwc centres the window: its client area at 235,210, XP's at 103,129, so ours is 132,81
-# further.
+# Tree views, against QTreeViews: a selection without the focus, focused with icons, and
+# disabled with a lone item. labwc centres our window, 132,81 from XP's.
 xp probe controls tree
 vm run qt-test controls tree
 sleep 2

@@ -57,7 +57,7 @@
 
   <mouse>
     <default />
-    <!-- XP's desktop has no root menu; its right-click menu will come with the desktop icons layer -->
+    <!-- The desktop's menu is the shell's (shell/src/desktop.rs) -->
     <context name="Root">
       <mousebind button="Right" action="Press"><action name="None" /></mousebind>
       <mousebind button="Left" action="Press"><action name="None" /></mousebind>

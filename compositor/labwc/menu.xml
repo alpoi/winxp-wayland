@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Window (Alt+Space / icon click) menu, in XP order. -->
+<!-- labwc's own window menu, in XP order. The shell's replaces it (rc.xml). -->
 <openbox_menu>
   <menu id="client-menu">
     <item label="Restore"><action name="UnMaximize" /></item>

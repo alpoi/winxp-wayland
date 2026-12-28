@@ -1,7 +1,6 @@
-# List views with headers and a list box in Win32 (dev/vm/xp.sh probe controls list) against
-# QTreeViews and a QListWidget (dev/vm/qt-test.py controls list): a selection without the focus,
-# disabled, focused with icons and whole rows selected. labwc centres the window: its client
-# area at 235,210, XP's at 103,129, so ours is 132,81 further.
+# List views with headers and a list box, against QTreeViews and a QListWidget: a selection
+# without the focus, disabled, focused with icons and whole rows selected. labwc centres our
+# window, 132,81 from XP's.
 xp probe controls list
 vm run qt-test controls list
 sleep 2

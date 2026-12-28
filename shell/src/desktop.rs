@@ -219,7 +219,6 @@ impl State {
     }
 }
 
-/// The desktop's drawing area and its icons.
 type Desktop = (glib::WeakRef<gtk::DrawingArea>, Rc<RefCell<State>>);
 
 thread_local! {
@@ -547,8 +546,8 @@ fn draw(
     Ok(())
 }
 
-/// The wallpaper winxp-session's autostart used to give swaybg: Bliss if it was extracted
-/// (.bmp from an installed XP, .jpg from the CD), from the first data folder that has it.
+/// The wallpaper: Bliss if it was extracted (.bmp from an installed XP, .jpg from the CD), from
+/// the first data folder that has it.
 fn wallpaper_file() -> Option<PathBuf> {
     glib::system_data_dirs().iter().find_map(|dir| {
         ["Bliss.bmp", "Bliss.jpg"]

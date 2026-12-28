@@ -1,7 +1,5 @@
-# Tab controls (dev/vm/xp.sh probe controls tabs) against tab widgets in Qt
-# (dev/vm/qt-test.py controls tabs): the middle, first and last tab selected, the last control
-# disabled, each with an empty page. labwc centres the window: its client area at 235,210,
-# XP's at 103,129, so ours is 132,81 further.
+# Tab controls: the middle, first and last tab selected, the last control disabled, each with an
+# empty page. labwc centres our window, 132,81 from XP's.
 xp probe controls tabs
 vm run qt-test controls tabs
 sleep 2

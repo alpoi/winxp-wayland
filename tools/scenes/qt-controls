@@ -1,6 +1,4 @@
-# Scroll bars and progress bars at fixed values (dev/vm/xp.sh probe controls) against the same
-# in Qt (dev/vm/qt-test.py controls). labwc centres the window: its client area
-# at 235,210, XP's at 103,129, so ours is 132,81 further.
+# Scroll bars and progress bars at fixed values. labwc centres our window, 132,81 from XP's.
 xp probe controls
 vm run qt-test controls
 sleep 2

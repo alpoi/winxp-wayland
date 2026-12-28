@@ -147,7 +147,6 @@ struct Tray {
     main_loop: glib::MainLoop,
 }
 
-/// A docked icon.
 struct Icon {
     tray: Weak<Tray>,
     window: Window,

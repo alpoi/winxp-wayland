@@ -1,6 +1,5 @@
-# Notepad's File menu, opened with a click, the pointer then moved off it, against the same menu
-# in Qt (dev/vm/qt-test.py notepad). labwc centres the window: its menu bar at 104,113,
-# XP's at 26,59, so ours is 78,54 further.
+# Notepad's File menu, opened with a click, the pointer then moved off it.
+# labwc centres our window, 78,54 from XP's.
 # The shadow's first rows and columns show the window below: Notepad's edit frame, which
 # Qt's text edit draws differently (the Windows style's), so about 20 pixels there differ.
 xp move 400 300

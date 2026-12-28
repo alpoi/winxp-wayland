@@ -1,7 +1,6 @@
 # Test VM (QEMU + KVM)
 
-The login screen, Plymouth, the session entry and sound all need a real boot, so test the full session in a NixOS VM.
-The scripts here run QEMU inside WSL2: KVM is available there through nested virtualization, and the VM window and its audio come through WSLg.
+The scripts here boot the full session in a NixOS VM, and real Windows XP to compare it with. QEMU runs inside WSL2, with KVM through nested virtualization, and the VMs' windows and sound come through WSLg.
 
 ## One-time host setup (Ubuntu on WSL2)
 
@@ -14,8 +13,6 @@ sudo systemctl restart nix-daemon
 sudo usermod -aG kvm "$USER"     # then, from Windows: wsl --shutdown
 ```
 
-QEMU and everything else come from Nix; nothing else is installed on the host.
-
 ## Running it
 
 ```sh
@@ -24,95 +21,50 @@ dev/vm/run.sh --headless         # the same, with no window
 dev/vm/ssh.sh                    # shell in the VM, from WSL
 ```
 
-The VM is a NixOS system defined in [nix/vm.nix](../../nix/vm.nix), using the module in [nix/module.nix](../../nix/module.nix). It has no installer and no first-boot setup:
+The VM is a NixOS system defined in [nix/vm.nix](../../nix/vm.nix), using the module in [nix/module.nix](../../nix/module.nix):
 - It shares the host's `/nix/store`, so `run.sh` only builds what changed (usually just the shell) and the guest installs nothing.
-- Every boot runs the current working tree. To test a change, close the VM and run `run.sh` again, or use `ctl reload` (below) without rebooting.
+- Every boot runs the current working tree. To test a change without rebooting, use `ctl reload` (below).
 - greetd logs user `winxp` (password `winxp`, passwordless sudo) straight into the session. When the session exits, a text login on the same screen starts it again.
-- The repo is mounted read-only at `/mnt/winxp`, and `extracted/share` at `/var/lib/winxp-wayland/assets`, so extracted XP assets are used without entering the Nix store.
-- SSH listens on 127.0.0.1:2222 with a key made just for this VM (`images/id_ed25519`).
-
-The guest's disk, `images/winxp-test.qcow2`, holds only state such as the home folder and logs. `run.sh --fresh` deletes it.
-
-To change the VM itself (memory, packages, the 800×600 screen), edit `nix/vm.nix`. The guest's screen follows the size of QEMU's window, so a service sets 800×600, XP's, when the session starts, and the window is unscaled to match it.
+- The repo is mounted read-only at `/mnt/winxp`, and `extracted/share` at `/var/lib/winxp-wayland/assets`.
+- Its disk, `images/winxp-test.qcow2`, holds only state such as the home folder and logs. `run.sh --fresh` deletes it.
 
 ## Driving it from the command line
 
-`dev/vm/ctl` sees and controls the running VM through QEMU's QMP socket (`images/winxp-test.qmp`), so a script, or Claude, can iterate on the desktop with no one at the window:
+`dev/vm/ctl` sees and controls the running VM: screenshots, pointer and keyboard, the shell's widget tree, sound recordings, films of animations. Run it without arguments for its commands. For example:
 
 ```sh
-dev/vm/ctl wait                   # until the session is up
 dev/vm/ctl screenshot start-menu  # extracted/screenshots/vm-start-menu.png
 dev/vm/ctl click 40 585           # pixel coordinates on the guest's screen
-dev/vm/ctl down 40 20             # press the left button there (up X Y releases it): a drag in parts
-dev/vm/ctl click 40 20 --ctrl     # click, drag, down and up hold Ctrl or Shift while they run
-dev/vm/ctl key alt-f4             # also: win, ctrl-alt-delete, ret, esc ...
-dev/vm/ctl type "notepad"
-dev/vm/ctl keydown alt            # hold keys across commands (key tab, then keyup alt): Alt+Tab
-dev/vm/ctl tree                   # the shell's widgets: css-name.classes X,Y WxH "text", by depth, and desktop icons as probe items gives XP's
-dev/vm/ctl run gtk-test find      # start a program in the session, with what labwc gives its own
-dev/vm/ctl kill gtk-test.py       # stop programs whose command line matches
-dev/vm/ctl record ours.wav        # record the guest's sound output, until `ctl record stop`
-dev/vm/ctl film open 2 click 725 585  # screendumps for 2 s, the click after the first: animations
 dev/vm/ctl reload                 # build into build/stage, restart the session (about 5 s)
-dev/vm/ctl mode 1024x768          # another screen size; reload keeps it (rm images/mode to stop)
-dev/vm/fake-apps                  # a few hundred fake programs, for tall menus (--remove)
-dev/vm/ctl poweroff
 ```
 
-`ctl reload` makes an incremental debug build into `build/stage/` (`make stage`) and builds the patched labwc into `build/labwc`; the guest sees both at once, runs them in preference to the packaged session, and its greetd is restarted to log straight in again. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+- `ctl reload` makes an incremental debug build in `build/stage/` and builds the patched labwc into `build/labwc`; the guest runs them in preference to the packaged session. Delete `build/stage` to test the package itself, which takes a full `run.sh`.
+- `ctl tree` prints every mapped widget's border box in screen pixels. An ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
+- Both VMs' screenshots include the pointer, so keep it out of the boxes you compare; `tools/cursor-diff.py` compares a cursor itself with XP's.
 
-`ctl film` (and `xp.sh film`) takes screendumps back to back, a few milliseconds apart, into `extracted/screenshots/film/NAME/`, each named by its time; `tools/film.py NAME X Y W H` prints when and where a box changes, and with `--edge ROW` where a sliding bar's edge is, to compare an animation's timing with XP's.
+These run in the session, with `ctl run NAME ...`, to set up what is compared; each file's docstring has its options:
 
-`tray-test` (`dev/vm/tray-test.py`) shows XP's three tray icons as StatusNotifierItems, with XP's menus (`--more` adds one with every kind of menu item), and prints what the shell asks of them; `ctl run` discards output, so run it as `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'` to read it.
+| Program | What it shows |
+|---|---|
+| `gtk-test`, `qt-test` | GTK (3 or 4) and Qt windows laid out as XP's: Notepad, its Find dialog, and the controls `xp.sh probe controls` opens |
+| `tray-test` | XP's three tray icons as StatusNotifierItems, with XP's menus |
+| `xembed-test` | a tray icon through the X11 tray (`winxp-xembed`) |
+| `sh /mnt/winxp/dev/vm/recent-test.sh` | recent documents, as `xp.sh probe recent` |
 
-`dev/vm/recent-test.sh add NAME...` makes files in the test VM's `~/rd` and records them as the only recent documents, as `xp.sh probe recent add` does XP's; `clear` deletes them. Run it as `ctl run sh /mnt/winxp/dev/vm/recent-test.sh ...`.
+`ctl run` discards their output. To read it: `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'`.
 
-`xembed-test` (`dev/vm/xembed-test.py`) shows a tray icon through the X11 tray instead: GTK 3's `GtkStatusIcon` on Xwayland, docked by `winxp-xembed`, with a menu on right click; it prints what reaches it the same way.
-
-`gtk-test` (`dev/vm/gtk-test.py`, `--gtk 3` or 4) opens GTK windows laid out as XP's, Notepad and its Find dialog, for comparing the GTK theme with XP; `gtk-test settings` prints the GTK settings programs get in the session. `qt-test` (`dev/vm/qt-test.py`, PySide6) does the same for the Qt theme: `qt-test find`, `qt-test notepad`, `qt-test controls [combo|tabs|tabs-side|spin|sliders|list|tree|toolbar]` (as `xp.sh probe controls`), `qt-test settings` for the platform, style, font and palette, and `qt-test text` for a font's metrics, as `xp.sh probe text` (`tools/compare-text` compares the two over many fonts).
-
-`ctl tree` asks the running shell (`winxp-shell --tree`) for every mapped widget's border box in screen pixels. Layer surfaces are placed from their anchors, margins and the taskbar's exclusive zone, popovers from their parent; an ordinary window's widgets are relative to the window, as Wayland doesn't tell clients where their windows are.
-
-Screenshots show the extracted XP assets, so they go to the git-ignored `extracted/screenshots/` next to the `xp.sh` ones, with a `vm-` prefix. Both VMs' screenshots include the pointer (ours draws it in software for that), so keep it out of the boxes you compare; `tools/cursor-diff.py` compares a cursor itself with XP's.
+`dev/vm/fake-apps` installs a few hundred fake programs in the guest, for tall menus.
 
 ## Windows XP reference VM
 
-To compare against the real thing, run XP itself from your own ISO in `extracted/`. Run these inside `nix develop`, which provides QEMU and 7z:
+Run XP itself from your own ISO in `extracted/`, inside `nix develop`, which provides QEMU and 7z:
 
 ```sh
 dev/vm/xp.sh                       # first run creates the disk and starts XP setup
 dev/vm/xp.sh screenshot start-menu # save the screen, unscaled, to extracted/screenshots/
-dev/vm/xp.sh key meta_l-r          # press keys (QEMU's names)
-dev/vm/xp.sh keydown alt           # hold keys across commands, as dev/vm/ctl keydown
-dev/vm/xp.sh click 400 300 right   # pointer commands as in dev/vm/ctl: move, click, drag, down, up, scroll
-dev/vm/xp.sh type 'cmd'            # type text, e.g. commands into a command prompt
 dev/vm/xp.sh probe windows         # XP's own numbers, see below
-dev/vm/xp.sh record x.wav          # record XP's sound output until `record stop`, as dev/vm/ctl record
-dev/vm/xp.sh film open 3 click 725 585  # frames for 3 s, the click after the first, as dev/vm/ctl film
+dev/vm/xp.sh --help                # the rest: pointer, keyboard, sound and films, as ctl's
 ```
-
-`record` uses QEMU's `wavcapture`, which records only while the guest plays, and drops bits now and then: `tools/match-sound.py x.wav extracted/share/sounds/winxp/stereo/*.wav` tells which sounds play, in order.
-
-`xp.sh probe` asks XP itself, as `ctl tree` asks our shell. It builds `xpprobe.exe` (`xp-probe/probe.c`, cross-compiled with MinGW, no C runtime), puts it on a CD image in the VM's third drive, where autorun starts it, and talks to it over XP's COM1 (`images/xp.serial.sock`). It rebuilds and reloads the CD when its source changes. Once it has started, XP's screen saver stays off until logoff (the saved setting is untouched): the saver would hide the desktop from its queries and from autorun. Its commands:
-
-```sh
-dev/vm/xp.sh probe windows [HWND]          # visible top-level windows, or HWND's tree: HWND Class X,Y WxH [client ...] "title" [font ...]
-dev/vm/xp.sh probe at X Y                  # the window at a pixel and its ancestors
-dev/vm/xp.sh probe metrics                 # GetSystemMetrics
-dev/vm/xp.sh probe params                  # non-client metrics and fonts, work area, menu and effect settings
-dev/vm/xp.sh probe colors                  # system colors
-dev/vm/xp.sh probe locale [LCID]           # the user's locale (or LCID's, 0x407 de-DE) and formats, and the clock's time and long date
-dev/vm/xp.sh probe theme Window 1 1        # every theme property of a class, part and state, and where it's set
-dev/vm/xp.sh probe theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
-dev/vm/xp.sh probe items HWND              # the buttons, items, tabs or menu items inside a toolbar, list view, tab control or popup menu
-dev/vm/xp.sh probe text menu '&All Programs'     # GDI's metrics, advances, ink and mnemonic underline for a font
-dev/vm/xp.sh probe text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT; or theme CLASS PART STATE
-dev/vm/xp.sh probe controls [combo|tabs|tabs-side|spin|sliders|list|tree|toolbar] [close] # open (or close) a window of scroll bars and progress bars, or of combo boxes, tab controls, up-down controls, trackbars, list views, tree views or tool bars, at fixed values
-dev/vm/xp.sh probe foreground SciCalc       # ask a window (HWND, or the backmost of a class) forward: XP refuses, flashing its button
-dev/vm/xp.sh probe recent add 'C:\rd\a.txt' # make files (or folders, ending in \) and add them to My Recent Documents; recent clear 'C:\rd' empties it and deletes the folder
-```
-
-`items` reads what isn't a window of its own: task buttons and tray icons (toolbars), the Start menu's columns and the desktop's icons (list views: each item's icon and label rects too, and the view's spacing and colours), its Log Off and Turn Off buttons, and popup menus (`#32768`), with each item's screen rect, state and text. `text` gives positions relative to where DrawText starts the text. `controls` opens Win32's own controls at 100,100, for comparing the GTK and Qt themes with them: `dev/vm/gtk-test.py controls` and `dev/vm/qt-test.py controls` lay out the same; `controls combo`, combo boxes in Tahoma 8pt, as `qt-test controls combo` does; `controls tabs`, tab controls in Tahoma 8pt, each with a property sheet's page on it, as `qt-test controls tabs`; `controls tabs-side`, the same with their tabs at the bottom, left and right, as `qt-test controls tabs-side`; `controls spin`, edits in Tahoma 8pt with an up-down control inside, as `qt-test controls spin`; `controls sliders`, trackbars, after a line on each one's thumb and channel (a vertical one's channel with its axes swapped), as `qt-test controls sliders`; `controls list` and `controls tree`, list views (and a list box) and tree views in Tahoma 8pt, after their headers', rows' and labels' rects in their client areas, as `qt-test controls list` and `tree`; `controls toolbar`, tool bars in Tahoma 8pt, two lines of them in a rebar, after their buttons' and bands' rects, as `qt-test controls toolbar`. Part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.
 
 The first run creates `images/xp.qcow2`, an empty 10 GB virtual drive, and boots the ISO so setup can install XP onto it. You'll need your own product key. After that, the same command boots the installed XP. `--fresh` deletes the drive and reinstalls, after you confirm.
 
@@ -123,6 +75,33 @@ To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors
 ```sh
 7z x dev/vm/images/xp.qcow2 WINDOWS -o/tmp/xp && tools/extract-assets --from-dir /tmp/xp
 ```
+
+### Asking XP for its own numbers
+
+`xp.sh probe` asks a small program running in XP (`xp-probe/probe.c`), as `ctl tree` asks our shell. `xp.sh` builds it, and loads it as a CD that XP starts by autorun. Once it has started, XP's screen saver stays off until logoff. Its commands:
+
+```sh
+windows [HWND]            # visible top-level windows, front to back, or HWND's tree: HWND Class X,Y WxH [client X,Y WxH] "title" [font "FACE" HEIGHT WEIGHT]
+at X Y                    # the window at a pixel and its ancestors
+items HWND                # what's inside a toolbar, list view, tab control or popup menu: index, X,Y WxH, state, "text"
+metrics                   # GetSystemMetrics
+params                    # non-client metrics and fonts, work area, menu and effect settings
+colors                    # system colors
+locale [LCID]             # the user's locale (or LCID's, 0x407 de-DE) and formats, and the clock's time and long date
+theme Window 1 1          # every theme property of a class, part and state, where it's set, and the part's sizes
+theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
+text menu '&All Programs' # GDI's metrics, advances, ink and mnemonic underline for a font: caption, smcaption, menu, status, message or icon
+text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT, "FACE" HEIGHT WEIGHT ITALIC; or theme CLASS PART STATE
+controls [SET] [close]    # open (or close) Win32's own controls at 100,100, at fixed values
+foreground HWND|CLASS     # ask a window (or the backmost of a class) forward: XP refuses, flashing its button
+recent add 'C:\rd\a.txt'  # make files (or folders, ending in \) and add them to My Recent Documents
+recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
+```
+
+- `items` also gives a list view's icon and label rects, spacing and colours, and a tab control's display area. Popup menus are windows of class `#32768`.
+- `text` gives positions relative to where DrawText starts the text.
+- `theme`'s part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.
+- `controls`' SET is none for scroll bars and progress bars, or `combo`, `tabs`, `tabs-side`, `spin`, `sliders`, `list`, `tree` or `toolbar`; `qt-test controls SET` lays out the same, `gtk-test controls` the first. It prints the window's tree, after what `windows` can't see: trackbars' thumbs and channels (a vertical one's channel with its axes swapped), and lists', trees' and tool bars' rects.
 
 ## Troubleshooting
 
