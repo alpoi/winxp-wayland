@@ -6,7 +6,38 @@ menu) had the keyboard. Focus moving to an Xwayland unmanaged surface still leav
 active, and so does the shell's task switcher (namespace winxp-switcher), as XP's Alt+Tab does;
 when the layer surface lets go, labwc focuses the topmost window again.
 
+An on-demand layer surface can't ask for the keyboard, but XP's desktop gets it back when its
+message box closes. So the shell's desktop (namespace winxp-desktop) turns exclusive for a moment,
+and keeps the keyboard when it's on-demand again.
+
 Against labwc 0.20.2, after urgent.patch. Like labwc, this patch is licensed GPL-2.0-only.
+diff --git a/src/layers.c b/src/layers.c
+index eaa93f2..7849177 100644
+--- a/src/layers.c
++++ b/src/layers.c
+@@ -10,6 +10,7 @@
+ #include <assert.h>
+ #include <stdbool.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <strings.h>
+ #include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_fractional_scale_v1.h>
+@@ -278,7 +279,13 @@ handle_surface_commit(struct wl_listener *listener, void *data)
+ 		 */
+ 		if (is_on_demand(layer_surface)) {
+ 			struct seat *seat = &server.seat;
+-			if (seat->focused_layer == layer_surface) {
++			/*
++			 * The shell's desktop asks for focus by turning
++			 * exclusive for a moment, and keeps it.
++			 */
++			if (seat->focused_layer == layer_surface
++					&& strcmp(layer_surface->namespace,
++						"winxp-desktop")) {
+ 				/*
+ 				 * Must be change from EXCLUSIVE to ON_DEMAND,
+ 				 * so we should give us focus.
 diff --git a/src/seat.c b/src/seat.c
 index fe85dc2..cac1dfe 100644
 --- a/src/seat.c

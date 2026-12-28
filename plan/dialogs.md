@@ -1,25 +1,16 @@
 # Run, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`. Scenes: `run*`, `turn-off*`.
+Code: `shell/src/dialogs.rs`, `message_box.rs`. Scenes: `run*`, `turn-off*`, `message-box*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history and Browse; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions before deleting.
 
 ## Tasks
-
-### message-boxes
-
-One box for the shell (icon, text, buttons, sound), measured from XP's, then its uses.
-
-- **build** The message box.
-- **build** Confirm Delete, before a file moves to the Recycle Bin.
-- **build** Explain why a renamed icon can't have its new name (taken, or with `/`). Ours logs it and keeps the old one.
-- **fix** A command Run can't start gives no error message, and is saved to the history; XP says it can't find it.
 
 ### run-dialog
 
 - **check** The open drop-down list (GTK's popover).
 - **check** The Browse dialog (GTK's, not XP's).
-- **check** What runs a URL or a document (`xdg-open`).
+- **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
 ### turn-off-fade
 
@@ -37,6 +28,7 @@ Needs: `balloon-tips`
 
 ## Accepted
 
+- **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them; XP draws the rename error's OK button in the classic style, without the theme, by accident (its other boxes' are themed), and ours is themed.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).
 - Turn Off's title's glyphs (FreeType against GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.

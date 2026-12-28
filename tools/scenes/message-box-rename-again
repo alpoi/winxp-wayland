@@ -1,0 +1,17 @@
+# After the error, the edit box starts again, the old name selected.
+include message-box-files
+include desktop-keys
+xp click 40 180
+vm click 40 100
+both key f2
+sleep 0.5
+both type b
+both key ret
+sleep 1.2
+both key ret
+sleep 0.8
+both move 400 500
+sleep 0.3
+diff edit 26 199 28 16 --at 26,118
+undo both key esc
+undo sleep 0.3

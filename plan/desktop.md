@@ -2,17 +2,15 @@
 
 Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `file_clipboard.rs`. Scenes: `desktop*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming, Delete, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
 ### desktop-rename
 
-Needs: `message-boxes`
-
 - **build** Rename My Documents and My Computer, and enable Rename in their menus.
 - **build** Rename `.desktop` launchers, as XP renames shortcuts' files.
-- **build** Refuse `\ / : * ? " < > |` as they're typed, in a balloon; `balloon-tips` reuses it. Ours only logs a name with `/`.
+- **build** Refuse `\ / : * ? " < > |` as they're typed, in a balloon; `balloon-tips` reuses it. Ours takes them all but `/`, which it refuses after Enter, in a message box.
 - **fix** The caret is black; XP's inverts what's under it.
 - **fix** A name that wraps after a space sits 1 or 2px right of XP's while renamed, and its highlight leaves the space out: Pango centres the line without the space.
 - **check** Whether XP trims spaces from both ends of a new name (ours does).
@@ -20,15 +18,15 @@ Needs: `message-boxes`
 
 ### desktop-file-ops
 
-Needs: `message-boxes`
-
 - **build** Ask to replace a file of the same name, when dropped on a folder or pasted. Ours logs it and leaves the file.
 - **build** Explain what else can't be pasted (a folder into itself). Ours logs it.
 - **build** The progress dialog.
+- **fix** A file that can't go to the Recycle Bin or a folder stays without a word (ours logs it); XP says why.
 - **build** Ctrl+Insert, Shift+Insert and Shift+Delete.
 - **fix** Dropping a file on a folder on another drive moves it; XP copies.
 - **check** Where several pasted icons go (ours: the first as one alone, the others as far from it as they were, as dragged together).
 - **check** Copied files pasted onto the Recycle Bin (ours: moved there).
+- **check** What XP asks before deleting a read-only folder (ours: shell32's words for one), or several items, some read-only (ours: as any several).
 - **check** Ctrl+V of cut files already on the desktop (ours: they stay, and the clipboard empties).
 
 ### desktop-shortcuts
@@ -42,7 +40,7 @@ Needs: `message-boxes`
 
 ### desktop-item-menus
 
-- **build** Empty Recycle Bin.
+- **build** Empty Recycle Bin. XP asks "Are you sure you want to delete all of the items in the Recycle Bin?" in the box for deleting several, also when it holds one.
 - **build** Open With and Send To, with their submenus.
 - **build** XP's verbs for a file's type (a text file's Print and Edit).
 - **build** Delete on My Documents and My Computer.

@@ -18,6 +18,7 @@ mod group_box;
 mod group_menu;
 mod idle;
 mod luna;
+mod message_box;
 mod notifications;
 mod popup_menu;
 mod properties;
@@ -65,6 +66,7 @@ fn main() -> glib::ExitCode {
         move |app| {
             font_rendering();
             icon_theme();
+            keep_focus_visible();
             load_css();
             desktop::build(app);
             let start_menu = Rc::new(start_menu::StartMenu::new(app));
@@ -144,6 +146,13 @@ fn font_rendering() {
     settings.set_gtk_xft_hintstyle(Some(HINT_STYLE));
     settings.set_gtk_xft_rgba(Some("none"));
     settings.set_gtk_hint_font_metrics(true);
+}
+
+/// XP draws the focus rectangle for as long as the keyboard is used; GTK hides it after 3 s.
+fn keep_focus_visible() {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_property("gtk-keyboard-focus-visible-timeout", 0);
+    }
 }
 
 const HINT_STYLE: &str = "hintfull";

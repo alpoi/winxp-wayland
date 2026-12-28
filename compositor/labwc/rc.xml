@@ -96,6 +96,31 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Taskbar and Start Menu Properties" skipTaskbar="yes">
       <action name="MoveTo" x="-1" y="110" />
     </windowRule>
+    <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
+         are centred, and some another pixel, which their IDs say. -->
+    <windowRule identifier="winxp-message-box*" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+      <action name="MoveRelative" x="3" y="28" />
+    </windowRule>
+    <windowRule identifier="winxp-message-box-right*">
+      <action name="MoveRelative" x="1" y="0" />
+    </windowRule>
+    <windowRule identifier="winxp-message-box*-down">
+      <action name="MoveRelative" x="0" y="1" />
+    </windowRule>
+    <!-- The questions before deleting, centred by another height than their own. -->
+    <windowRule identifier="winxp-confirm" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+      <action name="MoveRelative" x="0" y="-15" />
+    </windowRule>
+    <windowRule identifier="winxp-confirm-tall" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+      <action name="MoveRelative" x="0" y="-5" />
+    </windowRule>
+    <windowRule identifier="winxp-confirm-several" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+      <action name="MoveRelative" x="0" y="2" />
+    </windowRule>
   </windowRules>
 
 </labwc_config>

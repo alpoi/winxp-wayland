@@ -1,19 +1,24 @@
-//! System dialogs: Run and Turn Off Computer.
+//! System dialogs: Run and Turn Off Computer. message_box.rs has the message boxes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
-use crate::{launch_uri, spawn};
+use crate::{launch_uri, message_box, spawn};
 
 /// XP's Run dialog (shell32's RunFileDlg), laid out as XP's: each control at its place and size
 /// in the 341x154 client area (dev/vm/xp.sh probe windows, tools/scenes/run). labwc puts the
 /// window at the work area's bottom left, as XP does (compositor/labwc/rc.xml). `keyboard` says
 /// whether it was opened from the keyboard.
-#[allow(deprecated)] // GtkComboBoxText, below
 pub fn run_dialog(app: &gtk::Application, keyboard: bool) {
+    run_dialog_with(app, keyboard, None);
+}
+
+/// The Run dialog, with `command` filled in, or else the history's newest.
+#[allow(deprecated)] // GtkComboBoxText, below
+fn run_dialog_with(app: &gtk::Application, keyboard: bool, command: Option<&str>) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("Run")
@@ -23,10 +28,11 @@ pub fn run_dialog(app: &gtk::Application, keyboard: bool) {
     // Opened from the keyboard (Win+R, or the Start menu's keyboard), XP underlines the
     // access keys.
     window.set_mnemonics_visible(keyboard);
+    message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();
     fixed.set_size_request(341, 154);
-    fixed.put(&run_icon(), 11.0, 18.0);
+    fixed.put(&static_icon("system-run", true), 11.0, 18.0);
 
     // Broken where XP wraps it in its 273px: a wrapping label would make the layout as tall as
     // the label is at its narrowest.
@@ -56,8 +62,8 @@ pub fn run_dialog(app: &gtk::Application, keyboard: bool) {
         .and_downcast::<gtk::Entry>()
         .expect("a combo box with an entry");
     entry.set_activates_default(true);
-    if let Some(newest) = history.first() {
-        entry.set_text(newest);
+    if let Some(command) = command.or(history.first().map(String::as_str)) {
+        entry.set_text(command);
     }
     let open = gtk::Label::with_mnemonic("_Open:");
     open.set_mnemonic_widget(Some(&entry));
@@ -78,15 +84,32 @@ pub fn run_dialog(app: &gtk::Application, keyboard: bool) {
     ok.connect_clicked({
         let window = window.downgrade();
         let entry = entry.downgrade();
+        let app = app.clone();
         move |_| {
-            if let (Some(w), Some(e)) = (window.upgrade(), entry.upgrade()) {
-                let text = e.text();
-                let command = text.trim();
-                if !command.is_empty() {
-                    run(command);
-                    save_history(command, &history);
-                }
+            let (Some(w), Some(e)) = (window.upgrade(), entry.upgrade()) else {
+                return;
+            };
+            let text = e.text();
+            let command = text.trim();
+            if command.is_empty() {
                 w.close();
+                return;
+            }
+            match run(command) {
+                Ok(()) => {
+                    save_history(command, &history);
+                    w.close();
+                }
+                // XP hides the dialog while it says why, then shows it again, the command
+                // selected; the history doesn't get it. Ours is a new one: shown again, GTK 4
+                // leaves a window without its frame.
+                Err((title, why)) => {
+                    let (app, text) = (app.clone(), text.clone());
+                    w.close();
+                    message_box::error(None, &title, &why, move || {
+                        run_dialog_with(&app, keyboard, Some(&text));
+                    });
+                }
             }
         }
     });
@@ -138,13 +161,14 @@ fn browsed(entry: &gtk::Entry, file: &gio::File) {
     entry.grab_focus();
 }
 
-/// XP's Run icon (shell32's 25, the theme's system-run), which XP stretches to its 32x33 static
-/// by nearest neighbour, doubling row 16. Without XP's icons, the theme's, unstretched.
-fn run_icon() -> gtk::Widget {
+/// An icon of the theme's in a dialog's static control. shell32's templates make theirs 32x33,
+/// so XP stretches the icon by nearest neighbour, doubling row 16 (`stretched`). Without XP's
+/// icons, the theme's, unstretched.
+pub fn static_icon(name: &str, stretched: bool) -> gtk::Widget {
     let display = gdk::Display::default().expect("display");
     let theme = gtk::IconTheme::for_display(&display);
     let icon = theme.lookup_icon(
-        "system-run",
+        name,
         &[],
         32,
         1,
@@ -154,7 +178,7 @@ fn run_icon() -> gtk::Widget {
     let texture = icon
         .file()
         .and_then(|file| gdk::Texture::from_file(&file).ok())
-        .filter(|t| t.width() == 32 && t.height() == 32);
+        .filter(|t| stretched && t.width() == 32 && t.height() == 32);
     match texture {
         Some(texture) => {
             let picture = gtk::Picture::for_paintable(&double_row(&texture, 16));
@@ -162,7 +186,7 @@ fn run_icon() -> gtk::Widget {
             picture.upcast()
         }
         None => gtk::Image::builder()
-            .icon_name("system-run")
+            .icon_name(name)
             .pixel_size(32)
             .build()
             .upcast(),
@@ -196,20 +220,62 @@ fn double_row(texture: &gdk::Texture, row: usize) -> gdk::Texture {
 }
 
 /// Run what the Run dialog was given: a URI or an existing file or folder opens in its
-/// program, anything else is a command line.
-fn run(command: &str) {
+/// program, anything else is a command line. If it can't, the title and text of XP's error.
+fn run(command: &str) -> Result<(), (String, String)> {
     let unquoted = command.trim_matches('"');
     let path = match unquoted.strip_prefix('~') {
         Some(rest) => glib::home_dir().join(rest.trim_start_matches('/')),
         None => PathBuf::from(unquoted),
     };
     if glib::Uri::peek_scheme(unquoted).is_some() {
-        launch_uri(unquoted);
-    } else if path.is_absolute() && path.exists() && !is_executable_file(&path) {
-        launch_uri(&gio::File::for_path(&path).uri());
-    } else {
-        spawn(command);
+        return gio::AppInfo::launch_default_for_uri(unquoted, None::<&gio::AppLaunchContext>)
+            .map_err(|e| {
+                log!("cannot open {unquoted}: {e}");
+                let text = format!("{unquoted}\n\nThe parameter is incorrect.");
+                (unquoted.to_owned(), text)
+            });
     }
+    if path.is_absolute() && path.exists() && !is_executable_file(&path) {
+        launch_uri(&gio::File::for_path(&path).uri());
+        return Ok(());
+    }
+    glib::spawn_command_line_async(command).map_err(|e| {
+        log!("cannot run {command}: {e}");
+        let program = glib::shell_parse_argv(command)
+            .ok()
+            .and_then(|argv| argv.into_iter().next())
+            .map_or_else(
+                || unquoted.to_owned(),
+                |program| program.to_string_lossy().into_owned(),
+            );
+        why_not_run(&program)
+    })
+}
+
+/// The title and text of XP's error for a program that can't be started.
+fn why_not_run(program: &str) -> (String, String) {
+    let path = Path::new(program);
+    let folder = path.parent();
+    if let Some(folder) = folder.filter(|f| f.is_absolute() && !f.exists()) {
+        let text = format!(
+            "{} refers to a location that is unavailable. It could be on a hard drive on this \
+             computer, or on a network. Check to make sure that the disk is properly inserted, or \
+             that you are connected to the Internet or your network, and then try again. If it \
+             still cannot be located, the information might have been moved to a different \
+             location.",
+            folder.display()
+        );
+        return ("Run".to_owned(), text);
+    }
+    let text = if path.is_absolute() && path.exists() {
+        format!("{program}\n\nAccess is denied.")
+    } else {
+        format!(
+            "Windows cannot find '{program}'. Make sure you typed the name correctly, and then \
+             try again. To search for a file, click the Start button, and then click Search."
+        )
+    };
+    (program.to_owned(), text)
 }
 
 fn is_executable_file(path: &std::path::Path) -> bool {

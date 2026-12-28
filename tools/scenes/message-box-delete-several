@@ -1,0 +1,14 @@
+# The Delete key on two files.
+include message-box-files
+include desktop-keys
+xp click 40 180
+xp click 40 260 --ctrl
+vm click 40 100
+vm click 40 180 --ctrl
+both key delete
+sleep 1
+both move 400 500
+sleep 0.3
+diff client 193 245 413 110
+undo both key n
+undo sleep 0.5

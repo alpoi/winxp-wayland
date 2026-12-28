@@ -84,6 +84,9 @@ ICONS=(
   "wordpad.exe:154=application-rtf" "shimgvw.dll:2=image-bmp" "shimgvw.dll:3=image-gif"
   "shimgvw.dll:3=image-png" "shimgvw.dll:4=image-jpeg" "shimgvw.dll:5=image-tiff"
   "wmploc.dll:466=audio-x-generic" "wmploc.dll:466=video-x-generic"
+  # Message boxes'.
+  "user32.dll:103=dialog-error" "user32.dll:101=dialog-warning"
+  "user32.dll:102=dialog-question" "user32.dll:104=dialog-information"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
   # The notification area's, under the names tray icons ask for: Volume (one icon whatever the

@@ -5,10 +5,10 @@ both click 40 585
 sleep 1.5
 # Our places column lacks some of XP's items, so Run sits higher.
 xp move 240 497
-vm move 240 341
+vm move 240 374
 sleep 0.5
 xp click 240 497
-vm click 240 341
+vm click 240 374
 sleep 2
 both move 400 300
 sleep 0.5

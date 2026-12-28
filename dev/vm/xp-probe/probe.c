@@ -857,6 +857,51 @@ static void cmd_recent(int argc, WCHAR **argv) {
     say(L"added %d\n", argc - 2);
 }
 
+/* A message box, in a thread of its own as it blocks: "message FLAGS "TITLE" TEXT", FLAGS as
+ * MessageBox takes them (0x24: Yes and No, the question mark) and "\n" in TEXT a new line.
+ * Close it with the keyboard, or "message close". */
+static struct {
+    UINT flags;
+    WCHAR title[256], text[1024];
+} message;
+
+static DWORD WINAPI message_thread(void *unused) {
+    (void)unused;
+    MessageBoxW(NULL, message.text, message.title, message.flags | MB_SETFOREGROUND);
+    return 0;
+}
+
+static void cmd_message(int argc, WCHAR **argv, WCHAR **rest) {
+    int flags, i;
+    HWND w = NULL;
+    WCHAR *from, *to = message.text;
+    if (argc == 2 && !lstrcmpW(argv[1], L"close")) {
+        w = FindWindowW(L"#32770", message.title);
+        if (w) EndDialog(w, 0), PostMessageW(w, WM_COMMAND, IDOK, 0);
+        say(w ? L"closed\n" : L"error: no message box\n");
+        return;
+    }
+    if (argc < 4 || !parse_int(argv[1], &flags)) {
+        say(L"error: usage: message FLAGS \"TITLE\" TEXT | message close\n");
+        return;
+    }
+    message.flags = flags;
+    lstrcpynW(message.title, argv[2], 256);
+    for (from = rest[3]; *from; from++) {
+        if (from[0] == L'\\' && from[1] == L'n') *to++ = L'\n', from++;
+        else *to++ = *from;
+    }
+    *to = 0;
+    CloseHandle(CreateThread(NULL, 0, message_thread, NULL, 0, NULL));
+    for (i = 0; i < 100 && !w; i++) {
+        Sleep(20);
+        w = FindWindowW(L"#32770", message.title);
+        if (w && !IsWindowVisible(w)) w = NULL;
+    }
+    if (w) tree_depth = 0, tree(w);
+    else say(L"error: no message box\n");
+}
+
 static void cmd_items(int argc, WCHAR **argv) {
     static WCHAR cls[64];
     struct remote r;
@@ -1469,6 +1514,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
     else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);
     else if (!lstrcmpW(argv[0], L"recent")) cmd_recent(argc, argv);
+    else if (!lstrcmpW(argv[0], L"message")) cmd_message(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");
         flush();

@@ -1,0 +1,8 @@
+# After Run's error, its dialog is back, the command selected.
+include message-box-run
+both key ret
+sleep 1
+both move 410 500
+diff client 6 409 341 154
+undo both key esc
+undo sleep 0.5

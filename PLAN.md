@@ -8,18 +8,17 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [message-boxes](plan/dialogs.md#message-boxes): XP's message box, for deleting, unusable names and Run's errors
-2. [desktop-rename](plan/desktop.md#desktop-rename): rename every icon XP renames
-3. [desktop-file-ops](plan/desktop.md#desktop-file-ops): replacing, copying across drives, progress
-4. [desktop-shortcuts](plan/desktop.md#desktop-shortcuts): Create Shortcut and its wizard
-5. [desktop-item-menus](plan/desktop.md#desktop-item-menus): Open With, Send To, Empty Recycle Bin, each type's verbs
-6. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
-7. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show
-8. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-10. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-11. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-12. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [desktop-rename](plan/desktop.md#desktop-rename): rename every icon XP renames
+2. [desktop-file-ops](plan/desktop.md#desktop-file-ops): replacing, copying across drives, progress
+3. [desktop-shortcuts](plan/desktop.md#desktop-shortcuts): Create Shortcut and its wizard
+4. [desktop-item-menus](plan/desktop.md#desktop-item-menus): Open With, Send To, Empty Recycle Bin, each type's verbs
+5. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
+6. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show
+7. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+8. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+9. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+10. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+11. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

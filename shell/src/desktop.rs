@@ -34,6 +34,7 @@ use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
 use crate::file_clipboard::{self, Target};
+use crate::message_box::{self, Deleted};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box;
 
@@ -115,6 +116,8 @@ struct State {
 struct Rename {
     key: String,
     rect: Rect,
+    /// Whether the name was refused, and a message box says why: the box stays until then.
+    refused: bool,
 }
 
 /// A rubber band, from where it was pressed to the pointer, and the icons it touches.
@@ -243,6 +246,7 @@ pub fn build(app: &gtk::Application) {
     }
     // labwc focuses an on-demand layer surface when it's pressed.
     window.set_keyboard_mode(KeyboardMode::OnDemand);
+    message_box::follow_input(&window);
     // A drawing area always draws, if only transparent pixels: with nothing to draw, GTK
     // would never attach a buffer, and labwc maps a layer surface only once it has one.
     let area = gtk::DrawingArea::builder()
@@ -420,6 +424,10 @@ pub fn build(app: &gtk::Application) {
                     for &i in &s.selected {
                         open(&s.items[i]);
                     }
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::Delete | gdk::Key::KP_Delete if !shift => {
+                    delete(&area, &s);
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::x | gdk::Key::X if ctrl => {
@@ -687,7 +695,11 @@ fn begin_rename(
         }
         let (key, name) = (item.key.clone(), item.name.clone());
         let rect = s.placed[i].edit_rect(&area.create_pango_layout(None), &name);
-        s.rename = Some(Rename { key, rect });
+        s.rename = Some(Rename {
+            key,
+            rect,
+            refused: false,
+        });
         name
     };
     let buffer = edit.buffer();
@@ -706,26 +718,56 @@ fn end_rename(
     state: &Rc<RefCell<State>>,
     commit: bool,
 ) {
-    let Some(rename) = state.borrow_mut().rename.take() else {
-        return;
+    let key = match &state.borrow().rename {
+        Some(rename) if !rename.refused => rename.key.clone(),
+        _ => return,
     };
     let buffer = edit.buffer();
     let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    // Moves the focus away, which ends nothing more: the rename is already taken.
-    edit.set_visible(false);
-    if commit {
-        rename_file(&mut state.borrow_mut(), &rename.key, &text);
+    let renamed = if commit {
+        rename_file(&mut state.borrow_mut(), &key, &text)
+    } else {
+        Ok(())
+    };
+    let Err(why) = renamed else {
+        state.borrow_mut().rename = None;
+        // Moves the focus away, which ends nothing more: the rename is already gone.
+        edit.set_visible(false);
+        area.queue_draw();
+        return;
+    };
+    // XP leaves the box as it is while it says why not, then starts again, the old name selected.
+    if let Some(rename) = state.borrow_mut().rename.as_mut() {
+        rename.refused = true;
     }
-    area.queue_draw();
+    let owner = area.root().and_downcast::<gtk::Window>();
+    let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
+    message_box::error(
+        owner.as_ref(),
+        "Error Renaming File or Folder",
+        &why,
+        move || {
+            let i = {
+                let mut s = state.borrow_mut();
+                s.rename = None;
+                s.items.iter().position(|it| it.key == key)
+            };
+            match i {
+                Some(i) => begin_rename(&area, &edit, &state, i),
+                None => edit.set_visible(false),
+            }
+        },
+    );
 }
 
 /// Rename an icon's file to `text`, less spaces at either end; to nothing, or to the name it
-/// has, it stays as it is. It keeps its cell. The desktop's watch sees the new name.
-fn rename_file(state: &mut State, key: &str, text: &str) {
+/// has, it stays as it is. It keeps its cell. The desktop's watch sees the new name. If it can't
+/// have the name, why, as XP says it.
+fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), String> {
     let name = text.replace(['\r', '\n'], "");
     let name = name.trim_matches(' ');
     let Some(i) = state.items.iter().position(|it| it.key == key) else {
-        return;
+        return Ok(());
     };
     let item = &state.items[i];
     let Some(file) = item
@@ -733,8 +775,14 @@ fn rename_file(state: &mut State, key: &str, text: &str) {
         .clone()
         .filter(|_| !name.is_empty() && name != item.name)
     else {
-        return;
+        return Ok(());
     };
+    if name.contains('/') {
+        return Err(
+            "A file name cannot contain any of the following characters:\n\t \\ / :  * ? \" < > | "
+                .to_owned(),
+        );
+    }
     match file.set_display_name(name, None::<&gio::Cancellable>) {
         Ok(renamed) => {
             let new_key = renamed
@@ -746,8 +794,23 @@ fn rename_file(state: &mut State, key: &str, text: &str) {
             }
             state.items[i].key = new_key;
             state.items[i].file = Some(renamed);
+            Ok(())
         }
-        Err(e) => log!("cannot rename {}: {e}", file.uri()),
+        Err(e) => {
+            log!("cannot rename {}: {e}", file.uri());
+            let why = match e.kind::<gio::IOErrorEnum>() {
+                Some(gio::IOErrorEnum::Exists) => {
+                    "A file with the name you specified already exists. Specify a different file \
+                     name."
+                }
+                Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
+                    "Access is denied.\n\nMake sure the disk is not full or write-protected\nand \
+                     that the file is not currently in use."
+                }
+                _ => e.message(),
+            };
+            Err(format!("Cannot rename {}: {why}", state.items[i].name))
+        }
     }
 }
 
@@ -1069,15 +1132,13 @@ fn icon_menu(
     });
     let this = s.items[i].open.clone();
     let explore = item("E_xplore", true, Box::new(move || launch(&this)));
-    let files: Vec<gio::File> = s
-        .selected
-        .iter()
-        .filter_map(|&j| s.items[j].file.clone())
-        .collect();
     let delete = item(
         "_Delete",
         s.items[i].file.is_some(),
-        Box::new(move || files.iter().for_each(|f| move_into(f, &Target::Trash))),
+        Box::new({
+            let (area, state) = (area.clone(), state.clone());
+            move || delete(&area, &state.borrow())
+        }),
     );
     let key = s.items[i].key.clone();
     let rename = item(
@@ -1251,6 +1312,15 @@ fn desktop_dir() -> gio::File {
     gio::File::for_path(path)
 }
 
+/// The Recycle Bin's icon, empty or full.
+fn bin_icon() -> &'static str {
+    if trash_full() {
+        "user-trash-full"
+    } else {
+        "user-trash"
+    }
+}
+
 /// gvfs's Recycle Bin: every drive's trash, not only the home folder's.
 fn trash_dir() -> gio::File {
     gio::File::for_uri("trash:///")
@@ -1338,11 +1408,7 @@ fn items() -> Vec<Item> {
         Item {
             key: "/Recycle Bin".into(),
             name: "Recycle Bin".into(),
-            icon: themed(if trash_full() {
-                "user-trash-full"
-            } else {
-                "user-trash"
-            }),
+            icon: themed(bin_icon()),
             open: Open::Uri("trash:///".into()),
             folder: true,
             file: None,
@@ -2026,6 +2092,42 @@ fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
                 }
             });
         });
+}
+
+/// Move the selected icons' files to the Recycle Bin, once the user says yes: XP's Delete, from
+/// the menu and the keyboard. Files dropped on the Recycle Bin go without asking, as in XP.
+fn delete(area: &gtk::DrawingArea, state: &State) {
+    let selected: Vec<(&Item, gio::File)> = state
+        .selected
+        .iter()
+        .filter_map(|&i| Some((&state.items[i], state.items[i].file.clone()?)))
+        .collect();
+    let deleted = match selected.as_slice() {
+        [] => return,
+        [(item, file)] => {
+            let name = item.name.as_str();
+            let read_only = file
+                .query_info(
+                    "access::can-write",
+                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                    gio::Cancellable::NONE,
+                )
+                .is_ok_and(|info| !info.boolean("access::can-write"));
+            if item.folder {
+                Deleted::Folder { name, read_only }
+            } else {
+                Deleted::File { name, read_only }
+            }
+        }
+        several => Deleted::Several(several.len()),
+    };
+    let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+        return;
+    };
+    let files: Vec<gio::File> = selected.iter().map(|(_, file)| file.clone()).collect();
+    message_box::confirm_delete(&window, &deleted, bin_icon(), move || {
+        files.iter().for_each(|f| move_into(f, &Target::Trash));
+    });
 }
 
 /// Move a file into a folder, or to the Recycle Bin. The desktop's watch sees it go.

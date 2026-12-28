@@ -1,0 +1,12 @@
+# The Delete key on a folder: a taller box, its text 5px further left.
+include message-box-files
+include desktop-keys
+xp click 40 100
+vm click 40 20
+both key delete
+sleep 1
+both move 400 500
+sleep 0.3
+diff client 193 229 413 127
+undo both key n
+undo sleep 0.5

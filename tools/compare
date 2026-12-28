@@ -14,7 +14,8 @@ SCENE is a file in tools/scenes/ (or a path): one step per line, # starts a comm
   include SCENE                   another scene's steps and boxes, here; its undo steps after
                                   this scene's own
 
-Each VM runs the steps on its own, XP's first, so delays hold on each. The screenshots are
+Each VM runs the steps on its own, both at once, so delays hold on each. A VM that has had
+nothing to do for 3 s skips the sleeps after the other's steps. The screenshots are
 extracted/screenshots/compare-SCENE.png (XP) and vm-compare-SCENE.png (ours). --ours runs only
 our VM and reuses XP's last screenshot, for iterating on our side. --zoom also saves each box,
 XP's above ours, 8x, as compare-SCENE-NAME.png. --xp runs only XP's. --keep leaves the VMs in
@@ -30,6 +31,7 @@ import shlex
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -101,28 +103,50 @@ def run(target, command):
         raise RuntimeError(f"{target}: {shlex.join(command)} failed ({r.returncode})")
 
 
+class Player:
+    """Runs a scene's steps on one VM."""
+
+    # A VM idle for this long after its last step needn't wait for the other's.
+    IDLE = 3
+
+    def __init__(self, target):
+        self.target = target
+        self.idle = 0
+
+    def step(self, kind, args):
+        if kind == "sleep":
+            if self.idle < self.IDLE:
+                time.sleep(args[0])
+                self.idle += args[0]
+        elif kind in (self.target, "both"):
+            run(self.target, args)
+            self.idle = 0
+
+
 def play(target, steps, undo, shot, keep=False):
     """Run the scene on one VM and screenshot it, then undo, whatever happened (unless `keep`
     and nothing failed)."""
     failed = True
+    player = Player(target)
     try:
         for kind, args in steps:
-            if kind == "sleep":
-                time.sleep(args[0])
-            elif kind in (target, "both"):
-                run(target, args)
+            player.step(kind, args)
         if shot:
             run(target, ["screenshot", shot])
         failed = False
     finally:
         for kind, args in undo if failed or not keep else []:
-            if kind == "sleep":
-                time.sleep(args[0])
-            elif kind in (target, "both"):
-                try:
-                    run(target, args)
-                except RuntimeError as e:
-                    print(f"undo: {e}", file=sys.stderr)
+            try:
+                player.step(kind, args)
+            except RuntimeError as e:
+                print(f"undo: {e}", file=sys.stderr)
+
+
+def play_all(targets, *args):
+    """Play a scene on each VM at once."""
+    with ThreadPoolExecutor() as pool:
+        for played in [pool.submit(play, target, *args) for target in targets]:
+            played.result()
 
 
 def main(argv):
@@ -142,14 +166,12 @@ def main(argv):
 
     targets = ["vm"] if "--ours" in flags else ["xp"] if "--xp" in flags else ["xp", "vm"]
     if "--undo" in flags:
-        for target in targets:
-            play(target, [], undo, None)
+        play_all(targets, [], undo, None)
         return
     if "--ours" in flags and not os.path.exists(xp_png):
         sys.exit(f"No XP screenshot for {scene} yet: run it once without --ours")
     try:
-        for target in targets:
-            play(target, steps, undo, f"compare-{scene}", "--keep" in flags)
+        play_all(targets, steps, undo, f"compare-{scene}", "--keep" in flags)
     except RuntimeError as e:
         sys.exit(str(e))
     if "--keep" in flags or "--xp" in flags:

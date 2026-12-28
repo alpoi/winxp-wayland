@@ -1,0 +1,18 @@
+# a renamed to a name that's taken. XP keeps the edit box, with the refused name, meanwhile.
+include message-box-files
+include desktop-keys
+xp click 40 180
+vm click 40 100
+both key f2
+sleep 0.5
+both type b
+both key ret
+sleep 1.2
+both move 400 500
+sleep 0.3
+diff client 158 279 489 94
+diff edit 26 199 28 16 --at 26,118
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.3

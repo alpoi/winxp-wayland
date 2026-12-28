@@ -93,6 +93,7 @@ theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sectio
 text menu '&All Programs' # GDI's metrics, advances, ink and mnemonic underline for a font: caption, smcaption, menu, status, message or icon
 text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT, "FACE" HEIGHT WEIGHT ITALIC; or theme CLASS PART STATE
 controls [SET] [close]    # open (or close) Win32's own controls at 100,100, at fixed values
+message 0x24 "Title" Some text   # open a message box (MessageBox's flags; "\n" for a new line) and print its tree; "message close"
 foreground HWND|CLASS     # ask a window (or the backmost of a class) forward: XP refuses, flashing its button
 recent add 'C:\rd\a.txt'  # make files (or folders, ending in \) and add them to My Recent Documents
 recent clear 'C:\rd'      # empty My Recent Documents and delete the folder

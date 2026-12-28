@@ -1,0 +1,13 @@
+# Run's error for a program that isn't there. XP hides the Run dialog meanwhile. Without the
+# frame, whose border is dialog-frames' to fix.
+both move 400 500
+both key meta_l-r
+sleep 2
+both type nosuchprog
+both key ret
+sleep 1.5
+diff client 161 279 486 94
+undo both key ret
+undo sleep 1
+undo both key esc
+undo sleep 0.5
