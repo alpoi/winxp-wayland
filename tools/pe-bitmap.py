@@ -14,6 +14,8 @@ Standard library only.
   pe-bitmap.py icon FILE NAME SIZE OUT.png [--transparent RRGGBB]
                                                  the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
+  pe-bitmap.py avi FILE NAME OUT.png             the frames of animation NAME (an AVI resource),
+                                                 stacked, its first pixel's colour transparent
   pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
                                                  TEXTFILE NORMALBLUE_INI: SizingMargins and so on)
 
@@ -164,10 +166,10 @@ def decode_dib(data, file_header):
     return width, height, rows, has_alpha
 
 
-def decode_rle(data, width, height, bpp):
+def decode_rle(data, width, height, bpp, before=None):
     """Decode BI_RLE8 (bpp 8) or BI_RLE4 (bpp 4) to rows of palette indices, bottom row first.
-    Pixels a delta skips stay index 0."""
-    rows = [[0] * width for _ in range(height)]
+    Pixels a delta skips stay as in the rows BEFORE, an animation's last frame, or index 0."""
+    rows = [list(row) for row in before] if before else [[0] * width for _ in range(height)]
     x = y = pos = 0
 
     def put(index):
@@ -196,6 +198,27 @@ def decode_rle(data, width, height, bpp):
                 put(byte if bpp == 8 else (byte >> 4 if i % 2 == 0 else byte & 15))
             pos += nbytes + nbytes % 2
     return rows
+
+
+def decode_avi(data):
+    """The frames of an AVI resource (RLE8, as shell32's are): (width, height, list of rows)."""
+    header = data.index(b"strf") + 8
+    hsize, width, height, _, bpp, compression, _, _, _, ncolors = struct.unpack_from(
+        "<IiiHHIIiiI", data, header
+    )
+    if (bpp, compression) != (8, 1):
+        sys.exit(f"unsupported AVI: {bpp} bits, compression {compression}")
+    palette = []
+    for i in range(ncolors or 256):
+        b, g, r = data[header + hsize + i * 4 : header + hsize + i * 4 + 3]
+        palette.append((r, g, b, 255))
+    pos, rows, frames = data.index(b"movi") + 4, None, []
+    while data[pos : pos + 2] == b"00":
+        size = struct.unpack_from("<I", data, pos + 4)[0]
+        rows = decode_rle(data[pos + 8 : pos + 8 + size], width, height, bpp, rows)
+        frames.append([[palette[i] for i in row] for row in reversed(rows)])
+        pos += 8 + size + size % 2
+    return width, height, frames
 
 
 def decode_icon(data):
@@ -279,6 +302,13 @@ def main(argv):
         return
     if len(argv) == 4 and argv[0] == "text":
         sys.stdout.write(Pe(argv[1]).find(argv[2], argv[3]).decode("utf-16-le").lstrip("\ufeff"))
+        return
+    if len(argv) == 4 and argv[0] == "avi":
+        width, height, frames = decode_avi(Pe(argv[1]).find("AVI", argv[2]))
+        # As the animation control does with ACS_TRANSPARENT.
+        key = frames[0][0][0]
+        rows = [[(0, 0, 0, 0) if p == key else p for p in row] for rows in frames for row in rows]
+        write_png(argv[3], width, height * len(frames), rows)
         return
     if len(argv) == 3 and argv[0] == "bmp":
         with open(argv[1], "rb") as f:

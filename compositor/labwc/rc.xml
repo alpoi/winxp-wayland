@@ -112,6 +112,10 @@
       <action name="AutoPlace" policy="center" />
       <action name="MoveRelative" x="0" y="0" />
     </windowRule>
+    <!-- The progress dialog of files (shell/src/file_progress.rs), its client area at 33,62. -->
+    <windowRule identifier="winxp-file-progress" skipTaskbar="yes">
+      <action name="MoveTo" x="29" y="32" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

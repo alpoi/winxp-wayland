@@ -37,6 +37,7 @@ Run the session without `$WINXP_ASSETS`.
 - **build** The Start menu's icons, the cursors, the sounds and GTK's progress bars have no look-alike at all; GTK's scroll bars have no arrows.
 - **build** An icon theme: the session installs none (nor Adwaita, which the extracted theme inherits). The desktop is untested without one; the switcher uses the icon theme's icons.
 - **check** The taskbar's group menu, chevron and drop-down list button; Turn Off's background and buttons; GTK's notebook. Look-alikes, untested.
+- **build** The progress dialog's animations: without the assets it has none. Its bar is a look-alike, untested.
 - **check** Taskbar and Start Menu Properties: empty previews, and look-alike corners on its group boxes.
 - **check** What else falls back: labwc draws gradients for frames; GTK's buttons, check boxes, radios and combo boxes' buttons are look-alikes; the switcher's title takes whatever font stands in for Trebuchet MS; Qt has the Windows style's classic controls in XP's colours, scroll bars 17px wide.
 

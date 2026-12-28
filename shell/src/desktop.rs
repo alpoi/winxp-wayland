@@ -22,7 +22,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -2243,7 +2243,7 @@ fn paste(
             .iter()
             .filter_map(|file| Some(file.basename()?.to_string_lossy().into_owned()))
             .collect();
-        names.extend(file_ops::run(&window, files, job).await);
+        names.extend(file_ops::run(&window, files, job, Instant::now()).await);
         if clip.cut {
             file_clipboard::clear(&clipboard);
             state.borrow_mut().cut.clear();
@@ -2312,6 +2312,7 @@ fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
     let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
+    let started = Instant::now();
     glib::spawn_future_local(async move {
         let what = match several {
             1 if folder => Some(Deleted::Folder { name: &name }),
@@ -2327,7 +2328,7 @@ fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
             }
         }
         let job = if for_good { Job::Delete } else { Job::Recycle };
-        file_ops::run(&window, files, job).await;
+        file_ops::run(&window, files, job, started).await;
     });
 }
 
@@ -2337,7 +2338,7 @@ fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
         return;
     };
     glib::spawn_future_local(async move {
-        file_ops::run(&window, files, job).await;
+        file_ops::run(&window, files, job, Instant::now()).await;
     });
 }
 

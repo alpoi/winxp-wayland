@@ -1,14 +1,10 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`. Scenes: `desktop*`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`. Scenes: `desktop*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions and errors, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
-
-### desktop-progress
-
-- **build** The progress dialog, for copying, moving and deleting.
 
 ### desktop-paste-rare
 
@@ -16,6 +12,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Moving or deleting a folder that holds read-only files (ours: without asking about them).
 - **check** Deleting what no Recycle Bin can take, as on a drive without one (ours: the system's error).
 - **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
+- **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
 ### desktop-shortcuts
@@ -31,6 +28,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 - **build** Undo, with Ctrl+Z, and in the desktop's menu after copying, moving, renaming or deleting ("Undo Copy").
 - **build** Empty Recycle Bin. XP asks "Are you sure you want to delete all of the items in the Recycle Bin?" in the box for deleting several, also when it holds one.
+- **check** The progress dialog while the Recycle Bin is emptied: shell32 has an animation of its own for it, 163 (ours has the four for the other jobs).
+- **fix** The question about several files: XP writes a thousand and more with a separator ("these 1,178 items").
 - **build** Open With and Send To, with their submenus.
 - **build** XP's verbs for a file's type (a text file's Print and Edit).
 - **build** Delete on My Documents and My Computer.
@@ -101,3 +100,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
 - A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.
+- **The progress dialog:**
+  - The time left can be 5 or 10 seconds off XP's, and moves on after a question where XP's stayed: XP's way of averaging the speed isn't known, only that it follows it slowly.
+  - An empty file counts as 32 KB in the bar, found from which file each block came at: the blocks at the end of 1500 of them can be one off.
+  - XP sometimes blanks a line for a moment between two files, and draws the dialog's first 70ms with an inactive title bar.

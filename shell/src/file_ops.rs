@@ -6,9 +6,17 @@
 //! on, Cancel ends it all. A replaced folder keeps what it holds, and its files are replaced
 //! without asking. The first error ends it, the files after it left where they are.
 
+use std::fs;
+use std::io::{self, Read};
+use std::os::unix::fs::OpenOptionsExt;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Instant;
+
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::file_progress::{Dialog, Kind, PER_FILE, Progress};
 use crate::message_box::{self, Answer, Deleted, Details, Question};
 use crate::{clock, desktop};
 
@@ -32,6 +40,15 @@ impl Job {
             Job::Recycle | Job::Delete => "delete",
         }
     }
+
+    fn kind(&self) -> Kind {
+        match self {
+            Job::Copy(_) => Kind::Copy,
+            Job::Move(_) => Kind::Move,
+            Job::Recycle => Kind::Recycle,
+            Job::Delete => Kind::Delete,
+        }
+    }
 }
 
 /// XP's words for what stops it.
@@ -44,6 +61,7 @@ const FILE_IN_THE_WAY: &str = "There is already a file with the same name as the
                                specified. Specify a different name.";
 
 /// An error box: its title and text.
+#[derive(Debug)]
 struct Failure {
     title: &'static str,
     text: String,
@@ -107,6 +125,7 @@ fn why(error: &glib::Error) -> String {
 }
 
 /// Why a job ends before its last file.
+#[derive(Debug)]
 enum Stop {
     Cancelled,
     Failed(Failure),
@@ -182,11 +201,30 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
-/// Do `job` to `files`, in their order, asking and explaining in boxes over `owner`. Gives the
-/// names of those done, as they are in the folder they went to.
-pub async fn run(owner: &gtk::Window, files: Vec<gio::File>, job: Job) -> Vec<String> {
+/// Do `job` to `files`, in their order, asking and explaining in boxes over `owner`, and showing
+/// how far it is once it's a second since `started`: before the question that led to it, if one
+/// did. Gives the names of those done, as they are in the folder they went to.
+pub async fn run(
+    owner: &gtk::Window,
+    files: Vec<gio::File>,
+    job: Job,
+    started: Instant,
+) -> Vec<String> {
+    let progress = Arc::new(Progress::default());
+    let dialog = Dialog::new(owner, job.kind(), progress.clone(), started);
+    let count = files.len();
+    let weights = {
+        let (files, job, progress) = (files.clone(), job.clone(), progress.clone());
+        gio::spawn_blocking(move || -> Vec<u64> {
+            files.iter().map(|f| weight(f, &job, &progress)).collect()
+        })
+        .await
+        .unwrap_or_else(|_| vec![PER_FILE; count])
+    };
+    progress.total.store(weights.iter().sum(), Relaxed);
     let mut running = Running {
-        owner,
+        dialog,
+        progress: progress.clone(),
         several: files.len() > 1,
         job,
         read_only: false,
@@ -194,12 +232,25 @@ pub async fn run(owner: &gtk::Window, files: Vec<gio::File>, job: Job) -> Vec<St
         replace_folders: false,
     };
     let mut done = Vec::new();
-    for file in &files {
-        match running.one(file).await {
+    let mut before = 0;
+    for (file, weight) in files.iter().zip(weights) {
+        if progress.cancel.is_cancelled() {
+            break;
+        }
+        let one = running.one(file).await;
+        // Whatever of it was left out or already there.
+        before += weight;
+        progress.done.store(before, Relaxed);
+        match one {
             Ok(name) => done.extend(name),
             Err(Stop::Cancelled) => break,
             Err(Stop::Failed(failure)) => {
-                message_box::file_error_shown(owner, failure.title, &failure.text).await;
+                running
+                    .dialog
+                    .over(async |owner| {
+                        message_box::file_error_shown(owner, failure.title, &failure.text).await;
+                    })
+                    .await;
                 break;
             }
         }
@@ -207,8 +258,9 @@ pub async fn run(owner: &gtk::Window, files: Vec<gio::File>, job: Job) -> Vec<St
     done
 }
 
-struct Running<'a> {
-    owner: &'a gtk::Window,
+struct Running {
+    dialog: Dialog,
+    progress: Arc<Progress>,
     several: bool,
     job: Job,
     /// Whether Yes to All was the answer to each kind of question.
@@ -217,7 +269,7 @@ struct Running<'a> {
     replace_folders: bool,
 }
 
-impl Running<'_> {
+impl Running {
     /// Whether to go on with a file: Yes or No.
     async fn ask(
         &mut self,
@@ -227,7 +279,9 @@ impl Running<'_> {
         if *all(self) {
             return Ok(true);
         }
-        match message_box::ask(self.owner, question, self.several).await {
+        let several = self.several;
+        let ask = async |owner: &gtk::Window| message_box::ask(owner, question, several).await;
+        match self.dialog.over(ask).await {
             Answer::Yes => Ok(true),
             Answer::YesToAll => {
                 *all(self) = true;
@@ -241,6 +295,13 @@ impl Running<'_> {
     /// Do the job to one file, and give its new name; None if the user said to leave it.
     async fn one(&mut self, file: &gio::File) -> Result<Option<String>, Stop> {
         let verb = self.job.verb();
+        self.progress.come_to(
+            file,
+            match &self.job {
+                Job::Copy(dir) | Job::Move(dir) => Some(dir),
+                Job::Recycle | Job::Delete => None,
+            },
+        );
         let found = look(file)
             .await
             .map_err(|e| Stop::Failed(Failure::from_error(verb, file, &e)))?;
@@ -262,10 +323,10 @@ impl Running<'_> {
                     Job::Recycle => file
                         .trash_future(glib::Priority::DEFAULT)
                         .await
-                        .map_err(|e| Failure::from_error(verb, file, &e)),
-                    _ => blocking(file, verb, delete_tree).await,
+                        .map_err(|e| Stop::Failed(Failure::from_error(verb, file, &e))),
+                    _ => self.blocking(file, verb, delete_tree).await,
                 };
-                gone.map_err(Stop::Failed)?;
+                gone?;
                 Ok(Some(base_name(file)))
             }
         }
@@ -331,26 +392,57 @@ impl Running<'_> {
             Err(e) if e.matches(gio::IOErrorEnum::NotFound) => {}
             Err(e) => return Err(Stop::Failed(Failure::from_error(verb, &to, &e))),
         }
-        blocking(file, verb, move |file, verb| {
-            transfer(file, &to, verb, copy)
+        self.blocking(file, verb, move |file, verb, progress| {
+            transfer(file, &to, verb, copy, progress)
         })
-        .await
-        .map_err(Stop::Failed)?;
+        .await?;
         Ok(Some(key))
+    }
+
+    /// Run what blocks on `file` in a thread.
+    async fn blocking(
+        &self,
+        file: &gio::File,
+        verb: &'static str,
+        work: impl FnOnce(&gio::File, &'static str, &Progress) -> Result<(), Stop> + Send + 'static,
+    ) -> Result<(), Stop> {
+        let (file, progress) = (file.clone(), self.progress.clone());
+        let name = base_name(&file);
+        gio::spawn_blocking(move || work(&file, verb, &progress))
+            .await
+            .unwrap_or_else(|_| {
+                let why = "An unknown error has occurred.";
+                Err(Stop::Failed(Failure::new(verb, &name, why)))
+            })
     }
 }
 
-/// Run what blocks on `file` in a thread.
-async fn blocking(
-    file: &gio::File,
-    verb: &'static str,
-    work: impl FnOnce(&gio::File, &'static str) -> Result<(), Failure> + Send + 'static,
-) -> Result<(), Failure> {
-    let file = file.clone();
-    let name = base_name(&file);
-    gio::spawn_blocking(move || work(&file, verb))
-        .await
-        .unwrap_or_else(|_| Err(Failure::new(verb, &name, "An unknown error has occurred.")))
+/// How much of the progress bar a file takes: its bytes and all it holds if they're to be
+/// copied, a deleted folder by its files, and what's only renamed or recycled as one file.
+fn weight(file: &gio::File, job: &Job, progress: &Progress) -> u64 {
+    let bytes = match job {
+        Job::Copy(_) => true,
+        Job::Move(dir) if other_drive(file, dir) => true,
+        Job::Delete => false,
+        Job::Move(_) | Job::Recycle => return PER_FILE,
+    };
+    tree_weight(file, bytes, progress)
+}
+
+fn tree_weight(file: &gio::File, bytes: bool, progress: &Progress) -> u64 {
+    // What can't be read, the job itself comes upon.
+    let Ok(info) = file.query_info("standard::type,standard::size", NOFOLLOW, NONE) else {
+        return PER_FILE;
+    };
+    if progress.cancel.is_cancelled() {
+        return PER_FILE;
+    }
+    if info.file_type() == gio::FileType::Directory {
+        let children = children(file).unwrap_or_default();
+        let held = |child| tree_weight(child, bytes, progress);
+        return PER_FILE + children.iter().map(held).sum::<u64>();
+    }
+    PER_FILE + if bytes { info.size().max(0) as u64 } else { 0 }
 }
 
 const NONE: Option<&gio::Cancellable> = None;
@@ -401,25 +493,43 @@ fn transfer(
     to: &gio::File,
     verb: &'static str,
     copy: bool,
-) -> Result<(), Failure> {
-    let failed = |e: glib::Error| Failure::from_error(verb, from, &e);
+    progress: &Progress,
+) -> Result<(), Stop> {
+    let failed = |e: glib::Error| stop(verb, from, &e);
+    if progress.cancel.is_cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    progress.come_to(from, to.parent().as_ref());
     let there = to.query_file_type(NOFOLLOW, NONE);
     if from.query_file_type(NOFOLLOW, NONE) != gio::FileType::Directory {
         if there == gio::FileType::Directory {
-            return Err(Failure::new(verb, &base_name(from), FOLDER_IN_THE_WAY));
+            let failure = Failure::new(verb, &base_name(from), FOLDER_IN_THE_WAY);
+            return Err(Stop::Failed(failure));
         }
         let flags = gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::OVERWRITE;
-        return if copy {
-            from.copy(to, flags | gio::FileCopyFlags::ALL_METADATA, NONE, None)
-        } else {
-            from.move_(to, flags, NONE, None)
+        let cancel = Some(&progress.cancel);
+        if !copy {
+            let flags = flags | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE;
+            match from.move_(to, flags, cancel, None) {
+                // Onto another drive.
+                Err(e) if e.matches(gio::IOErrorEnum::NotSupported) => {}
+                moved => {
+                    progress.done.fetch_add(PER_FILE, Relaxed);
+                    return moved.map_err(failed);
+                }
+            }
         }
-        .map_err(failed);
+        copy_file(from, to, flags, progress).map_err(failed)?;
+        if !copy {
+            from.delete(NONE).map_err(failed)?;
+        }
+        progress.done.fetch_add(PER_FILE, Relaxed);
+        return Ok(());
     }
     let fresh = match there {
         gio::FileType::Directory => false,
         gio::FileType::Unknown => true,
-        _ => return Err(Failure::file_in_the_way(&base_name(from))),
+        _ => return Err(Stop::Failed(Failure::file_in_the_way(&base_name(from)))),
     };
     if fresh && !copy {
         match from.move_(to, gio::FileCopyFlags::NOFOLLOW_SYMLINKS, NONE, None) {
@@ -431,19 +541,14 @@ fn transfer(
     if fresh {
         to.make_directory(NONE).map_err(failed)?;
     }
+    progress.done.fetch_add(PER_FILE, Relaxed);
     for child in children(from).map_err(failed)? {
         let to = to.child(child.basename().expect("a child has a name"));
-        transfer(&child, &to, verb, copy)?;
+        transfer(&child, &to, verb, copy, progress)?;
     }
     if fresh {
         // Its times last, as copying into it changed them.
-        from.query_info(
-            "time::modified,time::modified-usec,time::access,time::access-usec,unix::mode",
-            gio::FileQueryInfoFlags::NONE,
-            NONE,
-        )
-        .and_then(|info| to.set_attributes_from_info(&info, NOFOLLOW, NONE))
-        .map_err(failed)?;
+        let _ = keep_attributes(from, to);
     }
     if !copy {
         from.delete(NONE).map_err(failed)?;
@@ -451,15 +556,99 @@ fn transfer(
     Ok(())
 }
 
+/// Give `to` the times, permissions and extended attributes of `from`, its ACL and security label
+/// (xattr-sys) among them. What can't be set is left out, and the rest still set. Not GIO's
+/// copy_attributes: for a file on another drive it asks gvfs's metadata service, which can take a
+/// minute a file.
+fn keep_attributes(from: &gio::File, to: &gio::File) -> Result<(), glib::Error> {
+    let info = from.query_info(
+        "time::modified,time::modified-usec,time::access,time::access-usec,unix::mode,xattr::*,\
+         xattr-sys::*",
+        gio::FileQueryInfoFlags::NONE,
+        NONE,
+    )?;
+    to.set_attributes_from_info(&info, NOFOLLOW, NONE)
+}
+
+/// Copy a file, but no folder, over what's at `to`. Cancelled, it leaves that as it was.
+///
+/// A local file goes in pieces: GIO asks the kernel for up to 2 GB at once, which says nothing
+/// of how far it is and can't be cancelled.
+fn copy_file(
+    from: &gio::File,
+    to: &gio::File,
+    flags: gio::FileCopyFlags,
+    progress: &Progress,
+) -> Result<(), glib::Error> {
+    const PIECE: u64 = 4 << 20;
+    let regular = from.query_file_type(NOFOLLOW, NONE) == gio::FileType::Regular;
+    let (source, target) = match (from.path(), to.path()) {
+        (Some(source), Some(target)) if regular => (source, target),
+        _ => {
+            let flags = flags | gio::FileCopyFlags::ALL_METADATA;
+            return from.copy(to, flags, Some(&progress.cancel), None);
+        }
+    };
+    let failed = |e: io::Error| match e.raw_os_error() {
+        Some(errno) => glib::Error::new(gio::io_error_from_errno(errno), &e.to_string()),
+        None => glib::Error::new(gio::IOErrorEnum::Failed, &e.to_string()),
+    };
+    let source = fs::File::open(source).map_err(failed)?;
+    // Beside the target until it's whole, under a name the desktop doesn't show.
+    let part = target.with_file_name(format!(".winxp-copy-{}", glib::uuid_string_random()));
+    let written = (|| {
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&part)
+            .map_err(failed)?;
+        loop {
+            if progress.cancel.is_cancelled() {
+                return Err(glib::Error::new(gio::IOErrorEnum::Cancelled, "Cancelled"));
+            }
+            // The kernel's own copying (copy_file_range), or sharing of blocks, where it can.
+            let copied = io::copy(&mut (&source).take(PIECE), &mut out).map_err(failed)?;
+            if copied == 0 {
+                break;
+            }
+            progress.done.fetch_add(copied, Relaxed);
+        }
+        drop(out);
+        // It sets what can be set, and says so of the rest, as where a drive has no permissions.
+        let _ = keep_attributes(from, &gio::File::for_path(&part));
+        fs::rename(&part, &target).map_err(failed)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    written
+}
+
 /// Delete a file, or a folder and all it holds, for good. Links go, not what they lead to.
-fn delete_tree(file: &gio::File, verb: &'static str) -> Result<(), Failure> {
-    let failed = |e: glib::Error| Failure::from_error(verb, file, &e);
+fn delete_tree(file: &gio::File, verb: &'static str, progress: &Progress) -> Result<(), Stop> {
+    let failed = |e: glib::Error| stop(verb, file, &e);
+    if progress.cancel.is_cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    progress.come_to(file, None);
     if file.query_file_type(NOFOLLOW, NONE) == gio::FileType::Directory {
         for child in children(file).map_err(failed)? {
-            delete_tree(&child, verb)?;
+            delete_tree(&child, verb, progress)?;
         }
     }
-    file.delete(NONE).map_err(failed)
+    file.delete(NONE).map_err(failed)?;
+    progress.done.fetch_add(PER_FILE, Relaxed);
+    Ok(())
+}
+
+/// What an error on `file` does to the job.
+fn stop(verb: &'static str, file: &gio::File, error: &glib::Error) -> Stop {
+    if error.matches(gio::IOErrorEnum::Cancelled) {
+        Stop::Cancelled
+    } else {
+        Stop::Failed(Failure::from_error(verb, file, error))
+    }
 }
 
 /// Whether a file and a folder are on different drives, so that dropping copies, as in XP.
@@ -481,7 +670,7 @@ pub fn other_drive(file: &gio::File, dir: &gio::File) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
 
     /// Sizes XP showed, and shlwapi's rule at the units' ends.
@@ -536,8 +725,9 @@ mod tests {
             s.write("c/deep/y", "y");
             s.write("to/c/a", "old");
             s.write("to/c/z", "z");
-            let done = transfer(&s.file("c"), &s.file("to/c"), "move", copy);
-            assert!(done.is_ok());
+            let progress = Progress::default();
+            let done = transfer(&s.file("c"), &s.file("to/c"), "move", copy, &progress);
+            assert!(done.is_ok(), "{done:?}");
             assert_eq!(s.read("to/c/a").as_deref(), Some("new"));
             assert_eq!(s.read("to/c/deep/y").as_deref(), Some("y"));
             assert_eq!(s.read("to/c/z").as_deref(), Some("z"));
@@ -552,14 +742,118 @@ mod tests {
         s.write("to/q/kept", "kept");
         s.write("r/kept", "kept");
         s.write("to/r", "file");
-        let error = transfer(&s.file("q"), &s.file("to/q"), "move", false).unwrap_err();
-        assert_eq!(error.text, format!("Cannot move q: {FOLDER_IN_THE_WAY}"));
-        let error = transfer(&s.file("r"), &s.file("to/r"), "move", false).unwrap_err();
-        assert_eq!(error.title, "Error Copying File or Folder");
+        let error = |from, to| {
+            let progress = Progress::default();
+            match transfer(&s.file(from), &s.file(to), "move", false, &progress) {
+                Err(Stop::Failed(failure)) => failure,
+                other => panic!("{other:?}"),
+            }
+        };
+        let failure = error("q", "to/q");
+        assert_eq!(failure.text, format!("Cannot move q: {FOLDER_IN_THE_WAY}"));
+        assert_eq!(error("r", "to/r").title, "Error Copying File or Folder");
         assert_eq!(s.read("q").as_deref(), Some("file"));
         assert_eq!(s.read("to/q/kept").as_deref(), Some("kept"));
         assert_eq!(s.read("r/kept").as_deref(), Some("kept"));
         assert_eq!(s.read("to/r").as_deref(), Some("file"));
+    }
+
+    /// The bar ends full: what a tree is said to weigh is what copying it counts.
+    #[test]
+    fn copying_counts_the_whole_weight() {
+        let s = Scratch::new("weight");
+        s.write("c/a", "12345");
+        s.write("c/deep/y", "123");
+        let progress = Progress::default();
+        let weight = weight(&s.file("c"), &Job::Copy(s.file("")), &progress);
+        assert_eq!(weight, 4 * PER_FILE + 8);
+        assert!(transfer(&s.file("c"), &s.file("d"), "copy", true, &progress).is_ok());
+        assert_eq!(progress.done.load(Relaxed), weight);
+    }
+
+    /// A copy has its file's time and permissions, and leaves nothing else beside it.
+    #[test]
+    fn copies_keep_times_and_permissions() {
+        let s = Scratch::new("attributes");
+        s.write("a", "a");
+        let (a, b) = (s.0.join("a"), s.0.join("b"));
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_208_174_400);
+        fs::File::options()
+            .write(true)
+            .open(&a)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        fs::set_permissions(&a, fs::Permissions::from_mode(0o555)).unwrap();
+        let progress = Progress::default();
+        assert!(transfer(&s.file("a"), &s.file("b"), "copy", true, &progress).is_ok());
+        let copied = fs::metadata(&b).unwrap();
+        assert_eq!(copied.modified().unwrap(), then);
+        assert_eq!(copied.permissions().mode() & 0o777, 0o555);
+        assert_eq!(fs::read_dir(&s.0).unwrap().count(), 2);
+    }
+
+    /// Files and folders keep their ACLs.
+    #[test]
+    fn copies_keep_acls() {
+        const ACL: &str = "xattr-sys::system.posix_acl_access";
+        let s = Scratch::new("acl");
+        s.write("c/a", "a");
+        // As the kernel stores it: version 2, then each entry's kind, permissions and ID. The
+        // owner rwx, user 12345 r-x, the group r-x, the mask r-x, others nothing.
+        let mut acl = 2u32.to_le_bytes().to_vec();
+        for (kind, permissions, id) in [
+            (0x01u16, 7u16, u32::MAX),
+            (0x02, 5, 12345),
+            (0x04, 5, u32::MAX),
+            (0x10, 5, u32::MAX),
+            (0x20, 0, u32::MAX),
+        ] {
+            acl.extend(kind.to_le_bytes());
+            acl.extend(permissions.to_le_bytes());
+            acl.extend(id.to_le_bytes());
+        }
+        // GIO escapes bytes that aren't text.
+        let escaped: String = acl.iter().map(|b| format!("\\x{b:02x}")).collect();
+        let read = |path: &str| {
+            let info = s.file(path).query_info(ACL, NOFOLLOW, NONE).unwrap();
+            info.attribute_string(ACL)
+        };
+        for path in ["c", "c/a"] {
+            s.file(path)
+                .set_attribute_string(ACL, &escaped, NOFOLLOW, NONE)
+                .expect("a temporary folder that takes ACLs");
+            assert!(read(path).is_some());
+        }
+        let progress = Progress::default();
+        assert!(transfer(&s.file("c"), &s.file("d"), "copy", true, &progress).is_ok());
+        assert_eq!(read("d"), read("c"));
+        assert_eq!(read("d/a"), read("c/a"));
+    }
+
+    /// Cancelled partway, a file leaves nothing where it was going, and one there stays.
+    #[test]
+    fn cancelling_leaves_no_part() {
+        let s = Scratch::new("cancel");
+        s.write("big", &"x".repeat(64 << 20));
+        s.write("old", "old");
+        for to in ["new", "old"] {
+            let progress = Arc::new(Progress::default());
+            let copying = {
+                let (from, to, progress) = (s.file("big"), s.file(to), progress.clone());
+                std::thread::spawn(move || transfer(&from, &to, "copy", true, &progress))
+            };
+            while progress.done.load(Relaxed) == 0 && !copying.is_finished() {
+                std::hint::spin_loop();
+            }
+            progress.cancel.cancel();
+            // On a fast disk it may have been done by then.
+            if copying.join().unwrap().is_err() {
+                assert_eq!(fs::read_dir(&s.0).unwrap().count(), 2);
+                assert_eq!(s.read("old").as_deref(), Some("old"));
+            }
+            let _ = fs::remove_file(s.0.join("new"));
+        }
     }
 
     #[test]
@@ -568,7 +862,9 @@ mod tests {
         s.write("kept/file", "kept");
         s.write("gone/file", "gone");
         std::os::unix::fs::symlink(s.0.join("kept"), s.0.join("gone/link")).unwrap();
-        assert!(delete_tree(&s.file("gone"), "delete").is_ok());
+        let progress = Progress::default();
+        assert!(delete_tree(&s.file("gone"), "delete", &progress).is_ok());
+        assert_eq!(progress.done.load(Relaxed), 3 * PER_FILE);
         assert!(!s.0.join("gone").exists());
         assert_eq!(s.read("kept/file").as_deref(), Some("kept"));
     }

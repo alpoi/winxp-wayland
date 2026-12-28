@@ -1,0 +1,35 @@
+# Wxyz, holding a big file, copied where it is, the disks slowed so that it takes long: the
+# progress dialog. Its animation, blocks and time left depend on the moment, so only the bar's
+# end is compared.
+# In ours, what a session's first window reads from the slowed disk (Mesa's shader cache) is read
+# before, or the dialog would come seconds late. Only the big file is out of the guest's cache.
+include message-box-files
+# Restarting XP's Explorer afterwards also empties its Undo, which other scenes' menus would show.
+include desktop-keys
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & fsutil file createnew Wxyz\big.bin 120000000'
+xp key ret
+vm run sh -c 'cd ~/Desktop/Wxyz && head -c 400000000 /dev/zero > big.bin && sync && dd of=big.bin oflag=nocache conv=notrunc count=0; find ~/.cache -type f -exec cat {} + > /dev/null'
+sleep 5
+xp click 40 100
+vm click 40 20
+xp throttle 8000000
+vm throttle 40000000 read
+both key ctrl-c
+sleep 0.5
+both move 400 540
+both key ctrl-v
+sleep 4
+diff names 44 122 354 36
+diff bar-end 250 162 85 17
+diff cancel 336 164 60 23
+undo both key esc
+undo both throttle off
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del Wxyz\big.bin & rd /s /q "Copy of Wxyz"'
+undo xp key ret
+undo vm run sh -c 'cd ~/Desktop; rm -rf Wxyz/big.bin "Copy of Wxyz"'
+undo sleep 1

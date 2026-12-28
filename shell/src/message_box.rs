@@ -531,7 +531,16 @@ fn widest(area: (i32, i32)) -> i32 {
     area.0 * 5 / 8
 }
 
-/// Give the desktop the keyboard back, as XP does when its box closes. A layer surface gets it
+/// Give a box's owner the keyboard back, as XP does when the box closes.
+pub fn give_keyboard(owner: &gtk::Window) {
+    if owner.is_layer_window() {
+        take_keyboard(owner);
+    } else {
+        owner.present();
+    }
+}
+
+/// Give the desktop the keyboard back. A layer surface gets it
 /// only when pressed, or by turning exclusive, after which labwc lets the desktop keep it
 /// (compositor/labwc/patches/layer-focus.patch).
 fn take_keyboard(desktop: &gtk::Window) {
@@ -596,7 +605,7 @@ fn show(
             if let Some(window) = window.upgrade() {
                 window.destroy();
                 if let Some(owner) = owner.as_ref().and_then(|o| o.upgrade()) {
-                    take_keyboard(&owner);
+                    give_keyboard(&owner);
                 }
             }
             if let Some(answered) = answered {

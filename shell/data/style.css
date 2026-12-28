@@ -701,3 +701,13 @@ popover.group-menu > contents {
 .message-box.classic button:active {
   box-shadow: inset 0 0 0 1px #ACA899;
 }
+
+/* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */
+.file-progress .track {
+  background: #FFFFFF;
+  border: 1px solid #686868;
+  border-radius: 3px;
+}
+.file-progress .block {
+  background: linear-gradient(#ABEDAC, #2ED331 50%, #8EE790);
+}

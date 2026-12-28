@@ -17,8 +17,8 @@
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
 #                            Taskbar and Start Menu Properties' previews, and gtk/: the GTK
 #                            theme's buttons, check boxes, radios, combo boxes, scroll bars,
-#                            progress bars and tabs; qt/: the Qt style's bitmaps, whole; and
-#                            the Turn Off dialog's
+#                            progress bars and tabs; qt/: the Qt style's bitmaps, whole; the
+#                            Turn Off dialog's; and the progress dialog's, file-*
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -639,7 +639,20 @@ else
       frame=$((frame + 1))
     done
   done
-  # Its Cancel button, 60x20: Luna's push button fitted to it whole, as XP stretches it
+  # The progress dialog of copying, moving and deleting files (shell/src/file_progress.rs): its
+  # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
+  shell32="$(find_file shell32.dll)"
+  for piece in "160 move" "161 copy" "162 recycle" "164 delete"; do
+    read -r name out <<< "$piece"
+    if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" avi "$shell32" "$name" "$LUNA_DIR/file-$out.png" >/dev/null 2>&1; then
+      echo "  ok      file-$out.png"
+    else
+      echo "  missing file-$out.png"
+    fi
+  done
+  save_luna "$LUNA_DIR" "BLUE_PROGRESSTRACK_BMP=file-track.png --cols 0:4,4:5*277,5:9 --rows 0:10,16:19"
+  save_luna "$LUNA_DIR" "BLUE_PROGRESSCHUNK_BMP=file-chunk.png --cols 0:6 --rows 0:1,2:3,4:5,7:9,10:12"
+  # The Turn Off dialog's Cancel button, 60x20: Luna's push button fitted to it whole, as XP stretches it
   # (centre sampling within SizingMargins 8, 8, 9, 9: the middle rows are 10 and 12, the middle
   # columns 8-11 each 11 times). The theme's stretched pieces would blend at this size.
   frame=0

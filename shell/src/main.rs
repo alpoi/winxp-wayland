@@ -16,6 +16,7 @@ mod desktop_icon;
 mod dialogs;
 mod file_clipboard;
 mod file_ops;
+mod file_progress;
 mod group_box;
 mod group_menu;
 mod idle;

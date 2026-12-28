@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 fn dir() -> Option<PathBuf> {
@@ -23,6 +24,28 @@ pub fn start_flag() -> Option<PathBuf> {
     dir()
         .map(|d| d.join("start-flag.png"))
         .filter(|p| p.is_file())
+}
+
+/// The frames of the progress dialog's animation of a job (file_progress.rs), stacked by
+/// extract-assets, `height` tall and cut to `width`. None if not extracted.
+pub fn animation(job: &str, width: i32, height: i32) -> Vec<gdk::Texture> {
+    let Some(strip) =
+        dir().and_then(|d| gdk::Texture::from_filename(d.join(format!("file-{job}.png"))).ok())
+    else {
+        return Vec::new();
+    };
+    let format = gdk::MemoryFormat::R8g8b8a8;
+    let mut downloader = gdk::TextureDownloader::new(&strip);
+    downloader.set_format(format);
+    let (bytes, stride) = downloader.download_bytes();
+    bytes
+        .chunks_exact(stride * height as usize)
+        .map(|frame| {
+            let frame = glib::Bytes::from(frame);
+            gdk::MemoryTexture::new(width.min(strip.width()), height, format, &frame, stride)
+                .upcast()
+        })
+        .collect()
 }
 
 /// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.
@@ -123,6 +146,7 @@ fn css(dir: &Path) -> String {
         ("taskbar", taskbar_css(dir)),
         ("Start menu", start_menu_css(dir)),
         ("Turn Off dialog", turn_off_css(dir)),
+        ("progress dialog", file_progress_css(dir)),
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
@@ -262,6 +286,18 @@ fn start_menu_css(dir: &Path) -> Option<String> {
 .start-menu .turn-off {{ background: {turn_off} no-repeat; }}
 .start-menu .item.selected .turn-off {{ background-image: {turn_off_hot}; }}
 "
+    ))
+}
+
+/// The progress dialog's bar (file_progress.rs), its track and a block fitted by extract-assets.
+fn file_progress_css(dir: &Path) -> Option<String> {
+    Some(format!(
+        "
+.file-progress .track {{ background: {} no-repeat; border: none; border-radius: 0; }}
+.file-progress .block {{ background: {} no-repeat; }}
+",
+        url(dir, "file-track.png")?,
+        url(dir, "file-chunk.png")?,
     ))
 }
 
