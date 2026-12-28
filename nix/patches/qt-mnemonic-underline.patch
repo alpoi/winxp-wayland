@@ -1,0 +1,46 @@
+Draw a mnemonic's underline as Windows does
+
+Qt draws a mnemonic's underline as any other, from the font's own underline metrics: under
+Tahoma Bold's 16px letters it is two pixels thick. Windows' DrawText instead draws it one pixel
+thick, one pixel below the baseline, whatever those metrics say (as pango-mnemonic-underline.patch,
+which has the measurements). Mark the format qt_format_text gives a mnemonic, and draw its
+underline that way.
+
+Against Qt 6.12.1, after qt-gdi-ascent.patch. Like Qt, this patch is licensed LGPL-3.0-only OR
+GPL-2.0-only OR GPL-3.0-only.
+
+diff --git a/src/gui/painting/qpainter.cpp b/src/gui/painting/qpainter.cpp
+index 89be6830..47e80204 100644
+--- a/src/gui/painting/qpainter.cpp
++++ b/src/gui/painting/qpainter.cpp
+@@ -6072,6 +6072,9 @@ static QPixmap generateWavyPixmap(qreal maxRadius, const QPen &pen)
+     return pixmap;
+ }
+ 
++// Marks the underline qt_format_text gives a mnemonic, for drawTextItemDecoration.
++static constexpr int MnemonicUnderline = QTextFormat::UserProperty + 0x5850;
++
+ static void drawTextItemDecoration(QPainter *painter, const QPointF &pos, const QFontEngine *fe, QTextEngine *textEngine,
+                                    QTextCharFormat::UnderlineStyle underlineStyle,
+                                    QTextItem::RenderFlags flags, qreal width,
+@@ -6128,6 +6131,12 @@ static void drawTextItemDecoration(QPainter *painter, const QPointF &pos, const
+         qreal adjustedUnderlineOffset = std::ceil(underlineOffset) + lineThicknessOffset;
+         if (underlineOffset <= fe->descent().toReal())
+             adjustedUnderlineOffset = qMin(adjustedUnderlineOffset, fe->descent().toReal() - lineThicknessOffset);
++        if (charFormat.boolProperty(MnemonicUnderline)) {
++            // As Windows' DrawText: one pixel thick, one pixel below the baseline, whatever the
++            // font's own underline metrics.
++            pen.setWidthF(1);
++            adjustedUnderlineOffset = 1.5;
++        }
+         const qreal underlinePos = pos.y() + adjustedUnderlineOffset;
+         QColor uc = charFormat.underlineColor();
+         if (uc.isValid())
+@@ -7321,6 +7330,7 @@ start_lengthVariant:
+                     range.start = cout - cout0;
+                     range.length = 1;
+                     range.format.setFontUnderline(true);
++                    range.format.setProperty(MnemonicUnderline, true);
+                     underlineFormats.append(range);
+                 }
+ #ifdef Q_OS_APPLE

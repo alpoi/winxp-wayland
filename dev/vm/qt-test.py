@@ -7,15 +7,21 @@
                      scroll bars and progress bars, or combo boxes, tab widgets (their
                      tabs on top, or on the other sides), spin boxes, sliders, list views, tree views or tool bars, as xp.sh probe controls [...] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
+  qt-test text FACE HEIGHT WEIGHT ITALIC TEXT
+                     Qt's measure of TEXT in a font, as xp.sh probe text prints GDI's: its
+                     metrics, advances, ink and mnemonic underline
+  qt-test text -     the same for each line of standard input, quoted as in a shell
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
 PySide6. Each control is put where dev/vm/xp.sh probe finds XP's, at XP's size, as gtk-test.py
 does, so a difference is the theme's.
 """
 
+import itertools
+import shlex
 import sys
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QSize, Qt
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -28,6 +34,7 @@ from PySide6.QtGui import (
     QPainter,
     QPalette,
     QPixmap,
+    QTextLayout,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -69,7 +76,8 @@ if args not in (
     ["controls", "tree"],
     ["controls", "toolbar"],
     ["settings"],
-):
+    ["text", "-"],
+) and not (args[:1] == ["text"] and len(args) == 6):
     sys.exit(__doc__.strip())
 
 
@@ -591,9 +599,63 @@ def settings():
         print(role, palette.color(getattr(QPalette.ColorRole, role)).name())
 
 
+def text(face, height, weight, italic, shown):
+    pad = 16  # xpprobe's
+    font = QFont(face)
+    font.setPixelSize(abs(int(height)))
+    font.setWeight(QFont.Weight(int(weight)))
+    font.setItalic(italic != "0")
+    font.setKerning(False)
+    metrics = QFontMetrics(font)
+    print(f'font "{face}" height={height} weight={weight} italic={italic}')
+    print(
+        f"metrics height={metrics.height()} ascent={metrics.ascent()}"
+        f" descent={metrics.descent()} leading={metrics.leading()}"
+    )
+    plain = shown.replace("&", "")
+    layout = QTextLayout(plain, font)
+    layout.beginLayout()
+    line = layout.createLine()
+    line.setPosition(QPointF(0, 0))
+    layout.endLayout()
+    ends = [line.cursorToX(i)[0] for i in range(len(plain) + 1)]
+    print(f"extent {ends[-1]:g}x{metrics.height()}")
+    print("advances", *(f"{b - a:g}" for a, b in itertools.pairwise(ends)))
+
+    def draw(flag):
+        size = QSize(round(ends[-1]) + 2 * pad + metrics.height(), metrics.height() + 2 * pad)
+        image = QImage(size, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.white)
+        painter = QPainter(image)
+        painter.setFont(font)
+        painter.drawText(QRect(pad, pad, size.width(), size.height()), flag, shown)
+        painter.end()
+        return image
+
+    def box(name, image, base):
+        spots = [
+            (x, y)
+            for y in range(image.height())
+            for x in range(image.width())
+            if image.pixel(x, y) != (base.pixel(x, y) if base else 0xFFFFFFFF)
+        ]
+        if spots:
+            xs, ys = zip(*spots)
+            w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+            print(f"{name} {min(xs) - pad},{min(ys) - pad} {w}x{h}")
+
+    hidden = draw(Qt.TextFlag.TextHideMnemonic)
+    box("ink", hidden, None)
+    box("underline", draw(Qt.TextFlag.TextShowMnemonic), hidden)
+
+
 app = QApplication([sys.argv[0]])
 if args[0] == "settings":
     settings()
+    sys.exit()
+if args[0] == "text":
+    for words in [args[1:]] if args[1:] != ["-"] else map(shlex.split, sys.stdin):
+        text(*words)
     sys.exit()
 if args[1:]:
     win = {

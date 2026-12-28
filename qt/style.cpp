@@ -98,6 +98,23 @@ class WinXPStyle : public QProxyStyle
 public:
     WinXPStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("windows"))) {}
 
+    // DrawText centres text in whole pixels, an odd one left over going below it, where Qt puts
+    // the text half a pixel down, and so the odd one above.
+    void drawItemText(QPainter *painter, const QRect &rect, int flags, const QPalette &palette,
+                      bool enabled, const QString &text, QPalette::ColorRole role) const override
+    {
+        QRect box = rect;
+        if (flags & Qt::AlignVCenter) {
+            // Measured at the top: centred, its half pixels would be rounded out.
+            const int top = flags & ~Qt::AlignVCenter;
+            const int spare =
+                rect.height() - painter->fontMetrics().boundingRect(rect, top, text).height();
+            if (spare > 0 && spare % 2)
+                box.setHeight(rect.height() - 1);
+        }
+        QProxyStyle::drawItemText(painter, box, flags, palette, enabled, text, role);
+    }
+
     void polish(QWidget *widget) override
     {
         QProxyStyle::polish(widget);

@@ -23,6 +23,7 @@
     {
       packages = forAllSystems (pkgs: rec {
         pango = pkgs.callPackage ./nix/pango.nix { };
+        qtbase = pkgs.callPackage ./nix/qtbase.nix { };
         labwc = pkgs.callPackage ./nix/labwc.nix { inherit pango; };
         winxp-shell = pkgs.callPackage ./nix/shell.nix {
           craneLib = crane.mkLib pkgs;

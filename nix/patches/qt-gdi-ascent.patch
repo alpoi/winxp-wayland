@@ -1,0 +1,95 @@
+Take a hinted font's ascent and descent as GDI does
+
+Qt scales the font's OS/2 win metrics (or, for a font with embedded bitmaps, its ascender and
+descender) and rounds them. Windows (GDI) instead takes them from the VDMX table, which gives
+the hinted glyphs' highest and lowest pixel at each ppem: at 11px, Microsoft Sans Serif's win
+ascent scales to 10.14, but GDI's ascent is VDMX's 11, so text at the top of its box sits a pixel
+higher than Windows draws it. GDI only uses the table's ratios whose bCharSet is 1; for a font
+without one (Tahoma) or without the table (Lucida Console, which has bitmaps), it takes the win
+metrics, rounded to nearest (measured in XP with tools/compare-text, for the session's fonts
+from 8px to 28px). With hinted text, do the same.
+
+Against Qt 6.12.1. Like Qt, this patch is licensed LGPL-3.0-only OR GPL-2.0-only OR
+GPL-3.0-only.
+
+diff --git a/src/gui/text/freetype/qfontengine_ft.cpp b/src/gui/text/freetype/qfontengine_ft.cpp
+index d59b4847..3a0f81c9 100644
+--- a/src/gui/text/freetype/qfontengine_ft.cpp
++++ b/src/gui/text/freetype/qfontengine_ft.cpp
+@@ -2150,6 +2150,51 @@ int QFontEngineFT::synthesized() const
+     return s;
+ }
+ 
++/*
++    GDI takes a hinted TrueType font's ascent and descent from its VDMX table, which gives the
++    hinted glyphs' highest and lowest pixel at each ppem, rather than from its scaled OS/2 or
++    hhea metrics. Looks ppem up there, for a 1:1 aspect ratio, as Blink does on Linux, and
++    returns whether the table has an entry.
++*/
++static bool vdmxExtents(const QByteArray &table, int ppem, int *ascent, int *descent)
++{
++    const auto data = reinterpret_cast<const uchar *>(table.constData());
++    const qsizetype size = table.size();
++    const auto u16 = [data](qsizetype offset) { return qFromBigEndian<quint16>(data + offset); };
++
++    // Header: version, numRecs, numRatios; then numRatios ratio records (bCharSet, xRatio,
++    // yStartRatio, yEndRatio) and as many offsets to their groups.
++    if (size < 6)
++        return false;
++    const int ratios = u16(4);
++    if (size < 6 + 6 * qsizetype(ratios))
++        return false;
++    qsizetype group = 0;
++    for (int i = 0; i < ratios && !group; ++i) {
++        const uchar *ratio = data + 6 + 4 * i;
++        // GDI skips a ratio whose bCharSet isn't 1, such as Tahoma's only one. A ratio of 0:0
++        // matches every aspect ratio; otherwise it must cover 1:1.
++        if (ratio[0] == 1
++            && ((!ratio[1] && !ratio[2] && !ratio[3])
++                || (ratio[1] && ratio[2] <= ratio[1] && ratio[1] <= ratio[3])))
++            group = u16(6 + 4 * ratios + 2 * i);
++    }
++
++    // Group: recs, startsz, endsz; then recs entries of yPelHeight, yMax, yMin.
++    if (!group || size < group + 4)
++        return false;
++    const int records = u16(group);
++    for (int i = 0; i < records && size >= group + 4 + 6 * (i + 1); ++i) {
++        const qsizetype record = group + 4 + 6 * i;
++        if (u16(record) == ppem) {
++            *ascent = qint16(u16(record + 2));
++            *descent = -qint16(u16(record + 4));
++            return true;
++        }
++    }
++    return false;
++}
++
+ void QFontEngineFT::initializeHeightMetrics() const
+ {
+     m_ascent = QFixed::fromFixed(metrics.ascender);
+@@ -2158,6 +2203,24 @@ void QFontEngineFT::initializeHeightMetrics() const
+ 
+     QFontEngine::initializeHeightMetrics();
+ 
++    // As GDI, when text is hinted (and so laid out in whole pixels) and not stretched: from the
++    // VDMX table, or else the OS/2 table's scaled win metrics, also for a font that has bitmaps
++    // for some sizes.
++    if (FT_IS_SCALABLE(freetype->face) && !shouldUseDesignMetrics({}) && !preferTypoLineMetrics()
++        && fontDef.stretch == 100) {
++        int ascent, descent;
++        if (vdmxExtents(getSfntTable(QFont::Tag("VDMX").value()), qRound(fontDef.pixelSize),
++                        &ascent, &descent)) {
++            m_ascent = ascent;
++            m_descent = descent;
++            m_leading = 0;
++        } else if (processOS2Table()) {
++            m_ascent = m_ascent.round();
++            m_descent = m_descent.round();
++            m_leading = m_leading.round();
++        }
++    }
++
+     if (scalableBitmapScaleFactor != 1) {
+         m_ascent *= scalableBitmapScaleFactor;
+         m_descent *= scalableBitmapScaleFactor;

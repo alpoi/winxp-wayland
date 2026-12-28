@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Compare Qt's text metrics with GDI's: dev/vm/qt-test.py text against xp.sh probe text.
+
+  tools/compare-text [--env NAME=VALUE]... [FONT...]
+
+FONT is FACE:HEIGHT[:WEIGHT[:ITALIC]], HEIGHT in pixels and either one or a range (8-20);
+without any, the session's own fonts. Prints each line of the measure that differs (ascent and
+descent, advances, ink, a mnemonic's underline) as XP's, then ours, and how many fonts agree.
+XP's measures are kept in extracted/text-metrics.json and asked for once. --env sets a variable
+for qt-test, such as LD_LIBRARY_PATH to try a Qt built elsewhere. Needs both VMs running.
+"""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VM = os.path.join(REPO, "dev", "vm")
+SAVED = os.path.join(REPO, "extracted", "text-metrics.json")
+TEXT = "&Properties: Mijgly, 0123.5% (WAVE)"
+OURS = [
+    "Tahoma:8-20",
+    "Tahoma:8-20:700",
+    "Microsoft Sans Serif:8-20",
+    "Trebuchet MS:10-20:700",
+    "Lucida Console:8-20",
+    "Arial:8-20",
+    "Franklin Gothic Medium:10-28",
+]
+
+
+def fonts(specs):
+    for spec in specs:
+        face, height, *style = spec.split(":")
+        weight, italic = (*style, *("400", "0")[len(style) :])
+        first, _, last = height.partition("-")
+        for h in range(int(first), int(last or first) + 1):
+            yield face, f"-{h}", weight, italic
+
+
+def measures(output):
+    """The lines both print, by their first word: metrics without what only one knows."""
+    found = {}
+    for line in output.splitlines():
+        name, _, rest = line.strip().partition(" ")
+        if name == "metrics":
+            rest = " ".join(re.findall(r"\b(?:height|ascent|descent)=\d+", rest))
+        if name in ("metrics", "extent", "advances", "ink", "underline"):
+            found[name] = rest
+    return found
+
+
+def xp_measures(wanted):
+    try:
+        with open(SAVED) as f:
+            saved = json.load(f)
+    except FileNotFoundError:
+        saved = {}
+    for font in wanted:
+        key = " ".join((*font, TEXT))
+        if key not in saved:
+            face, *rest = font
+            command = [os.path.join(VM, "xp.sh"), "probe", "text", f'"{face}"', *rest, TEXT]
+            run = subprocess.run(command, check=True, capture_output=True, text=True)
+            saved[key] = measures(run.stdout)
+            with open(SAVED, "w") as f:
+                json.dump(saved, f, indent=1)
+        yield saved[key]
+
+
+def our_measures(wanted, env):
+    lines = "".join(shlex.join((*font, TEXT)) + "\n" for font in wanted)
+    out = "/tmp/compare-text"
+    program = f"rm -f {out}.*; printf %s {shlex.quote(lines)} | env {shlex.join(env)} qt-test"
+    program += f" text - > {out}.part 2> {out}.err; mv {out}.part {out}.done"
+    subprocess.run([os.path.join(VM, "ctl"), "run", "sh", "-c", program], check=True)
+    wait = f"for i in $(seq 300); do [ -e {out}.done ] && break; sleep 0.2; done"
+    ssh = [os.path.join(VM, "ssh.sh"), f"{wait}; cat {out}.done; cat {out}.err >&2"]
+    output = subprocess.run(ssh, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [measures(block) for block in re.split(r"^font .*\n", output, flags=re.MULTILINE)[1:]]
+
+
+def main(argv):
+    env, specs = [], []
+    while argv:
+        arg = argv.pop(0)
+        if arg == "--env" and argv:
+            env.append(argv.pop(0))
+        elif arg.startswith("-"):
+            sys.exit(__doc__.strip())
+        else:
+            specs.append(arg)
+    wanted = list(fonts(specs or OURS))
+    ours = our_measures(wanted, env)
+    if len(ours) != len(wanted):
+        sys.exit(f"qt-test measured {len(ours)} fonts of {len(wanted)}")
+    agree = 0
+    for font, xp, our in zip(wanted, xp_measures(wanted), ours):
+        differ = [name for name in xp if xp[name] != our.get(name)]
+        agree += not differ
+        for name in differ:
+            print(f"{' '.join(font)}: {name}\n  XP   {xp[name]}\n  ours {our.get(name)}")
+    print(f"{agree} of {len(wanted)} fonts agree")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
