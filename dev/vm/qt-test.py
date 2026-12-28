@@ -3,9 +3,9 @@
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
   qt-test notepad    Notepad's window: its menu bar over an empty text edit
-  qt-test controls [combo|tabs|spin|sliders|list|tree]
+  qt-test controls [combo|tabs|spin|sliders|list|tree|toolbar]
                      scroll bars and progress bars, or combo boxes, tab widgets, spin boxes,
-                     sliders, list views or tree views, as xp.sh probe controls [...] opens
+                     sliders, list views, tree views or tool bars, as xp.sh probe controls [...] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -15,7 +15,7 @@ does, so a difference is the theme's.
 
 import sys
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QFontMetrics,
     QGuiApplication,
     QIcon,
+    QImage,
     QKeySequence,
     QPainter,
     QPalette,
@@ -39,6 +40,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMainWindow,
+    QMenu,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -47,6 +49,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QTabWidget,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
@@ -63,6 +66,7 @@ if args not in (
     ["controls", "sliders"],
     ["controls", "list"],
     ["controls", "tree"],
+    ["controls", "toolbar"],
     ["settings"],
 ):
     sys.exit(__doc__.strip())
@@ -400,6 +404,124 @@ def tree_controls():
     return win
 
 
+def striped_icon():
+    """probe.c's: the same square in seven stripes, the last half transparent."""
+    image = QImage(16, 16, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    for i, color in enumerate(
+        [0xFF000000, 0xFFFFFFFF, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFF008080, 0x80000000]
+    ):
+        for x in range(2):
+            for y in range(1, 15):
+                image.setPixel(1 + 2 * i + x, y, color)
+    return QIcon(QPixmap.fromImage(image))
+
+
+def toolbar_controls():
+    # As probe.c's toolbar set: a main window's tool bars, icons alone and one too long on a line,
+    # then text beside the icons; and tool buttons on the window, with text under and alone.
+    # All 1px lower than XP's: a QToolBar has a margin above its buttons too.
+    win = QMainWindow()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 176)
+    win.setIconSize(QSize(16, 16))
+    icon = striped_icon()
+    beside = Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    under = Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+    alone, text = Qt.ToolButtonStyle.ToolButtonIconOnly, Qt.ToolButtonStyle.ToolButtonTextOnly
+    split = QToolButton.ToolButtonPopupMode.MenuButtonPopup
+    whole = QToolButton.ToolButtonPopupMode.InstantPopup
+    menu = QMenu(win)
+    menu.addActions([QAction("Hello", win), QAction("World", win)])
+
+    def button(name, style, enabled=True, checked=None, popup=None):
+        button = QToolButton()
+        button.setAutoRaise(True)
+        button.setIconSize(QSize(16, 16))
+        button.setText(name)
+        # A tool bar shows a tooltip for a button without its text only.
+        if style == alone:
+            button.setToolTip(name)
+        button.setToolButtonStyle(style)
+        button.setEnabled(enabled)
+        if style != text:
+            button.setIcon(icon)
+        if checked is not None:
+            button.setCheckable(True)
+            button.setChecked(checked)
+        if popup:
+            button.setMenu(menu)
+            button.setPopupMode(popup)
+        return button
+
+    def bar(buttons):
+        bar = win.addToolBar("Bar")
+        for b in buttons:
+            if b:
+                bar.addWidget(b)
+            else:
+                bar.addSeparator()
+        return bar
+
+    first = bar(
+        [
+            button("New", alone),
+            button("Open", alone, enabled=False),
+            None,
+            button("Bold", alone, checked=True),
+            button("Italic", alone, enabled=False, checked=True),
+            None,
+            button("Back", alone, popup=split),
+            button("Views", alone, popup=whole),
+        ]
+    )
+    print("first bar", first.sizeHint().toTuple(), flush=True)
+    # XP leaves 6px after the last button.
+    first.setFixedWidth(204)
+    bar([button("Views", beside, popup=whole), button("Search", beside), button("Folders", beside)])
+    win.addToolBarBreak()
+    bar(
+        [
+            button("Search", beside),
+            button("Folders", beside, checked=True),
+            None,
+            button("Copy", beside, enabled=False),
+            button("Back", beside, popup=split),
+        ]
+    )
+    for y, h, buttons in [
+        (
+            76,
+            44,
+            [
+                button("Search", under),
+                button("Folders", under, checked=True),
+                button("Copy", under, enabled=False),
+                button("Back", under, popup=split),
+                button("Views", under, popup=whole),
+            ],
+        ),
+        (
+            136,
+            22,
+            [
+                button("Search", text),
+                button("Copy", text, enabled=False),
+                button("Folders", text, checked=True),
+                button("Views", text, popup=whole),
+            ],
+        ),
+    ]:
+        x = 10
+        for b in buttons:
+            hint = b.sizeHint()
+            print(b.text(), hint.toTuple(), flush=True)
+            place(win, [(b, x, y, hint.width(), h)])
+            x += hint.width()
+    win.setFocus()
+    return win
+
+
 def progress(value, orientation=Qt.Orientation.Horizontal):
     bar = QProgressBar()
     bar.setOrientation(orientation)
@@ -447,6 +569,7 @@ if args[1:]:
         "sliders": slider_controls,
         "list": list_controls,
         "tree": tree_controls,
+        "toolbar": toolbar_controls,
     }[args[1]]()
 else:
     win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()

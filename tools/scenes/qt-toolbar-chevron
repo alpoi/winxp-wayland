@@ -1,0 +1,5 @@
+# As qt-toolbar, with the pointer on the chevron for the buttons that don't fit.
+include qt-toolbar
+xp move 424 140
+vm move 556 222
+sleep 0.3

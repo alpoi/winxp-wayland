@@ -1,0 +1,5 @@
+# As qt-toolbar, with the pointer on a checked button.
+include qt-toolbar
+xp move 180 140
+vm move 312 222
+sleep 0.3

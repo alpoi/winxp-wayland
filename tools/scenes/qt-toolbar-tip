@@ -1,0 +1,12 @@
+# As qt-toolbar, with the first button's tooltip showing: it needs a move over the button, and
+# XP an active window, so a click on it first.
+include qt-toolbar
+xp click 350 290
+xp move 122 137
+vm move 254 219
+sleep 0.2
+xp move 126 141
+vm move 258 223
+sleep 1.5
+# Ours is 2px further right and 11px lower: Qt places it by a 32px pointer.
+diff tip 126 162 27 17 --at 260,255

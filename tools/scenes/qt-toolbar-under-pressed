@@ -1,0 +1,7 @@
+# As qt-toolbar, with a button with its text under the icon held down.
+include qt-toolbar
+xp down 130 225
+vm down 262 307
+sleep 0.3
+undo both move 700 560
+undo both up 700 560

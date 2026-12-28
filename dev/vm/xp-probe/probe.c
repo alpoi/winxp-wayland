@@ -33,8 +33,10 @@
  *                              bars and progress bars, the default), combo (combo boxes),
  *                              tabs (tab controls with pages), spin (edits with up-down
  *                              controls), sliders (trackbars, each one's thumb and channel
- *                              printed first), list (list views and a list box) or tree (tree
- *                              views), their headers', rows' and labels' rects printed first
+ *                              printed first), list (list views and a list box), tree (tree
+ *                              views), their headers', rows' and labels' rects printed first,
+ *                              or toolbar (tool bars, two in a rebar), their buttons' and
+ *                              bands' rects printed first
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
  *                              forward, as a background program: XP refuses while the user
  *                              works elsewhere, and flashes its button
@@ -929,9 +931,10 @@ static void cmd_items(int argc, WCHAR **argv) {
  * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
  * window with a client area of 330x175. Its own thread runs the window, as the main one waits
  * on the serial port. Positions are in the client area. */
-enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_LIST, SET_TREE, SET_COUNT };
+enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_LIST, SET_TREE,
+       SET_TOOLBAR, SET_COUNT };
 static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs", L"spin",
-                                                     L"sliders", L"list", L"tree"};
+                                                     L"sliders", L"list", L"tree", L"toolbar"};
 
 static const struct {
     int set;
@@ -943,7 +946,9 @@ static const struct {
      * control's page is its number of tabs, its pos the selected one, its max 1 to disable it.
      * An up-down control (an edit's buddy) and a trackbar are 0..10, a trackbar's page the
      * ticks' frequency, max 1 to disable them. A list's or tree's pos is its selected item, its
-     * page 1 to give its items icons, 2 to give it the focus too, its max 1 to disable it. */
+     * page 1 to give its items icons, 2 to give it the focus too, its max 1 to disable it. A
+     * tool bar's page is its row of tool_buttons, its pos 1 to put it in the rebar before it, on
+     * a line of its own, 2 on the line of the bar before, and its max its band's width. */
     int max, page, pos;
 } controls[] = {
     {SET_BARS, L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
@@ -1001,6 +1006,47 @@ static const struct {
      160, 10, 160, 118, 0, 2, 1},
     {SET_TREE, WC_TREEVIEWW, TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS,
      10, 138, 140, 27, 1, 0, 0},
+    /* A rebar of flat tool bars with 16px icons: icons alone, and on the same line one too long
+     * for its band, with a chevron; then text beside the icons; and two tool bars on the window, with text below the icons and with text alone. */
+    {SET_TOOLBAR, REBARCLASSNAMEW, RBS_VARHEIGHT | RBS_BANDBORDERS, 0, 0, 330, 63, 0, 0, 0},
+    {SET_TOOLBAR, TOOLBARCLASSNAMEW, TBSTYLE_LIST, 0, 0, 0, 0, 200, 0, 1},
+    {SET_TOOLBAR, TOOLBARCLASSNAMEW, TBSTYLE_LIST, 0, 0, 0, 0, 130, 4, 2},
+    {SET_TOOLBAR, TOOLBARCLASSNAMEW, TBSTYLE_LIST, 0, 0, 0, 0, 330, 1, 1},
+    {SET_TOOLBAR, TOOLBARCLASSNAMEW, 0, 10, 75, 310, 46, 0, 2, 0},
+    {SET_TOOLBAR, TOOLBARCLASSNAMEW, TBSTYLE_LIST, 10, 135, 310, 30, 0, 3, 0},
+};
+/* The buttons of each tool bar: their text (shown but in the first, where it's the tooltip;
+ * NULL ends the row, "" is a separator), whether they have an icon, their style and state. */
+static const struct {
+    const WCHAR *text;
+    int icon;
+    BYTE style, state;
+} tool_buttons[][9] = {
+    {{L"New", 1, 0, TBSTATE_ENABLED},
+     {L"Open", 1, 0, 0},
+     {L"", 0, BTNS_SEP, 0},
+     {L"Bold", 1, BTNS_CHECK, TBSTATE_ENABLED | TBSTATE_CHECKED},
+     {L"Italic", 1, BTNS_CHECK, TBSTATE_CHECKED},
+     {L"", 0, BTNS_SEP, 0},
+     {L"Back", 1, BTNS_DROPDOWN, TBSTATE_ENABLED},
+     {L"Views", 1, BTNS_WHOLEDROPDOWN, TBSTATE_ENABLED}},
+    {{L"Search", 1, BTNS_SHOWTEXT, TBSTATE_ENABLED},
+     {L"Folders", 1, BTNS_SHOWTEXT | BTNS_CHECK, TBSTATE_ENABLED | TBSTATE_CHECKED},
+     {L"", 0, BTNS_SEP, 0},
+     {L"Copy", 1, BTNS_SHOWTEXT, 0},
+     {L"Back", 1, BTNS_SHOWTEXT | BTNS_DROPDOWN, TBSTATE_ENABLED}},
+    {{L"Search", 1, 0, TBSTATE_ENABLED},
+     {L"Folders", 1, BTNS_CHECK, TBSTATE_ENABLED | TBSTATE_CHECKED},
+     {L"Copy", 1, 0, 0},
+     {L"Back", 1, BTNS_DROPDOWN, TBSTATE_ENABLED},
+     {L"Views", 1, BTNS_WHOLEDROPDOWN, TBSTATE_ENABLED}},
+    {{L"Search", 0, BTNS_SHOWTEXT, TBSTATE_ENABLED},
+     {L"Copy", 0, BTNS_SHOWTEXT, 0},
+     {L"Folders", 0, BTNS_SHOWTEXT | BTNS_CHECK, TBSTATE_ENABLED | TBSTATE_CHECKED},
+     {L"Views", 0, BTNS_SHOWTEXT | BTNS_WHOLEDROPDOWN, TBSTATE_ENABLED}},
+    {{L"Views", 1, BTNS_SHOWTEXT | BTNS_WHOLEDROPDOWN, TBSTATE_ENABLED},
+     {L"Search", 1, BTNS_SHOWTEXT, TBSTATE_ENABLED},
+     {L"Folders", 1, BTNS_SHOWTEXT, TBSTATE_ENABLED}},
 };
 static const WCHAR *const combo_items[] = {L"Hello", L"World", L"Notepad", L"Calculator"};
 static const WCHAR *const list_sizes[] = {L"1 KB", L"24 KB", L"66 KB", L"112 KB"};
@@ -1101,6 +1147,29 @@ static HIMAGELIST square_icon(void) {
     return list;
 }
 
+/* A 32-bit image list of the same square in seven stripes 2px wide, the last half transparent,
+ * to show what a disabled icon makes of them. */
+static HIMAGELIST striped_icon(void) {
+    static const DWORD colors[] = {0xff000000, 0xffffffff, 0xffff0000, 0xff00ff00,
+                                   0xff0000ff, 0xff008080, 0x80000000};
+    HIMAGELIST list = ImageList_Create(16, 16, ILC_COLOR32 | ILC_MASK, 1, 0);
+    BITMAPINFO bi;
+    DWORD *px;
+    HBITMAP bmp;
+    int x, y;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = bi.bmiHeader.biHeight = 16;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bmp = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+    for (y = 1; y < 15; y++)
+        for (x = 1; x < 15; x++) px[y * 16 + x] = colors[(x - 1) / 2];
+    ImageList_Add(list, bmp, NULL);
+    DeleteObject(bmp);
+    return list;
+}
+
 static void say_item(const WCHAR *what, unsigned i, const RECT *rc) {
     say(L"%s %d %d,%d %dx%d\n", what, i, (int)rc->left, (int)rc->top, (int)(rc->right - rc->left),
         (int)(rc->bottom - rc->top));
@@ -1197,17 +1266,68 @@ static void fill_tree(HWND c, unsigned i) {
     }
 }
 
+/* Fill tool bar C as entry I says, print its buttons' rects in its client area, and put it in
+ * REBAR, if any, printing the band's rect and its toolbar's place in it. */
+static void fill_toolbar(HWND c, unsigned i, HWND rebar) {
+    const int row = controls[i].page;
+    REBARBANDINFOW band;
+    TBBUTTON b;
+    RECT rc;
+    SIZE size;
+    int j, n;
+    SendMessageW(c, TB_BUTTONSTRUCTSIZE, sizeof b, 0);
+    SendMessageW(c, TB_SETEXTENDEDSTYLE, 0,
+                 TBSTYLE_EX_DRAWDDARROWS | TBSTYLE_EX_HIDECLIPPEDBUTTONS |
+                     (controls[i].style & TBSTYLE_LIST ? TBSTYLE_EX_MIXEDBUTTONS : 0));
+    SendMessageW(c, TB_SETIMAGELIST, 0, (LPARAM)striped_icon());
+    for (j = 0; tool_buttons[row][j].text; j++) {
+        const BOOL sep = tool_buttons[row][j].style & BTNS_SEP;
+        memset(&b, 0, sizeof b);
+        b.iBitmap = sep ? 0 : tool_buttons[row][j].icon ? 0 : I_IMAGENONE;
+        b.idCommand = sep ? 0 : 100 + j;
+        b.fsState = tool_buttons[row][j].state;
+        b.fsStyle = tool_buttons[row][j].style | (sep ? 0 : BTNS_AUTOSIZE);
+        b.iString = sep ? 0 : (INT_PTR)tool_buttons[row][j].text;
+        SendMessageW(c, TB_ADDBUTTONSW, 1, (LPARAM)&b);
+    }
+    n = j;
+    SendMessageW(c, TB_AUTOSIZE, 0, 0);
+    SendMessageW(c, TB_GETMAXSIZE, 0, (LPARAM)&size);
+    say(L"toolbar %d size %dx%d padding %d,%d\n", row, (int)size.cx, (int)size.cy,
+        LOWORD(SendMessageW(c, TB_GETPADDING, 0, 0)), HIWORD(SendMessageW(c, TB_GETPADDING, 0, 0)));
+    for (j = 0; j < n; j++) {
+        SendMessageW(c, TB_GETITEMRECT, j, (LPARAM)&rc);
+        say_item(L"button", j, &rc);
+    }
+    if (!rebar) return;
+    memset(&band, 0, sizeof band);
+    band.cbSize = REBARBANDINFOW_V6_SIZE;
+    band.fMask = RBBIM_STYLE | RBBIM_CHILD | RBBIM_CHILDSIZE | RBBIM_SIZE | RBBIM_IDEALSIZE;
+    band.fStyle = RBBS_GRIPPERALWAYS | RBBS_USECHEVRON | (controls[i].pos == 1 ? RBBS_BREAK : 0);
+    band.hwndChild = c;
+    band.cyMinChild = size.cy;
+    band.cx = controls[i].max;
+    band.cxIdeal = size.cx;
+    n = (int)SendMessageW(rebar, RB_GETBANDCOUNT, 0, 0);
+    SendMessageW(rebar, RB_INSERTBANDW, (WPARAM)-1, (LPARAM)&band);
+    SendMessageW(rebar, RB_GETRECT, n, (LPARAM)&rc);
+    say_item(L"band", n, &rc);
+    SendMessageW(rebar, RB_GETBANDBORDERS, n, (LPARAM)&rc);
+    say(L"band %d borders %d,%d,%d,%d\n", n, (int)rc.left, (int)rc.top, (int)rc.right,
+        (int)rc.bottom);
+}
+
 static DWORD WINAPI controls_thread(LPVOID ready) {
     INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES |
                                                      ICC_TAB_CLASSES | ICC_UPDOWN_CLASS |
                                                      ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES |
-                                                     ICC_TREEVIEW_CLASSES};
+                                                     ICC_TREEVIEW_CLASSES | ICC_COOL_CLASSES};
     WNDCLASSW wc = {0};
     RECT r = {0, 0, 330, 175};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     HFONT font = CreateFontW(-11, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0,
                              L"Tahoma");
-    HWND focus = NULL;
+    HWND focus = NULL, rebar = NULL;
     MSG m;
     unsigned i, j;
     InitCommonControlsEx(&icc);
@@ -1225,16 +1345,29 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
         HWND c;
         /* Lists and trees have an edit's border. */
         const BOOL view = controls[i].set == SET_LIST || controls[i].set == SET_TREE;
+        const BOOL bar = !lstrcmpW(controls[i].cls, TOOLBARCLASSNAMEW);
+        const BOOL cool = !lstrcmpW(controls[i].cls, REBARCLASSNAMEW);
         if (controls[i].set != controls_set) continue;
         if (!lstrcmpW(controls[i].cls, UPDOWN_CLASSW)) {
             spin(i, controls_win, font);
             continue;
         }
         c = CreateWindowExW(view ? WS_EX_CLIENTEDGE : 0, controls[i].cls, NULL,
-                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | controls[i].style, controls[i].x,
-                            controls[i].y, controls[i].w, controls[i].h, controls_win, NULL,
-                            wc.hInstance, NULL);
-        if (!lstrcmpW(controls[i].cls, WC_COMBOBOXW)) {
+                            WS_CHILD | WS_VISIBLE | (bar || cool ? 0 : WS_TABSTOP) |
+                                (bar ? TBSTYLE_FLAT | TBSTYLE_TRANSPARENT | TBSTYLE_TOOLTIPS : 0) |
+                                (bar || cool ? CCS_NORESIZE | CCS_NOPARENTALIGN | CCS_NODIVIDER |
+                                                   WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+                                             : 0) |
+                                controls[i].style,
+                            controls[i].x, controls[i].y, controls[i].w, controls[i].h,
+                            bar && controls[i].pos ? rebar : controls_win, NULL, wc.hInstance,
+                            NULL);
+        if (cool) {
+            rebar = c;
+        } else if (bar) {
+            SendMessageW(c, WM_SETFONT, (WPARAM)font, FALSE);
+            fill_toolbar(c, i, controls[i].pos ? rebar : NULL);
+        } else if (!lstrcmpW(controls[i].cls, WC_COMBOBOXW)) {
             SendMessageW(c, WM_SETFONT, (WPARAM)font, FALSE);
             for (j = 0; j < sizeof combo_items / sizeof *combo_items; j++)
                 SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)combo_items[j]);

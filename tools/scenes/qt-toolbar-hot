@@ -1,0 +1,5 @@
+# As qt-toolbar, with the pointer on a button with its own menu button: both parts are hot.
+include qt-toolbar
+xp move 240 140
+vm move 372 222
+sleep 0.3

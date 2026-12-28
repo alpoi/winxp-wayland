@@ -575,7 +575,17 @@ else
     "BLUE_TRACKBARRIGHT13_BMP=slider-right.png --transparent f2f1e7" \
     "BLUE_LISTVIEWHEADER_BMP=header.png --transparent ff0000" \
     "BLUE_LISTVIEWHEADERBACKGROUND_BMP=header-background.png" \
-    "BLUE_TREEEXPANDCOLLAPSE_BMP=tree-button.png"
+    "BLUE_TREEEXPANDCOLLAPSE_BMP=tree-button.png" \
+    "BLUE_TOOLBARBACKGROUND_BMP=toolbar.png" \
+    "BLUE_TOOLBARGRIPPER_BMP=toolbar-gripper.png --transparent ff00ff" \
+    "BLUE_TOOLBARGRIPPERVERT_BMP=toolbar-gripper-vertical.png --transparent ff00ff" \
+    "BLUE_SEPARATOR_BMP=toolbar-separator.png --transparent ff0000" \
+    "BLUE_SEPARATORVERT_BMP=toolbar-separator-vertical.png --transparent ff0000" \
+    "BLUE_CHEVRON_BMP=toolbar-chevron.png --transparent ff00ff" \
+    "BLUE_TOOLBARBUTTONS_BMP=tool-button.png --transparent ff00ff" \
+    "BLUE_TOOLBARBUTTONSSPLIT_BMP=tool-button-split.png --transparent ff00ff" \
+    "BLUE_TOOLBARBUTTONSSPLITDROPDOWN_BMP=tool-button-menu.png --transparent ff00ff" \
+    "BLUE_TOOLBARBUTTONSSPLITDROPDOWNGLYPH_BMP=tool-button-menu-glyph.png --transparent ff00ff"
   do
     save_luna "$QT_DIR" "$entry"
   done

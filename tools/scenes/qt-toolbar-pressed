@@ -1,0 +1,7 @@
+# As qt-toolbar, with a button with its text beside the icon held down: its text is white.
+include qt-toolbar
+xp down 140 170
+vm down 272 252
+sleep 0.3
+undo both move 700 560
+undo both up 700 560

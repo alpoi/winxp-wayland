@@ -13,6 +13,7 @@
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QListView>
+#include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
@@ -24,6 +25,8 @@
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolBar>
+#include <QToolButton>
 #include <QTreeView>
 
 #include <tuple>
@@ -43,6 +46,9 @@ const QColor comboDisabledFill(0xf5, 0xf4, 0xea);
 
 // [TrackBar.Tics] Color.
 const QColor sliderTick(0xa1, 0xa1, 0x92);
+
+// [Rebar.Band] EdgeShadowColor: the line between tool bars, a white one after it.
+const QColor bandEdge(0xd8, 0xd2, 0xbd);
 
 // Widgets with hot states, which need hover events.
 bool hasHotState(const QWidget *widget)
@@ -102,6 +108,11 @@ public:
             menu->setAttribute(Qt::WA_TranslucentBackground);
             menu->setContentsMargins(0, 0, ShadowSize, ShadowSize);
         }
+        // So does a tooltip.
+        if (isTip(widget)) {
+            widget->setAttribute(Qt::WA_TranslucentBackground);
+            widget->setContentsMargins(0, 0, ShadowSize, ShadowSize);
+        }
         // A click on a tab focuses the tab bar, as a tab control.
         if (auto bar = qobject_cast<QTabBar *>(widget))
             bar->setFocusPolicy(Qt::StrongFocus);
@@ -128,6 +139,10 @@ public:
         if (auto menu = qobject_cast<QMenu *>(widget)) {
             menu->setAttribute(Qt::WA_TranslucentBackground, false);
             menu->setContentsMargins(0, 0, 0, 0);
+        }
+        if (isTip(widget)) {
+            widget->setAttribute(Qt::WA_TranslucentBackground, false);
+            widget->setContentsMargins(0, 0, 0, 0);
         }
         QProxyStyle::unpolish(widget);
     }
@@ -225,6 +240,48 @@ public:
             if (qobject_cast<const QMenu *>(widget))
                 return;
             break;
+        case PE_PanelTipLabel:
+            if (isTip(widget)) {
+                // COLOR_INFOBK in a 1px COLOR_INFOTEXT border, with a menu's shadow.
+                // QToolTip makes it a pixel taller for fonts of Tahoma's metrics; XP doesn't.
+                const QFontMetrics metrics = widget->fontMetrics();
+                const int extra = metrics.descent() == 2 && metrics.ascent() >= 11 ? 1 : 0;
+                const QRect r = option->rect.adjusted(0, 0, -ShadowSize, -ShadowSize - extra);
+                painter->fillRect(r, option->palette.toolTipText());
+                painter->fillRect(r.adjusted(1, 1, -1, -1), option->palette.toolTipBase());
+                dropShadow(painter, r);
+                return;
+            }
+            break;
+        case PE_PanelToolBar:
+            // Drawn by CE_ToolBar.
+            if (lunaToolBars())
+                return;
+            break;
+        case PE_IndicatorToolBarHandle: {
+            // [Rebar.Gripper], a column of dots 4px apart, or [Rebar.GripperVert], a row.
+            const bool across = option->state & State_Horizontal;
+            const QRect r = option->rect;
+            if (across ? luna::draw(painter, {r.x() + 1, r.y(), 6, r.height()},
+                                    QStringLiteral("toolbar-gripper"), 0, 1,
+                                    QMargins(2, 4, 1, 2), true)
+                       : luna::draw(painter, {r.x(), r.y() + 1, r.width(), 6},
+                                    QStringLiteral("toolbar-gripper-vertical"), 0, 1,
+                                    QMargins(3, 2, 3, 1), true))
+                return;
+            break;
+        }
+        case PE_IndicatorToolBarSeparator: {
+            // [Toolbar.Separator], a line down, or [Toolbar.SeparatorVert], one across.
+            const bool across = option->state & State_Horizontal;
+            if (across ? luna::draw(painter, option->rect, QStringLiteral("toolbar-separator"), 0,
+                                    1, QMargins(5, 2, 2, 1), true)
+                       : luna::draw(painter, option->rect,
+                                    QStringLiteral("toolbar-separator-vertical"), 0, 1,
+                                    QMargins(2, 5, 1, 1), true))
+                return;
+            break;
+        }
         case PE_FrameLineEdit:
             painter->save();
             painter->setPen(editBorder);
@@ -330,6 +387,12 @@ public:
                 }
             }
             break;
+        case CE_ToolBar:
+            if (lunaToolBars()) {
+                toolBar(option, painter, widget);
+                return;
+            }
+            break;
         case CE_ProgressBar:
             // Whole, as the base style would place the chunks by its own rect.
             if (auto bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
@@ -374,6 +437,15 @@ public:
             if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option)) {
                 if (slider(bar, painter, widget))
                     return;
+            }
+        }
+        if (control == CC_ToolButton && lunaToolBars()) {
+            if (auto button = qstyleoption_cast<const QStyleOptionToolButton *>(option)) {
+                if (widget && widget->inherits("QToolBarExtension"))
+                    toolBarChevron(button, painter);
+                else
+                    toolButton(button, painter, widget);
+                return;
             }
         }
         QProxyStyle::drawComplexControl(control, option, painter, widget);
@@ -434,6 +506,18 @@ public:
             if (auto bar = qstyleoption_cast<const QStyleOptionSlider *>(option);
                 bar && (sub == SC_SliderGroove || sub == SC_SliderHandle))
                 return sliderRect(bar, sub);
+        }
+        if (control == CC_ToolButton && lunaToolBars()) {
+            if (auto button = qstyleoption_cast<const QStyleOptionToolButton *>(option);
+                button && button->features & QStyleOptionToolButton::MenuButtonPopup) {
+                const QRect r = option->rect;
+                const int main = r.width() - ToolMenuWidth;
+                if (sub == SC_ToolButton)
+                    return visualRect(option->direction, r, {r.x(), r.y(), main, r.height()});
+                if (sub == SC_ToolButtonMenu)
+                    return visualRect(option->direction, r,
+                                      {r.x() + main, r.y(), ToolMenuWidth, r.height()});
+            }
         }
         return QProxyStyle::subControlRect(control, option, sub, widget);
     }
@@ -514,6 +598,20 @@ public:
         case PM_MenuBarVMargin:
         case PM_MenuBarItemSpacing:
             return 0;
+        case PM_ToolBarFrameWidth:
+        case PM_ToolBarItemSpacing:
+            return 0;
+        case PM_ToolBarItemMargin:
+            // The lines between tool bars, above and below the buttons.
+            return 1;
+        case PM_ToolBarHandleExtent:
+            // The buttons start 12px in.
+            return 11;
+        case PM_ToolBarSeparatorExtent:
+            return 8;
+        case PM_ToolBarExtensionExtent:
+            // [Rebar.Chevron].
+            return 17;
         case PM_FocusFrameHMargin:
             // Item views' text 2px in, as XP's list boxes' (a combo box's list): Qt's
             // delegates put it this and 1px more in.
@@ -547,6 +645,10 @@ public:
                 return bar->orientation == Qt::Horizontal ? QSize(contents.width(), across)
                                                           : QSize(across, contents.height());
             }
+        }
+        if (type == CT_ToolButton && lunaToolBars()) {
+            if (auto button = qstyleoption_cast<const QStyleOptionToolButton *>(option))
+                return toolButtonSize(button);
         }
         if (type == CT_ItemViewItem) {
             if (auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
@@ -607,12 +709,292 @@ public:
         case SH_DitherDisabledText:
             // Themed controls draw disabled text flat, in their own grey.
             return 0;
+        case SH_ToolTip_WakeUpDelay:
+            // The double-click time.
+            return 500;
         default:
             return QProxyStyle::styleHint(hint, option, widget, data);
         }
     }
 
+    // A disabled icon as comctl32 draws a 32-bit image list's (ILS_SATURATE): grey, by the
+    // weights of BT.709 with red's and blue's swapped, at 150/255 of its opacity.
+    QPixmap generatedIconPixmap(QIcon::Mode mode, const QPixmap &pixmap,
+                                const QStyleOption *option) const override
+    {
+        if (mode != QIcon::Disabled)
+            return QProxyStyle::generatedIconPixmap(mode, pixmap, option);
+        QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < image.height(); ++y) {
+            auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const QRgb c = line[x];
+                const int grey = (722 * qRed(c) + 7152 * qGreen(c) + 2126 * qBlue(c)) / 10000;
+                line[x] = qRgba(grey, grey, grey, qAlpha(c) * 150 / 255);
+            }
+        }
+        QPixmap out = QPixmap::fromImage(image);
+        out.setDevicePixelRatio(pixmap.devicePixelRatio());
+        return out;
+    }
+
 private:
+    // QToolTip's window, a private class.
+    static bool isTip(const QWidget *widget) { return widget && widget->inherits("QTipLabel"); }
+
+    static bool lunaToolBars() { return !luna::frame(QStringLiteral("tool-button"), 0, 6).isNull(); }
+
+    // A tool bar as a band of a rebar. [Rebar], 320x13 within SizingMargins 0, 0, 0, 4, is
+    // stretched over all the tool bars on that side of the window. A line of bandEdge ends each
+    // line of them, a white one starting the next; the same two part two on a line. The margin
+    // above the first line, which XP's hasn't, repeats the row below it.
+    static void toolBar(const QStyleOption *option, QPainter *painter, const QWidget *widget)
+    {
+        const QRect r = option->rect;
+        QRect all = r;
+        auto bar = qobject_cast<const QToolBar *>(widget);
+        auto window = bar ? qobject_cast<const QMainWindow *>(bar->parentWidget()) : nullptr;
+        if (window && !bar->isFloating()) {
+            const auto bars = window->findChildren<QToolBar *>(Qt::FindDirectChildrenOnly);
+            for (const QToolBar *other : bars) {
+                if (other->isVisible() && !other->isFloating() &&
+                    window->toolBarArea(other) == window->toolBarArea(bar))
+                    all |= other->geometry().translated(-bar->pos());
+            }
+        }
+        painter->save();
+        painter->setClipRect(r, Qt::IntersectClip);
+        const QRect image = all.adjusted(0, 1, 0, 0);
+        for (int up : {1, 0})
+            luna::draw(painter, image.translated(0, -up), QStringLiteral("toolbar"), 0, 1,
+                       QMargins(0, 0, 0, 4));
+        const bool across = option->state & State_Horizontal;
+        painter->fillRect(across ? QRect(r.left(), r.bottom(), r.width(), 1)
+                                 : QRect(r.right(), r.top(), 1, r.height()),
+                          bandEdge);
+        if (across ? r.left() > all.left() : r.top() > all.top()) {
+            painter->fillRect(across ? QRect(r.left(), r.top(), 1, r.height())
+                                     : QRect(r.left(), r.top(), r.width(), 1),
+                              bandEdge);
+            painter->fillRect(across ? QRect(r.left() + 1, r.top(), 1, r.height())
+                                     : QRect(r.left(), r.top() + 1, r.width(), 1),
+                              Qt::white);
+        }
+        if (across ? r.top() > all.top() : r.left() > all.left())
+            painter->fillRect(across ? QRect(r.left(), r.top(), r.width(), 1)
+                                     : QRect(r.left(), r.top(), 1, r.height()),
+                              Qt::white);
+        painter->restore();
+    }
+
+    // [Rebar.Chevron], for the buttons that don't fit: a tool button with a 10x9 glyph at its
+    // top, 6 frames.
+    static void toolBarChevron(const QStyleOptionToolButton *button, QPainter *painter)
+    {
+        const QRect r = button->rect;
+        const int index = stateIndex(button);
+        luna::draw(painter, r, QStringLiteral("tool-button"), index, 6, QMargins(4, 4, 4, 4));
+        const QImage glyph = luna::frame(QStringLiteral("toolbar-chevron"), index, 6);
+        painter->drawImage(r.x() + (r.width() - glyph.width()) / 2, r.y(), glyph);
+    }
+
+    // Tool buttons as comctl32 lays them out (TB_GETITEMRECT, and the pixels), an icon 16px
+    // wide standing for any: the icon alone 4px in; the text beside it 4px after an icon 3px
+    // in, or alone 2px in; the text under it, each centred. ToolMenuWidth is the arrow's part of
+    // a button with its own menu button, ToolArrowWidth the room for a menu's arrow (more
+    // without an icon, none under one).
+    static constexpr int ToolMenuWidth = 13;
+    static constexpr int ToolSplitExtra = 19;
+    static constexpr int ToolArrowExtra = 7;
+    static constexpr int ToolTextArrowExtra = 9;
+
+    // What a button shows: Qt draws one without an icon as its text alone.
+    static Qt::ToolButtonStyle toolContent(const QStyleOptionToolButton *button)
+    {
+        const bool icon =
+            !button->icon.isNull() || button->features & QStyleOptionToolButton::Arrow;
+        if (!icon && !button->text.isEmpty())
+            return Qt::ToolButtonTextOnly;
+        return button->text.isEmpty() ? Qt::ToolButtonIconOnly : button->toolButtonStyle;
+    }
+
+    static QSize toolButtonSize(const QStyleOptionToolButton *button)
+    {
+        const Qt::ToolButtonStyle content = toolContent(button);
+        const QSize icon = button->iconSize;
+        const QSize text = button->fontMetrics.size(Qt::TextShowMnemonic, button->text);
+        const bool split = button->features & QStyleOptionToolButton::MenuButtonPopup;
+        const bool menu = !split && button->features & QStyleOptionToolButton::HasMenu;
+        int arrow = split ? ToolSplitExtra : menu ? ToolArrowExtra : 0;
+        QSize size;
+        switch (content) {
+        case Qt::ToolButtonTextOnly:
+            if (menu)
+                arrow = ToolTextArrowExtra;
+            size = {text.width() + 11, text.height() + 9};
+            break;
+        case Qt::ToolButtonTextBesideIcon:
+            size = {icon.width() + text.width() + 15, qMax(icon.height() + 14, text.height() + 9)};
+            break;
+        case Qt::ToolButtonTextUnderIcon:
+            size = {qMax(icon.width() + 8, text.width() + 11), icon.height() + text.height() + 15};
+            if (menu)
+                arrow = qMax(0, icon.width() + 9 + 2 * 3 - size.width());
+            break;
+        default:
+            size = {icon.width() + 8, icon.height() + 14};
+            break;
+        }
+        return {size.width() + arrow, size.height()};
+    }
+
+    // [Toolbar.Button], 6 frames of 20x23 (normal, hot, pressed, disabled, checked, checked and
+    // hot); with its own menu button, [Toolbar.SplitButton] and [Toolbar.SplitButtonDropdown].
+    // A button that isn't flat (autoRaise), as Win32 has none, is a push button. Pressed or
+    // checked, the icon and text move 1px right and down (with the text under, only right);
+    // pressed, the text is white.
+    void toolButton(const QStyleOptionToolButton *button, QPainter *painter,
+                    const QWidget *widget) const
+    {
+        const QRect r = button->rect;
+        const bool enabled = button->state & State_Enabled;
+        const bool flat = button->state & State_AutoRaise;
+        const bool on = button->state & State_On;
+        const bool split = button->features & QStyleOptionToolButton::MenuButtonPopup;
+        const bool menu = !split && button->features & QStyleOptionToolButton::HasMenu;
+        const bool sunken = enabled && button->state & State_Sunken;
+        const bool pressed = sunken && (!split || button->activeSubControls & SC_ToolButton);
+        // The keyboard's button is hot, as a tool bar's.
+        const bool hot = button->state & State_MouseOver || (flat && button->state & State_HasFocus);
+        auto look = [&](bool down) {
+            return !enabled ? 3 : down ? 2 : on ? (hot ? 5 : 4) : hot || sunken ? 1 : 0;
+        };
+
+        const QRect mainRect = proxy()->subControlRect(CC_ToolButton, button, SC_ToolButton, widget);
+        const QRect menuRect =
+            proxy()->subControlRect(CC_ToolButton, button, SC_ToolButtonMenu, widget);
+        if (!flat) {
+            luna::draw(painter, r, QStringLiteral("button"),
+                       !enabled ? 3 : sunken || on ? 2 : hot ? 1 : 0, 5, QMargins(8, 9, 8, 9));
+            if (button->state & State_HasFocus) {
+                QStyleOptionFocusRect focus;
+                focus.QStyleOption::operator=(*button);
+                focus.rect = r.adjusted(3, 3, -3, -3);
+                proxy()->drawPrimitive(PE_FrameFocusRect, &focus, painter, widget);
+            }
+        } else if (split) {
+            luna::draw(painter, mainRect, QStringLiteral("tool-button-split"), look(pressed), 6,
+                       QMargins(4, 4, 2, 4));
+            luna::draw(painter, menuRect, QStringLiteral("tool-button-menu"), look(sunken), 6,
+                       QMargins(2, 4, 4, 4));
+        } else {
+            luna::draw(painter, r, QStringLiteral("tool-button"), look(pressed), 6,
+                       QMargins(4, 4, 4, 4));
+        }
+
+        // The icon's and the text's places, left to right.
+        const Qt::ToolButtonStyle content = toolContent(button);
+        const QSize icon = button->iconSize;
+        const QSize text = button->fontMetrics.size(Qt::TextShowMnemonic, button->text);
+        const int width = split ? r.width() - ToolMenuWidth : r.width();
+        QRect iconRect(r.topLeft(), icon), textRect(r.topLeft(), text);
+        int end = width - 2;
+        iconRect.translate(0, (r.height() - icon.height()) / 2);
+        textRect.translate(0, (r.height() - text.height()) / 2);
+        switch (content) {
+        case Qt::ToolButtonTextOnly:
+            // A disabled one's 3px further in.
+            textRect.translate(flat ? (enabled ? 2 : 5) : (width - text.width() - (menu ? 9 : 0)) / 2, 0);
+            break;
+        case Qt::ToolButtonTextBesideIcon:
+            iconRect.translate(split ? 7 : 3, 0);
+            textRect.translate((split ? 7 : 3) + icon.width() + 4, 0);
+            break;
+        case Qt::ToolButtonTextUnderIcon: {
+            const int top = (r.height() - icon.height() - 1 - text.height()) / 2;
+            iconRect.moveTop(r.y() + top);
+            textRect.moveTop(r.y() + top + icon.height() + 1);
+            iconRect.translate(menu ? (width - icon.width() - 9) / 2
+                                    : (width - icon.width()) / 2 + (split ? 1 : 0), 0);
+            textRect.translate(qMax(0, (width - text.width()) / 2) + (split ? 1 : 0), 0);
+            break;
+        }
+        default:
+            iconRect.translate(menu ? (width - icon.width() - ToolArrowExtra) / 2
+                                    : (width - icon.width()) / 2 + (split ? 1 : 0), 0);
+            break;
+        }
+        if (menu && content != Qt::ToolButtonTextUnderIcon)
+            end = r.width() - 9;
+        textRect.setRight(qMin(textRect.right(), r.x() + end - 1));
+        const int down = content == Qt::ToolButtonTextUnderIcon ? 0 : 1;
+        if (flat && (pressed || on)) {
+            iconRect.translate(1, down);
+            textRect.translate(1, down);
+        }
+        iconRect = visualRect(button->direction, r, iconRect);
+        textRect = visualRect(button->direction, r, textRect);
+
+        if (content != Qt::ToolButtonTextOnly) {
+            if (button->features & QStyleOptionToolButton::Arrow) {
+                static constexpr PrimitiveElement arrows[] = {
+                    PE_CustomBase, PE_IndicatorArrowUp, PE_IndicatorArrowDown,
+                    PE_IndicatorArrowLeft, PE_IndicatorArrowRight};
+                if (button->arrowType != Qt::NoArrow) {
+                    QStyleOption arrow = *button;
+                    arrow.rect = iconRect;
+                    proxy()->drawPrimitive(arrows[button->arrowType], &arrow, painter, widget);
+                }
+            } else {
+                const QPixmap pixmap = button->icon.pixmap(
+                    icon, painter->device()->devicePixelRatio(),
+                    !enabled ? QIcon::Disabled : hot && flat ? QIcon::Active : QIcon::Normal,
+                    on ? QIcon::On : QIcon::Off);
+                proxy()->drawItemPixmap(painter, iconRect, Qt::AlignCenter, pixmap);
+            }
+        }
+        if (content != Qt::ToolButtonIconOnly) {
+            painter->save();
+            painter->setFont(button->font);
+            int flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextShowMnemonic;
+            if (!proxy()->styleHint(SH_UnderlineShortcut, button, widget))
+                flags |= Qt::TextHideMnemonic;
+            QString shown = button->text;
+            if (textRect.width() < text.width())
+                shown = button->fontMetrics.elidedText(shown, Qt::ElideRight, textRect.width(),
+                                                       Qt::TextShowMnemonic);
+            if (!enabled && flat) {
+                // Etched: COLOR_BTNHIGHLIGHT under COLOR_BTNSHADOW.
+                painter->setPen(button->palette.color(QPalette::Light));
+                painter->drawText(textRect.translated(1, 1), flags, shown);
+                painter->setPen(button->palette.color(QPalette::Dark));
+            } else {
+                // [Toolbar(Pressed)] TextColor.
+                painter->setPen(!enabled           ? buttonDisabledText
+                                : flat && pressed ? QColor(Qt::white)
+                                                  : button->palette.color(QPalette::ButtonText));
+            }
+            painter->drawText(textRect, flags, shown);
+            painter->restore();
+        }
+
+        // The arrow, 5x3: in its own part, within its margins; else before the right edge, or
+        // beside the icon with the text under it.
+        if (split || menu) {
+            const QImage glyph =
+                luna::frame(QStringLiteral("tool-button-menu-glyph"), enabled ? 0 : 3, 6);
+            QRect at(QPoint(), glyph.size());
+            if (split)
+                at.moveTo(r.right() - 9, r.y() + 4 + (r.height() - 8 - glyph.height()) / 2);
+            else if (content == Qt::ToolButtonTextUnderIcon)
+                at.moveTo(r.x() + (width - icon.width() - 9) / 2 + icon.width() + 4,
+                          r.y() + (r.height() - icon.height() - 1 - text.height()) / 2);
+            else
+                at.moveTo(r.right() - 8, r.y() + r.height() / 2 - 1);
+            painter->drawImage(visualRect(button->direction, r, at).topLeft(), glyph);
+        }
+    }
+
     // [Button.GroupBox]: the outline 6px down, through the label's middle; the label 9px in,
     // the line stopping 7px in and starting again 2px after it.
     static constexpr int GroupBoxLineY = 6;
@@ -1294,6 +1676,12 @@ private:
         painter->setBrush(Qt::NoBrush);
         painter->drawRect(r.adjusted(0, 0, -1, -1));
         painter->restore();
+        dropShadow(painter, r);
+    }
+
+    // XP's menu shadow (kShadow*), past the right and bottom edges of R.
+    static void dropShadow(QPainter *painter, const QRect &r)
+    {
         auto shade = [&](int x, int y, int alpha) {
             if (alpha > 0)
                 painter->fillRect(x, y, 1, 1, QColor(0, 0, 0, alpha));
