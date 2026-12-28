@@ -22,11 +22,16 @@
   dev/vm/ctl mode WxH                 set the screen size (e.g. 800x600, XP's); reload keeps it
   dev/vm/ctl wait [SECONDS]           wait until the guest is up and labwc is running
   dev/vm/ctl record PATH|stop         record the guest's sound output to a WAV, until stop
-  dev/vm/ctl film NAME SECONDS [COMMAND...]
-                                      screendumps back to back, for SECONDS, into
+  dev/vm/ctl film NAME SECONDS [--every MS] [COMMAND...]
+                                      screendumps back to back, or MS apart (a second of them
+                                      back to back is up to 800 MB), for SECONDS, into
                                       extracted/screenshots/film/NAME/ as MS.ppm; COMMAND (a
                                       ctl command: click 725 585) runs after the first.
                                       tools/film.py reads them
+  dev/vm/ctl throttle BYTES|off [read]
+                                      hold the guest's disk to BYTES a second (read: only reading),
+                                      so that copying takes long enough to see. What it has cached
+                                      stays fast; its writes, once queued, hold up all else on Linux
   dev/vm/ctl status                   print the VM's run state
   dev/vm/ctl poweroff                 shut the guest down
 
@@ -415,13 +420,28 @@ def main(argv):
         for old in os.listdir(out):
             os.remove(os.path.join(out, old))
         qmp, seconds, action = Qmp(), float(args[1]), args[2:]
+        every = 0
+        if action[:1] == ["--every"]:
+            every, action = int(action[1]), action[2:]
         start = time.monotonic()
         while (ms := round((time.monotonic() - start) * 1000)) < seconds * 1000:
             qmp.cmd("screendump", filename=os.path.join(out, f"{ms:05d}.ppm"))
             if action:
                 main(action)
                 action = None
+            time.sleep(max(0, start + (ms + every) / 1000 - time.monotonic()))
         print(out)
+
+    elif cmd == "throttle":
+        if len(args) not in (1, 2) or args[1:] not in ([], ["read"]):
+            usage()
+        rate = 0 if args[0] == "off" else int(args[0])
+        qmp = Qmp()
+        disk = next(b["device"] for b in qmp.cmd("query-block") if not b["removable"])
+        limits = f"0 {rate} 0" if args[1:] else f"{rate} 0 0"
+        line = f"block_set_io_throttle {disk} {limits} 0 0 0"
+        if out := qmp.cmd("human-monitor-command", **{"command-line": line}):
+            sys.exit(out.strip())
 
     elif cmd == "status":
         print(Qmp().cmd("query-status")["status"])
