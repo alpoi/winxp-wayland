@@ -29,6 +29,20 @@
   color: #FFFFFF;
 }
 
+/* A balloon tip: balloon.rs draws it, its shadow too. */
+popover.balloon {
+  background: none;
+  padding: 0;
+}
+popover.balloon > contents {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #000;
+}
+
 /* Taskbar. Layout and fonts follow luna.msstyles. The backgrounds here are look-alikes: when the
    user has extracted the original Luna bitmaps, luna.rs draws those over them. */
 .taskbar {

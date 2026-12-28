@@ -29,14 +29,16 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+use crate::balloon::Balloon;
 use crate::desktop_grid::{self, Cell, Grid, Insert};
 use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
 use crate::file_clipboard::{self, Target};
 use crate::message_box::{self, Deleted};
+use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
-use crate::rename_box;
+use crate::rename_box::RenameBox;
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
@@ -44,6 +46,13 @@ const ICON_MIME: &str = "application/x-winxp-desktop-icon";
 const DRAG_ALPHA: f64 = 170.0 / 255.0;
 /// The desktop's colour where there is no wallpaper: XP's default.
 const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
+
+/// What a file's name can't hold, and what XP says of it, in a balloon as they're typed.
+const REFUSED: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+const REFUSED_WHY: &str =
+    "A file name cannot contain any of the following characters:\n\t\\ / : * ? \" < > |";
+/// How long the balloon stays.
+const REFUSED_TIME: Duration = Duration::from_secs(10);
 
 struct Item {
     /// What its place is kept under: the file's name, or for XP's own icons a name no file
@@ -60,6 +69,13 @@ struct Item {
     target: Option<Target>,
     /// What the desktop folder says of its file, which Arrange Icons By sorts by.
     info: Option<gio::FileInfo>,
+}
+
+impl Item {
+    /// Whether it can be renamed, as every icon of XP's but the Recycle Bin.
+    fn renames(&self) -> bool {
+        self.file.is_some() || own_names::renames(&self.key)
+    }
 }
 
 #[derive(Clone)]
@@ -112,10 +128,11 @@ struct State {
     _monitors: Vec<gio::FileMonitor>,
 }
 
-/// An icon being renamed, by its key, and the rename box's rectangle.
+/// An icon being renamed, by its key, and the rename box's rectangle, now and as it opened.
 struct Rename {
     key: String,
     rect: Rect,
+    opened: Rect,
     /// Whether the name was refused, and a message box says why: the box stays until then.
     refused: bool,
 }
@@ -292,7 +309,6 @@ pub fn build(app: &gtk::Application) {
     let edit = rename_box(&area, &state);
     let overlay = gtk::Overlay::builder().child(&area).build();
     overlay.add_overlay(&edit);
-    overlay.add_overlay(&rename_box::caret(&edit));
     overlay.connect_get_child_position({
         let state = state.clone();
         move |_, _| {
@@ -602,10 +618,10 @@ fn wallpaper(
 
 /// The box icons are renamed in, XP's Edit: hidden until an icon is renamed. Enter renames it,
 /// as does the box losing the focus; Escape leaves it as it was.
-fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextView {
+fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> RenameBox {
     // Its border, then the Edit's margins: 4px either side of the lines, which it centres
     // (it wraps them 8px narrower than the box's inside), and 1px above and below them.
-    let edit = rename_box::RenameBox::new();
+    let edit = RenameBox::new();
     edit.add_css_class("rename");
     edit.set_wrap_mode(gtk::WrapMode::WordChar);
     edit.set_justification(gtk::Justification::Center);
@@ -615,14 +631,49 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextV
     edit.set_top_margin(1);
     edit.set_bottom_margin(1);
     edit.set_visible(false);
-    let edit: gtk::TextView = edit.upcast();
+    let balloon = Balloon::new(area, {
+        let area = area.downgrade();
+        move || {
+            if let Some(area) = area.upgrade() {
+                area.grab_focus();
+            }
+        }
+    });
+    // XP leaves refused characters out of what's typed or pasted, and says so.
+    let refuse = {
+        let (state, balloon) = (state.clone(), balloon.clone());
+        move || {
+            if let Some(r) = state.borrow().rename.as_ref().map(|r| r.rect) {
+                let at = (r.x + r.width / 2, r.y + r.height);
+                balloon.show(REFUSED_WHY, at, REFUSED_TIME);
+            }
+        }
+    };
+    edit.connect_visible_notify({
+        let balloon = balloon.clone();
+        move |_| balloon.hide()
+    });
+    edit.buffer().connect_insert_text({
+        let (state, refuse) = (state.clone(), refuse.clone());
+        move |buffer, at, text| {
+            // An icon's own name goes in as it is.
+            if state.borrow().rename.is_none() || !text.contains(REFUSED) {
+                return;
+            }
+            buffer.stop_signal_emission_by_name("insert-text");
+            buffer.insert(at, &text.replace(REFUSED, ""));
+            refuse();
+        }
+    });
     // Words broken across lines without hyphens, as XP's.
     let whole = gtk::TextTag::builder().insert_hyphens(false).build();
     edit.buffer().tag_table().add(&whole);
     edit.buffer().connect_changed({
         let state = state.clone();
         let (area, edit) = (area.downgrade(), edit.downgrade());
+        let balloon = balloon.clone();
         move |buffer| {
+            balloon.hide();
             let (Some(area), Some(edit)) = (area.upgrade(), edit.upgrade()) else {
                 return;
             };
@@ -637,7 +688,7 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextV
                 return;
             };
             let layout = area.create_pango_layout(None);
-            let rect = s.placed[i].grown_edit_rect(&layout, &text, rename.rect);
+            let rect = s.placed[i].typed_edit_rect(&layout, &text, rename.opened);
             if rect != rename.rect {
                 if let Some(rename) = s.rename.as_mut() {
                     rename.rect = rect;
@@ -651,10 +702,18 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextV
     keys.connect_key_pressed({
         let state = state.clone();
         let area = area.downgrade();
-        move |keys, key, _, _| {
+        move |keys, key, _, mods| {
+            let command = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK;
             let commit = match key {
                 gdk::Key::Return | gdk::Key::KP_Enter => true,
                 gdk::Key::Escape => false,
+                // Here, as GTK would delete the selection first.
+                _ if key.to_unicode().is_some_and(|c| REFUSED.contains(&c))
+                    && !mods.intersects(command) =>
+                {
+                    refuse();
+                    return glib::Propagation::Stop;
+                }
                 _ => return glib::Propagation::Proceed,
             };
             if let (Some(area), Some(edit)) = (area.upgrade(), keys.widget().and_downcast()) {
@@ -670,6 +729,7 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextV
         let state = state.clone();
         let area = area.downgrade();
         move |focus| {
+            balloon.hide();
             if let (Some(area), Some(edit)) = (area.upgrade(), focus.widget().and_downcast()) {
                 end_rename(&area, &edit, &state, true);
             }
@@ -679,31 +739,28 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> gtk::TextV
     edit
 }
 
-/// Open the rename box on icon `i`, its whole name selected, as XP's. XP's own icons and
-/// launchers aren't renamed.
-fn begin_rename(
-    area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
-    state: &Rc<RefCell<State>>,
-    i: usize,
-) {
-    let name = {
+/// Open the rename box on icon `i`, its whole name selected, as XP's.
+fn begin_rename(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<State>>, i: usize) {
+    let (name, rename) = {
         let mut s = state.borrow_mut();
         let item = &s.items[i];
-        if item.file.is_none() || matches!(item.open, Open::App(_)) {
+        if !item.renames() {
             return;
         }
-        let (key, name) = (item.key.clone(), item.name.clone());
-        let rect = s.placed[i].edit_rect(&area.create_pango_layout(None), &name);
-        s.rename = Some(Rename {
-            key,
+        let rect = s.placed[i].edit_rect(&area.create_pango_layout(None), &item.name);
+        let rename = Rename {
+            key: item.key.clone(),
             rect,
+            opened: rect,
             refused: false,
-        });
-        name
+        };
+        let name = item.name.clone();
+        s.rename = None;
+        (name, rename)
     };
     let buffer = edit.buffer();
     buffer.set_text(&name);
+    state.borrow_mut().rename = Some(rename);
     // The caret at the end.
     buffer.select_range(&buffer.end_iter(), &buffer.start_iter());
     edit.set_visible(true);
@@ -712,24 +769,26 @@ fn begin_rename(
 }
 
 /// Close the rename box, renaming the icon's file to what it holds if `commit`.
-fn end_rename(
-    area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
-    state: &Rc<RefCell<State>>,
-    commit: bool,
-) {
+fn end_rename(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<State>>, commit: bool) {
     let key = match &state.borrow().rename {
         Some(rename) if !rename.refused => rename.key.clone(),
         _ => return,
     };
     let buffer = edit.buffer();
     let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    let renamed = if commit {
-        rename_file(&mut state.borrow_mut(), &key, &text)
-    } else {
+    let renamed = if !commit {
         Ok(())
+    } else if own_names::renames(&key) {
+        let mut s = state.borrow_mut();
+        if !s.items.iter().any(|it| it.key == key && it.name == text) {
+            own_names::rename(&key, &text.replace(['\r', '\n'], ""));
+            reload(area, &mut s);
+        }
+        Ok(())
+    } else {
+        rename_file(&mut state.borrow_mut(), &key, &text)
     };
-    let Err(why) = renamed else {
+    let Err((title, why)) = renamed else {
         state.borrow_mut().rename = None;
         // Moves the focus away, which ends nothing more: the rename is already gone.
         edit.set_visible(false);
@@ -742,30 +801,39 @@ fn end_rename(
     }
     let owner = area.root().and_downcast::<gtk::Window>();
     let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
-    message_box::error(
-        owner.as_ref(),
-        "Error Renaming File or Folder",
-        &why,
-        move || {
-            let i = {
-                let mut s = state.borrow_mut();
-                s.rename = None;
-                s.items.iter().position(|it| it.key == key)
-            };
-            match i {
-                Some(i) => begin_rename(&area, &edit, &state, i),
-                None => edit.set_visible(false),
-            }
-        },
-    );
+    message_box::error(owner.as_ref(), title, &why, move || {
+        let i = {
+            let mut s = state.borrow_mut();
+            s.rename = None;
+            s.items.iter().position(|it| it.key == key)
+        };
+        match i {
+            Some(i) => begin_rename(&area, &edit, &state, i),
+            None => edit.set_visible(false),
+        }
+    });
 }
 
-/// Rename an icon's file to `text`, less spaces at either end; to nothing, or to the name it
-/// has, it stays as it is. It keeps its cell. The desktop's watch sees the new name. If it can't
-/// have the name, why, as XP says it.
-fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), String> {
+/// Rename an icon's file to `text`, less spaces at either end and dots at its end; to nothing,
+/// or to the name it has, it stays as it is. It keeps its cell. The desktop's watch sees the new
+/// name. If it can't have the name, XP's message box: its title, and why.
+fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static str, String)> {
+    const TITLE: &str = "Error Renaming File or Folder";
+    // Unchanged, it may be one XP couldn't have.
+    if state
+        .items
+        .iter()
+        .any(|it| it.key == key && it.name == text)
+    {
+        return Ok(());
+    }
     let name = text.replace(['\r', '\n'], "");
-    let name = name.trim_matches(' ');
+    let name = name.trim_start_matches(' ');
+    // XP takes it for a name that's only an extension; here it would hide the file.
+    if name.starts_with('.') {
+        return Err(("Rename", "You must type a file name.".to_owned()));
+    }
+    let name = name.trim_end_matches([' ', '.']);
     let Some(i) = state.items.iter().position(|it| it.key == key) else {
         return Ok(());
     };
@@ -778,12 +846,18 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), String> {
         return Ok(());
     };
     if name.contains('/') {
-        return Err(
+        // Typed, it's refused: this was in a launcher's own name.
+        return Err((
+            TITLE,
             "A file name cannot contain any of the following characters:\n\t \\ / :  * ? \" < > | "
                 .to_owned(),
-        );
+        ));
     }
-    match file.set_display_name(name, None::<&gio::Cancellable>) {
+    let renamed = match item.open {
+        Open::App(_) => rename_launcher(&file, name),
+        Open::Uri(_) => file.set_display_name(name, gio::Cancellable::NONE),
+    };
+    match renamed {
         Ok(renamed) => {
             let new_key = renamed
                 .basename()
@@ -809,15 +883,72 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), String> {
                 }
                 _ => e.message(),
             };
-            Err(format!("Cannot rename {}: {why}", state.items[i].name))
+            Err((
+                TITLE,
+                format!("Cannot rename {}: {why}", state.items[i].name),
+            ))
         }
     }
+}
+
+/// Rename a launcher as XP renames a shortcut: its file to `NAME.desktop`, and the name in it,
+/// which its icon shows, in every language. It's written anew, so what a link points at, such as
+/// a program's own launcher, stays as it is.
+fn rename_launcher(file: &gio::File, name: &str) -> Result<gio::File, glib::Error> {
+    const GROUP: &str = "Desktop Entry";
+    let to = file
+        .parent()
+        .map_or_else(desktop_dir, |dir| dir.child(format!("{name}.desktop")));
+    let moves = !to.equal(file);
+    let there = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
+    if moves
+        && to
+            .query_info("standard::type", there, gio::Cancellable::NONE)
+            .is_ok()
+    {
+        return Err(glib::Error::new(gio::IOErrorEnum::Exists, "File exists"));
+    }
+    let mode = file
+        .query_info(
+            "unix::mode",
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        )?
+        .attribute_uint32("unix::mode");
+    let (text, _) = file.load_contents(gio::Cancellable::NONE)?;
+    let entry = glib::KeyFile::new();
+    entry.load_from_bytes(
+        &glib::Bytes::from(&text[..]),
+        glib::KeyFileFlags::KEEP_COMMENTS | glib::KeyFileFlags::KEEP_TRANSLATIONS,
+    )?;
+    for key in entry.keys(GROUP)?.iter().filter(|k| k.starts_with("Name[")) {
+        entry.remove_key(GROUP, key)?;
+    }
+    entry.set_string(GROUP, "Name", name);
+    to.replace_contents(
+        entry.to_data().as_bytes(),
+        None,
+        false,
+        gio::FileCreateFlags::REPLACE_DESTINATION,
+        gio::Cancellable::NONE,
+    )?;
+    // As it was (a launcher may be marked executable), but the user's to write.
+    to.set_attribute_uint32(
+        "unix::mode",
+        mode & 0o777 | 0o200,
+        gio::FileQueryInfoFlags::NONE,
+        gio::Cancellable::NONE,
+    )?;
+    if moves {
+        file.delete(gio::Cancellable::NONE)?;
+    }
+    Ok(to)
 }
 
 /// A right-click opens the menu of the icons it selects, or of the desktop, as XP's does: a
 /// press on an icon that isn't selected selects it alone, one away from the icons clears the
 /// selection, and the menu opens when the button is let go.
-fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<State>>) {
+fn add_menus(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<State>>) {
     let click = gtk::GestureClick::builder().button(3).build();
     click.connect_pressed({
         let state = state.clone();
@@ -857,7 +988,7 @@ fn add_menus(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<S
 
 /// Shift+F10 and the Menu key: the focused icon's menu if it's selected, else the first
 /// selected one's, at the middle of its icon; with none selected, the desktop's at its corner.
-fn open_menu_by_key(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<RefCell<State>>) {
+fn open_menu_by_key(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<State>>) {
     let (i, (x, y)) = {
         let s = state.borrow();
         let i = s
@@ -872,7 +1003,7 @@ fn open_menu_by_key(area: &gtk::DrawingArea, edit: &gtk::TextView, state: &Rc<Re
 /// Icon `i`'s menu, for the selection, or the desktop's, its top-left corner at `at`.
 fn open_menu(
     area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
+    edit: &RenameBox,
     state: &Rc<RefCell<State>>,
     i: Option<usize>,
     at: (f64, f64),
@@ -889,7 +1020,7 @@ fn open_menu(
 /// still to come; Properties would be the display's.
 fn desktop_menu(
     area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
+    edit: &RenameBox,
     state: &Rc<RefCell<State>>,
     at: (f64, f64),
 ) -> Vec<Entry> {
@@ -967,7 +1098,7 @@ fn desktop_menu(
 /// file from each of the templates folder's files, by name, as XP lists its `ShellNew` types.
 fn new_menu(
     area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
+    edit: &RenameBox,
     state: &Rc<RefCell<State>>,
     at: (f64, f64),
 ) -> Vec<Entry> {
@@ -1080,7 +1211,7 @@ fn new_file(stem: &str, ext: &str) -> gio::File {
 /// Auto Arrange is on: then last), selects it alone and renames it.
 fn created(
     area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
+    edit: &RenameBox,
     state: &Rc<RefCell<State>>,
     file: &gio::File,
     at: (f64, f64),
@@ -1113,7 +1244,7 @@ fn created(
 /// Copy, Paste, Delete (to the Recycle Bin) and Rename work; the rest are still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
-    edit: &gtk::TextView,
+    edit: &RenameBox,
     state: &Rc<RefCell<State>>,
     s: &State,
     i: usize,
@@ -1143,7 +1274,7 @@ fn icon_menu(
     let key = s.items[i].key.clone();
     let rename = item(
         "Rena_me",
-        s.items[i].file.is_some() && !matches!(s.items[i].open, Open::App(_)),
+        s.items[i].renames(),
         Box::new({
             let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
             move || {
@@ -1176,7 +1307,7 @@ fn icon_menu(
         });
     let mut entries = vec![open];
     match s.items[i].key.as_str() {
-        "/My Documents" => entries.extend(
+        MY_DOCUMENTS => entries.extend(
             [
                 explore,
                 off("S_earch..."),
@@ -1189,10 +1320,10 @@ fn icon_menu(
                 Entry::Separator,
                 off("Create _Shortcut"),
                 off("_Delete"),
-                off("Rena_me"),
+                rename,
             ]),
         ),
-        "/My Computer" => entries.extend([
+        MY_COMPUTER => entries.extend([
             explore,
             off("S_earch..."),
             off("Mana_ge"),
@@ -1202,7 +1333,7 @@ fn icon_menu(
             Entry::Separator,
             off("Create _Shortcut"),
             off("_Delete"),
-            off("Rena_me"),
+            rename,
         ]),
         "/Recycle Bin" => {
             entries.extend([explore, off("Empty Recycle _Bin")]);
@@ -1386,8 +1517,8 @@ fn items() -> Vec<Item> {
     );
     let mut items = vec![
         Item {
-            key: "/My Documents".into(),
-            name: "My Documents".into(),
+            key: MY_DOCUMENTS.into(),
+            name: own_names::name(MY_DOCUMENTS),
             icon: themed("folder-documents"),
             open: Open::Uri(documents.uri().into()),
             folder: true,
@@ -1396,8 +1527,8 @@ fn items() -> Vec<Item> {
             info: None,
         },
         Item {
-            key: "/My Computer".into(),
-            name: "My Computer".into(),
+            key: MY_COMPUTER.into(),
+            name: own_names::name(MY_COMPUTER),
             icon: themed("computer"),
             open: Open::Uri("file:///".into()),
             folder: true,

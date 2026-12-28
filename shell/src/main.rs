@@ -7,6 +7,7 @@
 mod log;
 
 mod all_programs;
+mod balloon;
 mod clock;
 mod columns;
 mod desktop;
@@ -20,6 +21,7 @@ mod idle;
 mod luna;
 mod message_box;
 mod notifications;
+mod own_names;
 mod popup_menu;
 mod properties;
 mod recent;

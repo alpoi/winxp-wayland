@@ -1,0 +1,24 @@
+# My Documents renamed to Docs: the desktop and the Start menu show the name, though its folder
+# keeps its own. Named nothing, it's My Documents again. My Computer does the same.
+include desktop
+include desktop-keys
+both click 40 20
+sleep 1
+both key f2
+sleep 1
+both type Docs
+both key ret
+sleep 1
+both key ctrl-esc
+sleep 1.5
+diff place 195 165 180 26
+diff label 0 36 80 18
+undo both key esc
+undo sleep 1
+undo both click 40 20
+undo sleep 1
+undo both key f2
+undo sleep 1
+undo both key delete
+undo both key ret
+undo sleep 1

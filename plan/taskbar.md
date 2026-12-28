@@ -23,7 +23,7 @@ Unlocking XP's taskbar changes its bands for good (CLAUDE.md): do it only on a t
 
 ### balloon-tips
 
-- **build** The shell takes notifications (org.freedesktop.Notifications) and shows them as XP's balloons, pointing at their tray icon.
+- **build** The shell takes notifications (org.freedesktop.Notifications) and shows them as XP's balloons, pointing at their tray icon. `shell/src/balloon.rs` draws XP's balloon without a title, icon or Close button.
 
 ### tray-system-icons
 

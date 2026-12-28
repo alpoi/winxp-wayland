@@ -1,20 +1,10 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `file_clipboard.rs`. Scenes: `desktop*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`. Scenes: `desktop*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming, Delete, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
-
-### desktop-rename
-
-- **build** Rename My Documents and My Computer, and enable Rename in their menus.
-- **build** Rename `.desktop` launchers, as XP renames shortcuts' files.
-- **build** Refuse `\ / : * ? " < > |` as they're typed, in a balloon; `balloon-tips` reuses it. Ours takes them all but `/`, which it refuses after Enter, in a message box.
-- **fix** The caret is black; XP's inverts what's under it.
-- **fix** A name that wraps after a space sits 1 or 2px right of XP's while renamed, and its highlight leaves the space out: Pango centres the line without the space.
-- **check** Whether XP trims spaces from both ends of a new name (ours does).
-- **check** Where the rename box goes when the name grows past 81px while typing.
 
 ### desktop-file-ops
 
@@ -107,5 +97,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands. Selecting icons with Ctrl, Shift or the rubber band, it likewise leaves that row below the highlight, and leaves it out below an icon Ctrl+V pastes (scene `desktop-paste-key`).
 - A drag starts 4px to the left or above, XP's at 5 (GTK's threshold, `drag-threshold` in the session's dconf, is the same both ways), and not within 100ms of the press (GTK's `MIN_TIME_TO_DND`).
 - XP's drag image doesn't follow a 1px move; ours follows every move.
+- A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
 - A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.

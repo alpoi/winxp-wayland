@@ -1,0 +1,15 @@
+# ? typed in the Edit of Wxyz: left out, the selection kept, and a balloon at the middle of the
+# Edit's bottom says why, for 10 s or until the text changes.
+include desktop
+include desktop-keys
+both click 120 101
+sleep 1
+both key f2
+sleep 1
+both type ?
+both move 500 300
+sleep 1
+diff balloon 95 136 335 80
+diff edit 95 116 60 20
+undo both key esc
+undo sleep 1

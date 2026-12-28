@@ -16,6 +16,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
+use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::{dialogs, home_uri, launch_uri, recent, spawn, taskbar, usage};
 
 /// How many most-used programs XP lists by default.
@@ -43,6 +44,8 @@ pub struct StartMenu {
     items: Rc<Selection>,
     slots: Vec<Slot>,
     pinned: Vec<String>,
+    /// The places named as their desktop icons, by the icons' keys.
+    named: [(gtk::Button, &'static str); 2],
 }
 
 /// A row of the most-used list, refilled each time the menu opens and hidden when empty.
@@ -227,7 +230,7 @@ impl StartMenu {
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let (programs, more, slots, pinned) = programs_column(&mut entries);
         columns.append(&programs);
-        let (places, recent) = places_column(app, &mut entries);
+        let (places, recent, named) = places_column(app, &mut entries);
         columns.append(&places);
         root.append(&columns);
         root.append(&log_off_pane(app, &mut entries));
@@ -279,10 +282,12 @@ impl StartMenu {
             items,
             slots,
             pinned,
+            named,
         }
     }
 
-    /// Refill the most-used list from what the user has started.
+    /// Refill the most-used list from what the user has started, and name My Documents and My
+    /// Computer as the desktop does.
     fn refresh(&self) {
         let mut apps = usage::most_used(MOST_USED, &self.pinned).into_iter();
         let widgets = self.items.widgets();
@@ -294,6 +299,15 @@ impl StartMenu {
                 self.items.relabel(i, &app.display_name());
             }
             slot.fill(app);
+        }
+        for (button, key) in &self.named {
+            let name = own_names::name(key);
+            if let Some(i) = widgets.iter().position(|w| w == button) {
+                self.items.relabel(i, &name.replace('_', "__"));
+            }
+            if let Some(label) = item_label(button) {
+                label.set_text(&name);
+            }
         }
     }
 
@@ -430,6 +444,11 @@ fn item(
     }
     row.append(&text);
     button(&row, action)
+}
+
+/// The label of a button `item` made.
+fn item_label(button: &gtk::Button) -> Option<gtk::Label> {
+    button.child()?.last_child()?.first_child().and_downcast()
 }
 
 /// A pinned program: the user's default handler for `scheme`, as XP pins the default browser
@@ -644,7 +663,10 @@ fn special_dir_uri(dir: glib::UserDirectory) -> String {
 }
 
 /// [StartPanel.PlacesList]. Returns the column and My Recent Documents.
-fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button) {
+fn places_column(
+    app: &gtk::Application,
+    entries: &mut Vec<Entry>,
+) -> (gtk::Widget, gtk::Button, [(gtk::Button, &'static str); 2]) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["places"])
@@ -662,17 +684,15 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widg
     };
     let label = "My Documents";
     let uri = special_dir_uri(glib::UserDirectory::Documents);
-    add(
-        item(
-            &themed("folder-documents"),
-            24,
-            label,
-            None,
-            true,
-            move |_| launch_uri(&uri),
-        ),
+    let documents = item(
+        &themed("folder-documents"),
+        24,
         label,
+        None,
+        true,
+        move |_| launch_uri(&uri),
     );
+    add(documents.clone(), label);
     let recent = recent_item();
     add(recent.clone(), "My Recent Documents");
     let places = [
@@ -691,12 +711,10 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widg
         add(button, label);
     }
     let label = "My Computer";
-    add(
-        item(&themed("computer"), 24, label, None, true, |_| {
-            launch_uri("file:///")
-        }),
-        label,
-    );
+    let computer = item(&themed("computer"), 24, label, None, true, |_| {
+        launch_uri("file:///")
+    });
+    add(computer.clone(), label);
     list.append(&separator());
     let label = "_Control Panel";
     add(
@@ -724,7 +742,8 @@ fn places_column(app: &gtk::Application, entries: &mut Vec<Entry>) -> (gtk::Widg
         ),
         label,
     );
-    (column.upcast(), recent)
+    let named = [(documents, MY_DOCUMENTS), (computer, MY_COMPUTER)];
+    (column.upcast(), recent, named)
 }
 
 /// My Recent Documents: a place with XP's submenu arrow, which opens its submenu rather than

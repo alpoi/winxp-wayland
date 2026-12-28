@@ -38,8 +38,6 @@ const EDIT_WRAP: i32 = 71;
 const EDIT_PAD_X: i32 = 6;
 const EDIT_PAD_Y: i32 = 2;
 const EDIT_MIN_WIDTH: i32 = 30;
-/// As its text grows, the box grows up to this width, never shrinking.
-const EDIT_MAX_WIDTH: i32 = 81;
 const CUT_ALPHA: f64 = 0.5;
 /// COLOR_HIGHLIGHT: a selected label's background, half of a selected icon's colour.
 const HIGHLIGHT: [u8; 3] = [0x31, 0x6a, 0xc5];
@@ -104,7 +102,9 @@ impl Label {
     }
 }
 
-/// The rename box's text wrapped as the list view sizes the box: how many lines, and the widest.
+/// The rename box's text wrapped as the list view sizes the box: how many lines, and the widest,
+/// without the spaces it wraps after. Spaces that end the text count; when they don't fit, they
+/// go on a line of their own.
 fn edit_text_size(layout: &pango::Layout, text: &str) -> (i32, i32) {
     let width_of = |s: &str| {
         layout.set_text(s);
@@ -114,8 +114,14 @@ fn edit_text_size(layout: &pango::Layout, text: &str) -> (i32, i32) {
     let mut rest = text;
     while !rest.is_empty() {
         let end = line_end(rest, &width_of, EDIT_WRAP, true);
-        widest = widest.max(width_of(rest[..end].trim_end_matches(' ')));
+        let line = rest[..end].trim_end_matches(' ');
         lines += 1;
+        if end == rest.len() && width_of(rest) <= EDIT_WRAP {
+            widest = widest.max(width_of(rest));
+        } else {
+            widest = widest.max(width_of(line));
+            lines += i32::from(end == rest.len() && line.len() < end);
+        }
         rest = &rest[end..];
     }
     (lines.max(1), widest)
@@ -302,20 +308,17 @@ impl Placed {
         }
     }
 
-    /// The rename box `rect` once its text is `text`: as XP's list view resizes it while it's
-    /// typed in, only ever larger, up to `EDIT_MAX_WIDTH` wide, keeping it about its middle.
-    pub fn grown_edit_rect(&self, layout: &pango::Layout, text: &str, rect: Rect) -> Rect {
+    /// The rename box that opened as `opened` once its text is `text`: XP's list view fits it to
+    /// the text as it's typed, keeping it about the middle it opened with.
+    pub fn typed_edit_rect(&self, layout: &pango::Layout, text: &str, opened: Rect) -> Rect {
         let (lines, widest) = edit_text_size(layout, text);
-        let mut grown = rect;
-        let width = (widest + 2 * EDIT_PAD_X).clamp(EDIT_MIN_WIDTH, EDIT_MAX_WIDTH);
-        if width > rect.width {
-            grown.x += middle(rect.width) - middle(width);
-            grown.width = width;
+        let width = (widest + 2 * EDIT_PAD_X).max(EDIT_MIN_WIDTH);
+        Rect {
+            x: opened.x + (opened.width - width) / 2,
+            y: opened.y,
+            width,
+            height: lines * self.label.line_height + 2 * EDIT_PAD_Y,
         }
-        grown.height = rect
-            .height
-            .max(lines * self.label.line_height + 2 * EDIT_PAD_Y);
-        grown
     }
 
     /// What a rubber band selects the icon by touching.

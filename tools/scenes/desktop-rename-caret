@@ -1,0 +1,14 @@
+# Shift+Home in the Edit of Wxyz: the caret at the selection's start inverts the highlight.
+include desktop
+include desktop-keys
+both click 120 101
+sleep 1
+both key f2
+sleep 1
+both key end
+both key shift-home
+both move 500 300
+sleep 1.2
+diff edit 95 116 60 20
+undo both key esc
+undo sleep 1

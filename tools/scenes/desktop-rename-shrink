@@ -1,0 +1,19 @@
+# Two lines typed in the Edit of Wxyz, then deleted back to one, then all but a letter: XP's list
+# view fits the Edit to the text each time, about the middle it opened with. A space at the end
+# counts.
+include desktop
+include desktop-keys
+both click 120 101
+sleep 1
+both key f2
+sleep 1
+both key end
+both type 'mmmmmmmm'
+both key backspace backspace backspace backspace backspace backspace
+both type ' '
+both move 500 300
+# While the caret shows: from 1.1 to 1.6 s after the last key.
+sleep 1.35
+diff edit 70 110 100 50
+undo both key esc
+undo sleep 1

@@ -1,0 +1,23 @@
+# The same in the screen's bottom right corner, with no room right of the Edit or below it: the
+# balloon opens up and to the left from the same spot, over the Edit. Arrange Icons By Name puts
+# the icon back.
+include desktop
+include desktop-keys
+both drag 120 101 760 506
+sleep 1
+both click 760 506
+sleep 1
+both key f2
+sleep 1
+both type ?
+both move 400 300
+sleep 1
+diff balloon 455 465 335 90
+undo both key esc
+undo sleep 1
+undo both click 600 400 right
+undo sleep 1
+undo both click 650 411
+undo sleep 1
+undo both click 500 411
+undo sleep 1

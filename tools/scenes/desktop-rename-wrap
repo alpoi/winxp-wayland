@@ -6,7 +6,8 @@ both click 40 263
 sleep 1
 both key f2
 both move 500 300
-sleep 2
+# While the caret shows.
+sleep 2.25
 diff edit 0 270 90 80
 undo both key esc
 undo sleep 1

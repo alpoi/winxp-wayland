@@ -28,7 +28,7 @@ Needs: `balloon-tips`
 
 ## Accepted
 
-- **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them; XP draws the rename error's OK button in the classic style, without the theme, by accident (its other boxes' are themed), and ours is themed.
+- **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them; XP draws the rename errors' OK button in the classic style, without the theme, by accident (its other boxes' are themed), and ours is themed.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).
 - Turn Off's title's glyphs (FreeType against GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.

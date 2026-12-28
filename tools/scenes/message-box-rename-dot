@@ -1,0 +1,18 @@
+# .abc as a folder's name: XP takes it for an extension alone. XP draws this box's button as
+# Windows 2000's, so only what's above it is compared.
+include desktop
+include desktop-keys
+both click 120 101
+sleep 1
+both key f2
+sleep 1
+both type .abc
+both key ret
+sleep 1.2
+both move 400 500
+sleep 0.3
+diff text 305 279 197 58
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 1

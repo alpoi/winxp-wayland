@@ -1,5 +1,5 @@
 # Typing on in the Edit of Wxyz: XP's list view grows it about its middle as the name widens,
-# 81px wide at most, and adds lines as it wraps, never shrinking it.
+# up to 71px of text, and adds lines as it wraps.
 include desktop
 include desktop-keys
 both click 120 101
