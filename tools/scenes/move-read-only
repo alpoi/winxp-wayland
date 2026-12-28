@@ -1,0 +1,16 @@
+# b, read-only, and a, dragged by b, on Wxyz: XP asks before moving b.
+include replace-files
+xp click 40 180
+xp click 40 260 --ctrl
+# Not a double-click.
+sleep 0.7
+xp drag 40 260 40 100
+vm click 40 100
+vm click 40 180 --ctrl
+vm drag 40 180 40 20
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 193 245 413 106
+undo both key esc
+undo sleep 0.5

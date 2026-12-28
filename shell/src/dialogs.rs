@@ -162,45 +162,51 @@ fn browsed(entry: &gtk::Entry, file: &gio::File) {
 }
 
 /// An icon of the theme's in a dialog's static control. shell32's templates make theirs 32x33,
-/// so XP stretches the icon by nearest neighbour, doubling row 16 (`stretched`). Without XP's
+/// so XP stretches the icon (`stretched`, see `one_row_taller`). Without XP's
 /// icons, the theme's, unstretched.
 pub fn static_icon(name: &str, stretched: bool) -> gtk::Widget {
+    static_gicon(&gio::ThemedIcon::new(name).upcast(), stretched)
+}
+
+/// `static_icon`, for an icon that isn't only a name.
+pub fn static_gicon(icon: &gio::Icon, stretched: bool) -> gtk::Widget {
     let display = gdk::Display::default().expect("display");
-    let theme = gtk::IconTheme::for_display(&display);
-    let icon = theme.lookup_icon(
-        name,
-        &[],
-        32,
-        1,
-        gtk::TextDirection::None,
-        gtk::IconLookupFlags::empty(),
-    );
-    let texture = icon
+    let texture = gtk::IconTheme::for_display(&display)
+        .lookup_by_gicon(
+            icon,
+            32,
+            1,
+            gtk::TextDirection::None,
+            gtk::IconLookupFlags::empty(),
+        )
         .file()
         .and_then(|file| gdk::Texture::from_file(&file).ok())
         .filter(|t| stretched && t.width() == 32 && t.height() == 32);
     match texture {
         Some(texture) => {
-            let picture = gtk::Picture::for_paintable(&double_row(&texture, 16));
+            let picture = gtk::Picture::for_paintable(&one_row_taller(&texture));
             picture.set_can_shrink(false);
             picture.upcast()
         }
-        None => gtk::Image::builder()
-            .icon_name(name)
-            .pixel_size(32)
-            .build()
-            .upcast(),
+        None => {
+            let image = gtk::Image::from_gicon(icon);
+            image.set_pixel_size(32);
+            image.upcast()
+        }
     }
 }
 
-/// The texture with row `row` drawn twice, as XP stretches a bitmap a row taller: done here,
-/// as a GPU's nearest-neighbour sampling may pick the row before.
-fn double_row(texture: &gdk::Texture, row: usize) -> gdk::Texture {
+/// The icon a row taller, as XP stretches it: an icon with an alpha channel has row 16 twice,
+/// one without (shell32's old ones), its last row. Done here, as a GPU's nearest-neighbour
+/// sampling may pick the row before.
+fn one_row_taller(texture: &gdk::Texture) -> gdk::Texture {
     let mut downloader = gdk::TextureDownloader::new(texture);
     let format = gdk::MemoryFormat::R8g8b8a8;
     downloader.set_format(format);
     let (bytes, stride) = downloader.download_bytes();
     let height = texture.height() as usize;
+    let blended = bytes.chunks(4).any(|p| !matches!(p.last(), Some(0 | 255)));
+    let row = if blended { 16 } else { height - 1 };
     let mut out = Vec::with_capacity(stride * (height + 1));
     for y in 0..height {
         let line = &bytes[y * stride..(y + 1) * stride];

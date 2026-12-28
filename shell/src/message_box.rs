@@ -9,14 +9,16 @@
 //! taskbar button, as XP's haven't.
 
 use std::cell::{Cell, RefCell};
+use std::future::poll_fn;
 use std::rc::Rc;
+use std::task::{Poll, Waker};
 
 use gdk4_wayland::prelude::*;
 use gtk::prelude::*;
-use gtk::{gdk, glib, pango};
+use gtk::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 
-use crate::dialogs::static_icon;
+use crate::dialogs::{static_gicon, static_icon};
 use crate::spawn;
 
 thread_local! {
@@ -62,6 +64,8 @@ struct Layout {
     /// The buttons' places, and their width.
     buttons: Vec<(i32, i32)>,
     button_width: i32,
+    /// What else it shows, and where.
+    more: Vec<(gtk::Widget, (i32, i32))>,
 }
 
 /// XP's dialog frame, both sides of it.
@@ -122,7 +126,8 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
         2 => 9,
         _ => MARGIN,
     };
-    let first = (width - (buttons * 54 - 4)) / 2;
+    // Centred in pixels, then rounded to units.
+    let first = units_x((client_width - (buttons * 81 - 6)) / 2);
     Layout {
         id: message_box_id(area, client_width, client_height),
         width: client_width,
@@ -133,6 +138,7 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
             .map(|i| (px_x(first + i * 54), px_y(units_high - 21)))
             .collect(),
         button_width: 75,
+        more: Vec::new(),
     }
 }
 
@@ -176,7 +182,21 @@ pub fn error(
     text: &str,
     closed: impl FnOnce() + 'static,
 ) {
+    message(owner, title, text, false, closed);
+}
+
+/// MessageBox with one button, OK, and MB_ICONERROR. `classic` draws the button without Luna.
+fn message(
+    owner: Option<&gtk::Window>,
+    title: &str,
+    text: &str,
+    classic: bool,
+    closed: impl FnOnce() + 'static,
+) {
     let window = gtk::Window::new();
+    if classic {
+        window.add_css_class("classic");
+    }
     let context = window.pango_context();
     let area = work_area();
     let most = widest(area);
@@ -192,121 +212,300 @@ pub fn error(
         "dialog-error",
         &text,
         &["OK"],
-        &layout,
+        layout,
         |_| closed(),
     );
     // XP's SystemHand.
     spawn("canberra-gtk-play -i dialog-error");
 }
 
-/// What's asked about before it goes to the Recycle Bin.
+/// An error as shell32 shows it while it moves, copies, deletes and renames files: a MessageBox
+/// without comctl32 6, so its button is Windows 2000's.
+pub fn file_error(
+    owner: Option<&gtk::Window>,
+    title: &str,
+    text: &str,
+    closed: impl FnOnce() + 'static,
+) {
+    message(owner, title, text, true, closed);
+}
+
+/// `file_error`, until it's closed.
+pub async fn file_error_shown(owner: &gtk::Window, title: &str, text: &str) {
+    let (closed, wait) = answer_later();
+    file_error(Some(owner), title, text, move || closed(()));
+    wait.await;
+}
+
+/// A callback, and a future of what it's called with.
+fn answer_later<T: 'static>() -> (impl FnOnce(T) + 'static, impl Future<Output = T>) {
+    let slot = Rc::new(RefCell::new((None::<T>, None::<Waker>)));
+    let set = {
+        let slot = slot.clone();
+        move |answer| {
+            let waker = {
+                let mut slot = slot.borrow_mut();
+                slot.0 = Some(answer);
+                slot.1.take()
+            };
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+        }
+    };
+    let wait = poll_fn(move |context| {
+        let mut slot = slot.borrow_mut();
+        match slot.0.take() {
+            Some(answer) => Poll::Ready(answer),
+            None => {
+                slot.1 = Some(context.waker().clone());
+                Poll::Pending
+            }
+        }
+    });
+    (set, wait)
+}
+
+/// What's asked about before it's deleted.
 pub enum Deleted<'a> {
-    File { name: &'a str, read_only: bool },
-    Folder { name: &'a str, read_only: bool },
+    File { name: &'a str },
+    ReadOnly { name: &'a str },
+    Folder { name: &'a str },
     Several(usize),
 }
 
-/// Ask whether to move files to the Recycle Bin, as shell32's dialogs 1011 to 1013 do, without
-/// a sound; `yes` runs if so. `bin` is the Recycle Bin's icon as it is now. `owner` takes no clicks until it's answered.
-pub fn confirm_delete(
-    owner: &gtk::Window,
-    deleted: &Deleted,
-    bin: &str,
-    yes: impl FnOnce() + 'static,
-) {
-    let (title, text) = match deleted {
-        Deleted::File { name, read_only } => (
-            "Confirm File Delete",
-            if *read_only {
-                format!(
-                    "The file '{}' is a read-only file. Are you sure you want to move it to the \
-                     Recycle Bin?",
-                    short(name)
-                )
-            } else {
-                format!(
-                    "Are you sure you want to send '{}' to the Recycle Bin?",
-                    short(name)
-                )
+/// How a file shows in the question about replacing it: its icon, and its size and date.
+pub struct Details {
+    pub icon: gio::Icon,
+    pub text: String,
+}
+
+/// shell32's questions while it moves, copies and deletes files.
+pub enum Question<'a> {
+    /// Its dialogs 1011 to 1013. `bin` is the Recycle Bin's icon as it is now, None to delete
+    /// for good.
+    Delete {
+        what: Deleted<'a>,
+        bin: Option<&'static str>,
+    },
+    /// Dialog 1016, about a read-only file.
+    Move { name: &'a str },
+    /// Dialog 1014, `read_only` being the file that's there.
+    ReplaceFile {
+        name: &'a str,
+        read_only: bool,
+        old: &'a Details,
+        new: &'a Details,
+    },
+    /// Dialog 1015.
+    ReplaceFolder { name: &'a str },
+}
+
+impl Question<'_> {
+    fn title(&self) -> &'static str {
+        match self {
+            Question::Delete { what, .. } => match what {
+                Deleted::File { .. } | Deleted::ReadOnly { .. } => "Confirm File Delete",
+                Deleted::Folder { .. } => "Confirm Folder Delete",
+                Deleted::Several(_) => "Confirm Multiple File Delete",
             },
-        ),
-        Deleted::Folder { name, read_only } => (
-            "Confirm Folder Delete",
-            format!(
-                "{} and move all its contents to the Recycle Bin?",
-                if *read_only {
-                    format!(
-                        "The folder '{}' is a read-only folder. Are you sure you want to remove it",
+            Question::Move { .. } => "Confirm File Move",
+            Question::ReplaceFile { .. } => "Confirm File Replace",
+            Question::ReplaceFolder { .. } => "Confirm Folder Replace",
+        }
+    }
+
+    fn icon(&self) -> &'static str {
+        match self {
+            Question::Delete { bin, .. } => bin.unwrap_or("winxp-delete"),
+            Question::Move { .. } => "winxp-move",
+            Question::ReplaceFile { .. } | Question::ReplaceFolder { .. } => "winxp-replace",
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Question::Delete { what, bin } => {
+                let bin = bin.is_some();
+                match what {
+                    Deleted::File { name } if bin => format!(
+                        "Are you sure you want to send '{}' to the Recycle Bin?",
                         short(name)
-                    )
-                } else {
-                    format!(
-                        "Are you sure you want to remove the folder '{}'",
-                        short(name)
-                    )
+                    ),
+                    Deleted::File { name } => {
+                        format!("Are you sure you want to delete '{}'?", short(name))
+                    }
+                    Deleted::ReadOnly { name } => format!(
+                        "The file '{}' is a read-only file. Are you sure you want to {}?",
+                        short(name),
+                        if bin {
+                            "move it to the Recycle Bin"
+                        } else {
+                            "delete it"
+                        }
+                    ),
+                    Deleted::Folder { name } => format!(
+                        "Are you sure you want to remove the folder '{}' and {}?",
+                        short(name),
+                        if bin {
+                            "move all its contents to the Recycle Bin"
+                        } else {
+                            "all its contents"
+                        }
+                    ),
+                    Deleted::Several(n) if bin => {
+                        format!("Are you sure you want to send these {n} items to the Recycle Bin?")
+                    }
+                    Deleted::Several(n) => {
+                        format!("Are you sure you want to delete these {n} items?")
+                    }
                 }
+            }
+            Question::Move { name } => format!(
+                "Are you sure you want to move the read-only file '{}'?",
+                short(name)
             ),
-        ),
-        Deleted::Several(n) => (
-            "Confirm Multiple File Delete",
-            format!("Are you sure you want to send these {n} items to the Recycle Bin?"),
-        ),
+            Question::ReplaceFile {
+                name, read_only, ..
+            } => format!(
+                "This folder already contains a {} named '{}'.",
+                if *read_only { "read-only file" } else { "file" },
+                short(name)
+            ),
+            Question::ReplaceFolder { name } => format!(
+                "This folder already contains a folder named '{}'.\n\nIf the files in the \
+                 existing folder have the same name as files in the folder you are moving or \
+                 copying, they will be replaced.  Do you still want to move or copy the folder?",
+                short(name)
+            ),
+        }
+    }
+
+    /// Its template, for Yes and No, or for Yes, Yes to All, No and Cancel.
+    fn layout(&self, several: bool) -> Layout {
+        // The client area's size, the text's place and width, and the buttons' row.
+        let (id, (width, height), text, first, row) = match self {
+            Question::Delete { what, .. } => match what {
+                Deleted::Several(_) => {
+                    return Layout {
+                        id: "winxp-confirm-several",
+                        width: 413,
+                        height: 110,
+                        icon: (15, 16),
+                        text: (62, 23, 336),
+                        buttons: vec![(221, 74), (315, 74)],
+                        button_width: 87,
+                        more: Vec::new(),
+                    };
+                }
+                Deleted::File { .. } => ("winxp-confirm", (413, 108), (62, 16, 330), 62, 74),
+                Deleted::ReadOnly { .. } => {
+                    ("winxp-confirm-tall", (413, 127), (62, 16, 330), 62, 93)
+                }
+                Deleted::Folder { .. } => ("winxp-confirm-tall", (413, 127), (57, 16, 330), 62, 93),
+            },
+            Question::Move { .. } => ("winxp-confirm-centred", (413, 106), (62, 23, 333), 62, 70),
+            Question::ReplaceFile { .. } => {
+                ("winxp-confirm-centred", (420, 229), (62, 16, 333), 69, 195)
+            }
+            Question::ReplaceFolder { .. } => {
+                ("winxp-confirm-centred", (413, 138), (62, 16, 333), 62, 104)
+            }
+        };
+        let columns: &[i32] = if several {
+            &[0, 87, 174, 261]
+        } else {
+            &[174, 261]
+        };
+        // Dialog units round the file question's third and fourth a pixel left.
+        let nudge = |x| i32::from(first == 69 && x >= 174);
+        let more = match self {
+            Question::ReplaceFile { old, new, .. } => {
+                let details = |details: &Details, y| {
+                    [
+                        (static_gicon(&details.icon, true), (77, y)),
+                        (static_text(&details.text), (119, y + 3)),
+                    ]
+                };
+                let line = |text, y| [(static_text(text), (62, y))];
+                line("Would you like to replace the existing file", 57)
+                    .into_iter()
+                    .chain(details(old, 80))
+                    .chain(line("with this one?", 122))
+                    .chain(details(new, 145))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        Layout {
+            id,
+            width,
+            height,
+            icon: (15, 16),
+            text,
+            buttons: columns
+                .iter()
+                .map(|&x| (first + x - nudge(x), row))
+                .collect(),
+            button_width: 80,
+            more,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Answer {
+    Yes,
+    YesToAll,
+    No,
+    Cancel,
+}
+
+/// Ask shell32's question, without a sound: Yes or No, or for one of `several` files, and
+/// always for a folder to be replaced, also Yes to All or Cancel. `owner` takes no clicks until
+/// it's answered.
+pub async fn ask(owner: &gtk::Window, question: Question<'_>, several: bool) -> Answer {
+    let several = match question {
+        Question::Delete {
+            what: Deleted::Several(_),
+            ..
+        } => false,
+        Question::ReplaceFolder { .. } => true,
+        _ => several,
     };
-    let layout = match deleted {
-        Deleted::Several(_) => Layout {
-            id: "winxp-confirm-several",
-            width: 413,
-            height: 110,
-            icon: (15, 16),
-            text: (62, 23, 336),
-            buttons: vec![(221, 74), (315, 74)],
-            button_width: 87,
-        },
-        Deleted::File {
-            read_only: false, ..
-        } => Layout {
-            id: "winxp-confirm",
-            width: 413,
-            height: 108,
-            icon: (15, 16),
-            text: (62, 16, 330),
-            buttons: vec![(236, 74), (323, 74)],
-            button_width: 80,
-        },
-        _ => Layout {
-            id: "winxp-confirm-tall",
-            width: 413,
-            height: 127,
-            icon: (15, 16),
-            text: (
-                if matches!(deleted, Deleted::Folder { .. }) {
-                    57
-                } else {
-                    62
-                },
-                16,
-                330,
-            ),
-            buttons: vec![(236, 93), (323, 93)],
-            button_width: 80,
-        },
+    let (buttons, answers): (&[&str], &[Answer]) = if several {
+        (
+            &["_Yes", "Yes to _All", "_No", "Cancel"],
+            &[Answer::Yes, Answer::YesToAll, Answer::No, Answer::Cancel],
+        )
+    } else {
+        (&["_Yes", "_No"], &[Answer::Yes, Answer::No])
     };
     let window = gtk::Window::new();
-    let (text, _) = wrap(&window.pango_context(), &text, layout.text.2);
+    let layout = question.layout(several);
+    let (text, _) = wrap(&window.pango_context(), &question.text(), layout.text.2);
+    let (answered, wait) = answer_later();
     show(
         &window,
         Some(owner),
-        title,
-        bin,
+        question.title(),
+        question.icon(),
         &text,
-        &["_Yes", "_No"],
-        &layout,
-        |answer| {
-            if answer == 0 {
-                yes();
-            }
-        },
+        buttons,
+        layout,
+        answered,
     );
+    answers[wait.await]
+}
+
+/// Text at a place of its own, its lines as given.
+fn static_text(text: &str) -> gtk::Widget {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .yalign(0.0)
+        .build()
+        .upcast()
 }
 
 /// A name of more than 64 characters as shell32 shows it: 61 and "...".
@@ -362,7 +561,7 @@ fn show(
     icon: &str,
     text: &str,
     buttons: &[&str],
-    layout: &Layout,
+    layout: Layout,
     answered: impl FnOnce(usize) + 'static,
 ) {
     window.set_title(Some(title));
@@ -383,6 +582,9 @@ fn show(
         .build();
     label.set_size_request(layout.text.2, -1);
     put(label.upcast_ref(), (layout.text.0, layout.text.1));
+    for (widget, at) in &layout.more {
+        put(widget, *at);
+    }
 
     // Runs once: a pressed button closes the window, which would answer again.
     let answered = Rc::new(RefCell::new(Some(answered)));
@@ -516,6 +718,7 @@ mod tests {
             (62, 20, 111),
             &[(11, 60), (92, 60)],
         );
+        check((127, 1, 47, 1), (197, 94), (62, 20, 129), &[(62, 60)]);
         check((8, 1, 345, 1), (381, 94), (62, 20, 314), &[(153, 60)]);
         check((424, 2, 6, 1), (494, 94), (62, 15, 426), &[(209, 60)]);
         check((424, 3, 900, 1), (494, 101), (62, 11, 426), &[(209, 67)]);
@@ -549,6 +752,21 @@ mod tests {
             );
             assert_eq!(centred, (x, y), "{width}x{height}");
         }
+    }
+
+    /// Where XP put the buttons of its questions about one file and about several.
+    #[test]
+    fn questions_are_xps() {
+        let row = |q: &Question, several| -> Vec<i32> {
+            q.layout(several).buttons.iter().map(|b| b.0).collect()
+        };
+        let folder = Question::ReplaceFolder { name: "c" };
+        assert_eq!(row(&folder, true), [62, 149, 236, 323]);
+        assert_eq!(row(&folder, false), [236, 323]);
+        assert_eq!(
+            row(&Question::Move { name: "e" }, true),
+            [62, 149, 236, 323]
+        );
     }
 
     #[test]

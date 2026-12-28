@@ -1,0 +1,13 @@
+# Shift+Delete on two files.
+include replace-files
+xp click 40 180
+xp click 40 260 --ctrl
+vm click 40 100
+vm click 40 180 --ctrl
+both key shift-delete
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 193 245 413 110
+undo both key n
+undo sleep 0.5

@@ -38,6 +38,15 @@ fn update(label: &gtk::Label, time: &str, date: &str) {
     }
 }
 
+/// A time as XP writes it in full: the long date, then the time with its seconds.
+pub fn long_date_and_time(at: &glib::DateTime) -> String {
+    let date = long_date_format(&langinfo(libc::D_FMT));
+    let time = full_time_format(&langinfo(libc::T_FMT), &langinfo(libc::T_FMT_AMPM));
+    at.format(&format!("{date}, {time}"))
+        .map(Into::into)
+        .unwrap_or_default()
+}
+
 fn langinfo(item: libc::nl_item) -> String {
     // SAFETY: nl_langinfo returns a NUL-terminated string that stays valid until the next
     // setlocale, and we copy it at once.
@@ -74,36 +83,43 @@ fn conversion(token: &str) -> Option<char> {
     token.strip_prefix('%').and_then(|c| c.chars().last())
 }
 
-/// XP's clock format (GetTimeFormat with TIME_NOSECONDS): the locale's time format without
-/// its seconds and their separator. XP's 12-hour formats don't pad the hour ("h:mm tt").
-fn time_format(t_fmt: &str, t_fmt_ampm: &str) -> String {
-    let expanded = tokens(t_fmt)
+/// XP's time format, the locale's own. XP's 12-hour formats don't pad the hour ("h:mm:ss tt").
+fn full_time_format(t_fmt: &str, t_fmt_ampm: &str) -> String {
+    time_tokens(t_fmt, t_fmt_ampm).concat()
+}
+
+fn time_tokens(t_fmt: &str, t_fmt_ampm: &str) -> Vec<String> {
+    tokens(t_fmt)
         .into_iter()
         .flat_map(|t| match conversion(&t) {
             Some('T') => tokens("%H:%M:%S"),
             Some('r') => tokens(t_fmt_ampm),
             _ => vec![t],
         })
-        .collect::<Vec<_>>();
-    let mut out = expanded.clone();
-    if let Some(i) = expanded.iter().position(|t| conversion(t) == Some('S')) {
+        .map(|t| match conversion(&t) {
+            Some('I' | 'l') => "%-I".to_string(),
+            _ => t,
+        })
+        .collect()
+}
+
+/// XP's clock format (GetTimeFormat with TIME_NOSECONDS): the time format without its seconds
+/// and their separator.
+fn time_format(t_fmt: &str, t_fmt_ampm: &str) -> String {
+    let mut out = time_tokens(t_fmt, t_fmt_ampm);
+    if let Some(i) = out.iter().position(|t| conversion(t) == Some('S')) {
         let separator = |t: &String| !t.starts_with('%') && !t.chars().any(char::is_alphanumeric);
-        if i > 0 && separator(&expanded[i - 1]) {
+        if i > 0 && separator(&out[i - 1]) {
             // "%H:%M:%S" → "%H:%M"; "%I:%M:%S %p" → "%I:%M %p"
             out.drain(i - 1..=i);
-        } else if expanded.get(i + 1).is_some_and(|t| !t.starts_with('%')) {
+        } else if out.get(i + 1).is_some_and(|t| !t.starts_with('%')) {
             // "%H時%M分%S秒" → "%H時%M分"
             out.drain(i..=i + 1);
         } else {
             out.remove(i);
         }
     }
-    out.into_iter()
-        .map(|t| match conversion(&t) {
-            Some('I' | 'l') => "%-I".to_string(),
-            _ => t,
-        })
-        .collect()
+    out.concat()
 }
 
 /// The tooltip's long date. glibc has no long date format, so it's built from the order of
@@ -140,6 +156,13 @@ mod tests {
         assert_eq!(time_format("%H.%M.%S", ampm), "%H.%M"); // fi_FI
         assert_eq!(time_format("%H時%M分%S秒", ampm), "%H時%M分"); // ja_JP
         assert_eq!(time_format("%l:%M:%S %p %Z", ampm), "%-I:%M %p %Z");
+    }
+
+    #[test]
+    fn times_with_seconds() {
+        let ampm = "%I:%M:%S %p";
+        assert_eq!(full_time_format("%r", ampm), "%-I:%M:%S %p"); // en_US
+        assert_eq!(full_time_format("%T", ampm), "%H:%M:%S"); // en_GB
     }
 
     #[test]

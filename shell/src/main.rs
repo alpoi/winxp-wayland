@@ -15,6 +15,7 @@ mod desktop_grid;
 mod desktop_icon;
 mod dialogs;
 mod file_clipboard;
+mod file_ops;
 mod group_box;
 mod group_menu;
 mod idle;

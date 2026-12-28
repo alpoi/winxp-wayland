@@ -1,23 +1,22 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`. Scenes: `desktop*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`. Scenes: `desktop*`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions and errors, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
-### desktop-file-ops
+### desktop-progress
 
-- **build** Ask to replace a file of the same name, when dropped on a folder or pasted. Ours logs it and leaves the file.
-- **build** Explain what else can't be pasted (a folder into itself). Ours logs it.
-- **build** The progress dialog.
-- **fix** A file that can't go to the Recycle Bin or a folder stays without a word (ours logs it); XP says why.
-- **build** Ctrl+Insert, Shift+Insert and Shift+Delete.
-- **fix** Dropping a file on a folder on another drive moves it; XP copies.
+- **build** The progress dialog, for copying, moving and deleting.
+
+### desktop-paste-rare
+
 - **check** Where several pasted icons go (ours: the first as one alone, the others as far from it as they were, as dragged together).
-- **check** Copied files pasted onto the Recycle Bin (ours: moved there).
-- **check** What XP asks before deleting a read-only folder (ours: shell32's words for one), or several items, some read-only (ours: as any several).
-- **check** Ctrl+V of cut files already on the desktop (ours: they stay, and the clipboard empties).
+- **check** Moving or deleting a folder that holds read-only files (ours: without asking about them).
+- **check** Deleting what no Recycle Bin can take, as on a drive without one (ours: the system's error).
+- **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
+- **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
 ### desktop-shortcuts
 
@@ -30,6 +29,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ### desktop-item-menus
 
+- **build** Undo, with Ctrl+Z, and in the desktop's menu after copying, moving, renaming or deleting ("Undo Copy").
 - **build** Empty Recycle Bin. XP asks "Are you sure you want to delete all of the items in the Recycle Bin?" in the box for deleting several, also when it holds one.
 - **build** Open With and Send To, with their submenus.
 - **build** XP's verbs for a file's type (a text file's Print and Edit).
@@ -42,7 +42,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 ### desktop-drag
 
 - **build** Drops from other programs.
-- **build** XP's drag cursors (arrow with a box, without the pointer's shadow), from `ole32.dll`, as `tools/extract-assets` takes `user32.dll`'s.
+- **build** XP's drag cursors (arrow with a box, without the pointer's shadow), from `ole32.dll`, as `tools/extract-assets` takes `user32.dll`'s; with a plus over a folder on another drive, where a drop copies.
+- **fix** After a drop, a click is lost unless the pointer moves first.
 - **fix** Ctrl+pressing a selected icon unselects it at once, so it can't be dragged; XP copies the selection when it's dragged with Ctrl.
 - **fix** Icons dragged together go as far as the dragged one: XP lets the others go off the screen; ours stay on it, and where they land on other icons, each pushes them on as one dropped alone does.
 - **fix** The drag image's icon, by up to 33 levels at its edges' see-through pixels; the rest within 1.

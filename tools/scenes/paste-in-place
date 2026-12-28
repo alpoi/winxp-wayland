@@ -1,0 +1,13 @@
+# Wxyz cut and pasted where it is: XP says it can't, with its error box, whose button isn't Luna's.
+include replace-files
+xp click 40 100
+vm click 40 20
+both key ctrl-x
+sleep 0.5
+both key ctrl-v
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 185 279 430 94
+undo both key ret
+undo sleep 0.5

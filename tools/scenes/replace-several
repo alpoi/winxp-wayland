@@ -1,0 +1,14 @@
+# a and b, dragged by a, on Wxyz: a's question comes first, also with Yes to All and Cancel.
+include replace-files
+xp click 40 180
+xp click 40 260 --ctrl
+xp drag 40 180 40 100
+vm click 40 100
+vm click 40 180 --ctrl
+vm drag 40 100 40 20
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 190 183 420 229
+undo both key esc
+undo sleep 0.5

@@ -1,6 +1,6 @@
 //! Files on the clipboard, cut or copied, as file managers share them: `text/uri-list`, and
 //! GNOME's `x-special/gnome-copied-files` ("cut" or "copy", then a URI a line), which says
-//! which. And pasting them into a folder as XP's Explorer does.
+//! which. file_ops.rs pastes them.
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -67,101 +67,4 @@ pub fn clear(clipboard: &gdk::Clipboard) {
     if let Err(e) = clipboard.set_content(None::<&gdk::ContentProvider>) {
         log!("cannot empty the clipboard: {e}");
     }
-}
-
-/// Where dropped or pasted files go.
-#[derive(Clone)]
-pub enum Target {
-    Folder(gio::File),
-    Trash,
-}
-
-/// Paste `files` into `into`, in a thread: cut ones are moved (those already there stay),
-/// copied ones copied, folders with all they hold, named "Copy of …", "Copy (2) of …" as XP
-/// names them when they're copied into their own folder. Files go to the Recycle Bin either
-/// way. Gives the names they have in the folder, of those that got there; errors are logged
-/// (XP explains them in dialogs).
-pub async fn paste(files: Vec<gio::File>, cut: bool, into: Target) -> Vec<String> {
-    let pasted = gio::spawn_blocking(move || {
-        files
-            .iter()
-            .filter_map(|file| {
-                paste_one(file, cut, &into)
-                    .inspect_err(|e| log!("cannot paste {}: {e}", file.uri()))
-                    .ok()
-                    .flatten()
-            })
-            .collect()
-    })
-    .await;
-    pasted.unwrap_or_default()
-}
-
-fn paste_one(file: &gio::File, cut: bool, into: &Target) -> Result<Option<String>, glib::Error> {
-    let none = None::<&gio::Cancellable>;
-    let dir = match into {
-        Target::Trash => return file.trash(none).map(|()| None),
-        Target::Folder(dir) => dir,
-    };
-    let name = file
-        .basename()
-        .ok_or_else(|| glib::Error::new(gio::IOErrorEnum::InvalidFilename, "no name"))?;
-    let name = name.to_string_lossy().into_owned();
-    if file.equal(dir) || dir.has_prefix(file) {
-        return Err(glib::Error::new(
-            gio::IOErrorEnum::InvalidArgument,
-            "the destination folder is the source folder or inside it",
-        ));
-    }
-    let home = file.parent().is_some_and(|p| p.equal(dir));
-    if cut {
-        if !home {
-            file.move_(
-                &dir.child(&name),
-                gio::FileCopyFlags::NOFOLLOW_SYMLINKS,
-                none,
-                None,
-            )?;
-        }
-        return Ok(Some(name));
-    }
-    let name = if home {
-        (1..)
-            .map(|n| match n {
-                1 => format!("Copy of {name}"),
-                n => format!("Copy ({n}) of {name}"),
-            })
-            .find(|n| !dir.child(n).query_exists(none))
-            .unwrap_or(name)
-    } else {
-        name
-    };
-    copy_tree(file, &dir.child(&name))?;
-    Ok(Some(name))
-}
-
-/// Copy a file, or a folder and all it holds, keeping times and permissions.
-fn copy_tree(from: &gio::File, to: &gio::File) -> Result<(), glib::Error> {
-    let none = None::<&gio::Cancellable>;
-    let kind = from.query_file_type(gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, none);
-    if kind != gio::FileType::Directory {
-        let flags = gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::ALL_METADATA;
-        return from.copy(to, flags, none, None);
-    }
-    to.make_directory(none)?;
-    for info in from.enumerate_children(
-        "standard::name",
-        gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
-        none,
-    )? {
-        let name = info?.name();
-        copy_tree(&from.child(&name), &to.child(&name))?;
-    }
-    // Its times last, as copying into it changed them.
-    let info = from.query_info(
-        "time::modified,time::modified-usec,time::access,time::access-usec,unix::mode",
-        gio::FileQueryInfoFlags::NONE,
-        none,
-    )?;
-    to.set_attributes_from_info(&info, gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, none)
 }

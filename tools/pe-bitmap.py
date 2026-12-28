@@ -11,7 +11,8 @@ Standard library only.
                                              [--glyph NAME] [--fitted-glyph NAME]
                                              [--height H] [--width W]
                                              [--focus-rect X0,Y0,X1,Y1]
-  pe-bitmap.py icon FILE NAME SIZE OUT.png       the deepest SIZExSIZE image of icon group NAME
+  pe-bitmap.py icon FILE NAME SIZE OUT.png [--transparent RRGGBB]
+                                                 the deepest SIZExSIZE image of icon group NAME
   pe-bitmap.py bmp IN.bmp OUT.png
   pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
                                                  TEXTFILE NORMALBLUE_INI: SizingMargins and so on)
@@ -219,8 +220,9 @@ def decode_icon(data):
     return width, height, rows
 
 
-def save_icon(pe, name, size, out):
-    """Save the deepest SIZExSIZE image of icon group NAME. Returns False if it has none."""
+def save_icon(pe, name, size, out, transparent=None):
+    """Save the deepest SIZExSIZE image of icon group NAME, the colour `transparent` (r, g, b)
+    made so. Returns False if it has none."""
     group = pe.find(14, name)
     count = struct.unpack_from("<H", group, 4)[0]
     best = None
@@ -231,6 +233,8 @@ def save_icon(pe, name, size, out):
     if best is None:
         return False
     width, height, rows = decode_icon(pe.find(3, best[1]))
+    if transparent:
+        rows = [[(0, 0, 0, 0) if p[:3] == transparent else p for p in row] for row in rows]
     write_png(out, width, height, rows)
     return True
 
@@ -268,8 +272,9 @@ def main(argv):
         for t, n, data in Pe(argv[1]).resources():
             print(f"{t}\t{n}\t{len(data)}")
         return
-    if len(argv) == 5 and argv[0] == "icon":
-        if not save_icon(Pe(argv[1]), argv[2], int(argv[3]), argv[4]):
+    if argv[:1] == ["icon"] and (len(argv) == 5 or len(argv) == 7 and argv[5] == "--transparent"):
+        transparent = tuple(bytes.fromhex(argv[6])) if len(argv) == 7 else None
+        if not save_icon(Pe(argv[1]), argv[2], int(argv[3]), argv[4], transparent):
             sys.exit(f"icon {argv[2]} has no {argv[3]}px image")
         return
     if len(argv) == 4 and argv[0] == "text":

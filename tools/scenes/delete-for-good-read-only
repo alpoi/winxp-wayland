@@ -1,0 +1,11 @@
+# Shift+Delete on b, read-only.
+include replace-files
+xp click 40 260
+vm click 40 180
+both key shift-delete
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 193 229 413 127
+undo both key n
+undo sleep 0.5

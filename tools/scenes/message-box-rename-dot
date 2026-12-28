@@ -1,5 +1,4 @@
-# .abc as a folder's name: XP takes it for an extension alone. XP draws this box's button as
-# Windows 2000's, so only what's above it is compared.
+# .abc as a folder's name: XP takes it for an extension alone.
 include desktop
 include desktop-keys
 both click 120 101
@@ -11,7 +10,7 @@ both key ret
 sleep 1.2
 both move 400 500
 sleep 0.3
-diff text 305 279 197 58
+diff box 305 279 197 94
 undo both key ret
 undo sleep 0.5
 undo both key esc

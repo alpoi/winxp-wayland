@@ -680,3 +680,24 @@ popover.group-menu > contents {
   font-weight: bold;
   color: #000000;
 }
+
+/* The button of the errors about moving, copying and deleting files (message_box.rs), which XP
+   draws without Luna: the default button's black frame around DrawFrameControl's raised edge. */
+.message-box.classic button {
+  padding: 0 0 2px;
+  border: 1px solid #000000;
+  border-radius: 0;
+  background: #ECE9D8;
+  /* GTK draws the later ones over the earlier. */
+  box-shadow:
+    inset 2px 2px #F1EFE2,
+    inset -2px -2px #ACA899,
+    inset 1px 1px #FFFFFF,
+    inset -1px -1px #716F64;
+}
+.message-box.classic button:focus-visible {
+  outline-offset: -5px;
+}
+.message-box.classic button:active {
+  box-shadow: inset 0 0 0 1px #ACA899;
+}

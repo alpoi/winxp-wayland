@@ -34,8 +34,9 @@ use crate::desktop_grid::{self, Cell, Grid, Insert};
 use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
-use crate::file_clipboard::{self, Target};
-use crate::message_box::{self, Deleted};
+use crate::file_clipboard;
+use crate::file_ops::{self, Job};
+use crate::message_box::{self, Answer, Deleted, Question};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box::RenameBox;
@@ -53,6 +54,13 @@ const REFUSED_WHY: &str =
     "A file name cannot contain any of the following characters:\n\t\\ / : * ? \" < > |";
 /// How long the balloon stays.
 const REFUSED_TIME: Duration = Duration::from_secs(10);
+
+/// Where files dropped or pasted on an icon go.
+#[derive(Clone)]
+enum Target {
+    Folder(gio::File),
+    Trash,
+}
 
 struct Item {
     /// What its place is kept under: the file's name, or for XP's own icons a name no file
@@ -442,8 +450,17 @@ pub fn build(app: &gtk::Application) {
                     }
                     return glib::Propagation::Stop;
                 }
-                gdk::Key::Delete | gdk::Key::KP_Delete if !shift => {
-                    delete(&area, &s);
+                gdk::Key::Delete | gdk::Key::KP_Delete => {
+                    delete(&area, &s, shift);
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::Insert | gdk::Key::KP_Insert if ctrl => {
+                    cut_or_copy(&area, &mut s, false);
+                    return glib::Propagation::Stop;
+                }
+                gdk::Key::Insert | gdk::Key::KP_Insert if shift => {
+                    drop(s);
+                    paste(&area, &state, Target::Folder(desktop_dir()), None);
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::x | gdk::Key::X if ctrl => {
@@ -801,7 +818,7 @@ fn end_rename(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<Stat
     }
     let owner = area.root().and_downcast::<gtk::Window>();
     let (area, edit, state) = (area.clone(), edit.clone(), state.clone());
-    message_box::error(owner.as_ref(), title, &why, move || {
+    message_box::file_error(owner.as_ref(), title, &why, move || {
         let i = {
             let mut s = state.borrow_mut();
             s.rename = None;
@@ -1268,7 +1285,7 @@ fn icon_menu(
         s.items[i].file.is_some(),
         Box::new({
             let (area, state) = (area.clone(), state.clone());
-            move || delete(&area, &state.borrow())
+            move || delete(&area, &state.borrow(), false)
         }),
     );
     let key = s.items[i].key.clone();
@@ -1296,7 +1313,11 @@ fn icon_menu(
     let paste_here = s.items[i]
         .target
         .clone()
-        .filter(|_| file_clipboard::has_files(&area.clipboard()))
+        .filter(|target| match target {
+            Target::Folder(_) => file_clipboard::has_files(&area.clipboard()),
+            // XP's Recycle Bin takes only cut files.
+            Target::Trash => !s.cut.is_empty(),
+        })
         .map(|target| {
             let (area, state) = (area.clone(), state.clone());
             item(
@@ -1444,7 +1465,7 @@ fn desktop_dir() -> gio::File {
 }
 
 /// The Recycle Bin's icon, empty or full.
-fn bin_icon() -> &'static str {
+pub fn bin_icon() -> &'static str {
     if trash_full() {
         "user-trash-full"
     } else {
@@ -1582,18 +1603,11 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
     let folder = info.file_type() == gio::FileType::Directory;
     let key = info.name().to_string_lossy().into_owned();
     let target = folder.then(|| Target::Folder(file.clone()));
-    if !folder
-        && info.name().extension().is_some_and(|e| e == "desktop")
-        && let Some(app) = file
-            .path()
-            .and_then(gio_unix::DesktopAppInfo::from_filename)
-    {
+    if let Some(app) = launcher(file, info) {
         return Some(Item {
             key,
             name: app.name().into(),
-            icon: app
-                .icon()
-                .unwrap_or_else(|| themed("application-x-executable")),
+            icon: launcher_icon(&app),
             open: Open::App(app),
             folder,
             file: Some(file.clone()),
@@ -1613,7 +1627,23 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
     })
 }
 
-fn themed(name: &str) -> gio::Icon {
+/// The program a file launches, if it's a launcher.
+pub fn launcher(file: &gio::File, info: &gio::FileInfo) -> Option<gio_unix::DesktopAppInfo> {
+    if info.file_type() == gio::FileType::Directory
+        || info.name().extension().is_none_or(|e| e != "desktop")
+    {
+        return None;
+    }
+    file.path()
+        .and_then(gio_unix::DesktopAppInfo::from_filename)
+}
+
+pub fn launcher_icon(app: &gio_unix::DesktopAppInfo) -> gio::Icon {
+    app.icon()
+        .unwrap_or_else(|| themed("application-x-executable"))
+}
+
+pub fn themed(name: &str) -> gio::Icon {
     gio::ThemedIcon::new(name).upcast()
 }
 
@@ -2049,13 +2079,20 @@ fn dropped(area: &gtk::DrawingArea, state: &mut State, x: f64, y: f64) {
         return;
     };
     if let Some(t) = drop_target(state, x, y) {
-        if let Some(target) = &state.items[t].target {
-            for &j in &state.selected {
-                if let Some(file) = &state.items[j].file {
-                    move_into(file, target);
-                }
+        let files: Vec<gio::File> = in_order(state)
+            .into_iter()
+            .filter_map(|j| state.items[j].file.clone())
+            .collect();
+        let job = match (&state.items[t].target, files.first()) {
+            (Some(Target::Trash), _) => Job::Recycle,
+            // As XP does, between drives.
+            (Some(Target::Folder(dir)), Some(file)) if file_ops::other_drive(file, dir) => {
+                Job::Copy(dir.clone())
             }
-        }
+            (Some(Target::Folder(dir)), _) => Job::Move(dir.clone()),
+            (None, _) => return,
+        };
+        run_job(area, files, job);
         return;
     }
     let moved: Vec<usize> = state.selected.iter().copied().collect();
@@ -2124,6 +2161,21 @@ fn insert_mark(state: &State, x: f64, y: f64) -> Option<(i32, i32)> {
     }
 }
 
+/// The selected icons in XP's order for doing things to their files: from the focused one on,
+/// then those before it.
+fn in_order(state: &State) -> Vec<usize> {
+    let from = state
+        .focused
+        .filter(|i| state.selected.contains(i))
+        .unwrap_or(0);
+    let selected = &state.selected;
+    selected
+        .range(from..)
+        .chain(selected.range(..from))
+        .copied()
+        .collect()
+}
+
 /// The file an icon's Copy puts on the clipboard: its own, or My Documents' folder.
 fn source(item: &Item) -> Option<gio::File> {
     item.file
@@ -2137,10 +2189,9 @@ fn source(item: &Item) -> Option<gio::File> {
 /// Cut or copy the selected icons' files to the clipboard: XP's Cut and Copy, and Ctrl+X and
 /// Ctrl+C. Cut files' icons fade until they're pasted or the clipboard changes.
 fn cut_or_copy(area: &gtk::DrawingArea, state: &mut State, cut: bool) {
-    let files: Vec<gio::File> = state
-        .selected
-        .iter()
-        .filter_map(|&i| {
+    let files: Vec<gio::File> = in_order(state)
+        .into_iter()
+        .filter_map(|i| {
             let item = &state.items[i];
             if cut { item.file.clone() } else { source(item) }
         })
@@ -2174,7 +2225,25 @@ fn paste(
             return;
         };
         let here = matches!(&target, Target::Folder(dir) if dir.equal(&desktop_dir()));
-        let names = file_clipboard::paste(clip.files, clip.cut, target).await;
+        let job = match target {
+            Target::Trash => Job::Recycle,
+            Target::Folder(dir) if clip.cut => Job::Move(dir),
+            Target::Folder(dir) => Job::Copy(dir),
+        };
+        let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        // Cut from here and pasted at a point here, icons only move there; from Ctrl+V, XP says
+        // they can't.
+        let (stay, files): (Vec<_>, Vec<_>) = clip.files.into_iter().partition(|file| {
+            let home = |dir: gio::File| dir.equal(&desktop_dir());
+            here && at.is_some() && clip.cut && file.parent().is_some_and(home)
+        });
+        let mut names: Vec<String> = stay
+            .iter()
+            .filter_map(|file| Some(file.basename()?.to_string_lossy().into_owned()))
+            .collect();
+        names.extend(file_ops::run(&window, files, job).await);
         if clip.cut {
             file_clipboard::clear(&clipboard);
             state.borrow_mut().cut.clear();
@@ -2226,62 +2295,49 @@ fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
 }
 
 /// Move the selected icons' files to the Recycle Bin, once the user says yes: XP's Delete, from
-/// the menu and the keyboard. Files dropped on the Recycle Bin go without asking, as in XP.
-fn delete(area: &gtk::DrawingArea, state: &State) {
-    let selected: Vec<(&Item, gio::File)> = state
-        .selected
-        .iter()
-        .filter_map(|&i| Some((&state.items[i], state.items[i].file.clone()?)))
+/// the menu and the keyboard. Or `for_good`, delete them: Shift+Delete. Files dropped on the
+/// Recycle Bin go without asking, as in XP.
+fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
+    let selected: Vec<(&Item, gio::File)> = in_order(state)
+        .into_iter()
+        .filter_map(|i| Some((&state.items[i], state.items[i].file.clone()?)))
         .collect();
-    let deleted = match selected.as_slice() {
-        [] => return,
-        [(item, file)] => {
-            let name = item.name.as_str();
-            let read_only = file
-                .query_info(
-                    "access::can-write",
-                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
-                    gio::Cancellable::NONE,
-                )
-                .is_ok_and(|info| !info.boolean("access::can-write"));
-            if item.folder {
-                Deleted::Folder { name, read_only }
-            } else {
-                Deleted::File { name, read_only }
-            }
-        }
-        several => Deleted::Several(several.len()),
+    let bin = (!for_good).then(bin_icon);
+    let files: Vec<gio::File> = selected.iter().map(|(_, file)| file.clone()).collect();
+    let several = files.len();
+    let (name, folder) = match selected.first() {
+        Some((item, _)) => (item.name.clone(), item.folder),
+        None => return,
     };
     let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let files: Vec<gio::File> = selected.iter().map(|(_, file)| file.clone()).collect();
-    message_box::confirm_delete(&window, &deleted, bin_icon(), move || {
-        files.iter().for_each(|f| move_into(f, &Target::Trash));
+    glib::spawn_future_local(async move {
+        let what = match several {
+            1 if folder => Some(Deleted::Folder { name: &name }),
+            // The job itself asks about a read-only file.
+            1 if file_ops::read_only(&files[0]).await => None,
+            1 => Some(Deleted::File { name: &name }),
+            n => Some(Deleted::Several(n)),
+        };
+        if let Some(what) = what {
+            let question = Question::Delete { what, bin };
+            if message_box::ask(&window, question, false).await != Answer::Yes {
+                return;
+            }
+        }
+        let job = if for_good { Job::Delete } else { Job::Recycle };
+        file_ops::run(&window, files, job).await;
     });
 }
 
-/// Move a file into a folder, or to the Recycle Bin. The desktop's watch sees it go.
-fn move_into(file: &gio::File, target: &Target) {
-    let uri = file.uri();
-    let moved = match target {
-        Target::Trash => file.trash_future(glib::Priority::DEFAULT),
-        Target::Folder(dir) => {
-            let Some(name) = file.basename() else {
-                return;
-            };
-            file.move_future(
-                &dir.child(name),
-                gio::FileCopyFlags::NONE,
-                glib::Priority::DEFAULT,
-            )
-            .0
-        }
+/// Do a job to files dropped on an icon. The desktop's watch sees them go.
+fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
+    let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+        return;
     };
     glib::spawn_future_local(async move {
-        if let Err(e) = moved.await {
-            log!("cannot move {uri}: {e}");
-        }
+        file_ops::run(&window, files, job).await;
     });
 }
 

@@ -1,0 +1,19 @@
+# Not a scene of its own: message-box-files' a, b and Wxyz, for the scenes that drop files on
+# Wxyz, which gets another a, and a folder c as there's one on the desktop, last (at 40,340 in
+# XP, 40,260 in ours). a and Wxyz's a are as XP's own hosts and lmhosts.sam, whose sizes and
+# dates are always the same, and b is read-only.
+include message-box-files
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & md c Wxyz\c & copy /y %windir%\system32\drivers\etc\hosts a.txt & copy /y %windir%\system32\drivers\etc\lmhosts.sam Wxyz\a.txt & attrib +r b.txt'
+xp key ret
+vm run sh -c 'cd ~/Desktop; mkdir -p c Wxyz/c; head -c 734 /dev/zero | tr "\\0" x > a; head -c 3683 /dev/zero | tr "\\0" x > Wxyz/a; touch -d "2008-04-14 12:00" a Wxyz/a; chmod a-w b'
+sleep 1.5
+both click 600 300
+undo both click 600 300
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & attrib -r b.txt & del /q Wxyz\a.txt & rmdir Wxyz\c c'
+undo xp key ret
+undo vm run sh -c 'cd ~/Desktop; rm -f Wxyz/a; rmdir Wxyz/c c'
+undo sleep 1

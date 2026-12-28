@@ -108,6 +108,10 @@
     <windowRule identifier="winxp-message-box*-down">
       <action name="MoveRelative" x="0" y="1" />
     </windowRule>
+    <windowRule identifier="winxp-confirm-centred" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+      <action name="MoveRelative" x="0" y="0" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

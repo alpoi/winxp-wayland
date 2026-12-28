@@ -1,0 +1,10 @@
+# The folder c dropped on Wxyz, which holds one: Confirm Folder Replace.
+include replace-files
+xp drag 40 340 40 100
+vm drag 40 260 40 20
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 193 229 413 138
+undo both key esc
+undo sleep 0.5

@@ -1,0 +1,10 @@
+# a dropped on Wxyz, which holds one: Confirm File Replace, for one file.
+include replace-files
+xp drag 40 180 40 100
+vm drag 40 100 40 20
+sleep 1
+both move 400 540
+sleep 0.3
+diff client 190 183 420 229
+undo both key esc
+undo sleep 0.5

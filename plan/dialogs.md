@@ -1,8 +1,8 @@
 # Run, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`, `message_box.rs`. Scenes: `run*`, `turn-off*`, `message-box*`. `xp.sh probe message` opens any message box in XP.
+Code: `shell/src/dialogs.rs`, `message_box.rs`. Scenes: `run*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions before deleting.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
 
 ## Tasks
 
@@ -28,7 +28,7 @@ Needs: `balloon-tips`
 
 ## Accepted
 
-- **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them; XP draws the rename errors' OK button in the classic style, without the theme, by accident (its other boxes' are themed), and ours is themed.
+- **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).
 - Turn Off's title's glyphs (FreeType against GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.
