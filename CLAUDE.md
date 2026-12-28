@@ -1,6 +1,6 @@
 # winxp-wayland
 
-A Wayland desktop environment for NixOS that looks, sounds and feels like Windows XP: labwc plus a Rust + GTK4 shell, packaged as a Nix flake. **Read [PLAN.md](PLAN.md) first.** Update its Status section when something gets done or verified.
+A Wayland desktop environment for NixOS that looks, sounds and feels like Windows XP: labwc plus a Rust + GTK4 shell, packaged as a Nix flake. [PLAN.md](PLAN.md) queues the work, and `plan/` has each area's tasks and accepted differences. **To pick up, do or record any of it, use the `next` skill**, also when the user names the task.
 
 ## Development environment
 
@@ -16,7 +16,7 @@ A Wayland desktop environment for NixOS that looks, sounds and feels like Window
 
 ## Working economically
 
-Tokens are the main cost of working here. Keep each session to one task: PLAN.md carries the state between sessions.
+Tokens are the main cost of working here. Keep each session to one task: PLAN.md and `plan/` carry the state between sessions. Read a task with `tools/plan show TASK`, not the whole files.
 
 - **Compare numbers first, verify with pixels.** For layout and behaviour, compare `ctl tree` with `xp.sh probe` in the same state, so neither needs measuring. Then confirm with a pixel diff: a change isn't done until it agrees.
 - **`tools/compare SCENE` does both VMs at once:** it plays a scene from `tools/scenes/` on each and prints one line per box. `--ours` reruns only our VM. Write a scene for each state you compare.

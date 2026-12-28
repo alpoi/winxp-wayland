@@ -1,0 +1,121 @@
+#!/usr/bin/env -S python3 -I
+"""List, print and check the work planned in PLAN.md and plan/.
+
+tools/plan              the queue, in order: each task's kinds of items, and its title
+tools/plan show TASK    one task: its title, its items and where its area's code is
+tools/plan check        fail unless the files follow PLAN.md's "How plan/ is written"
+"""
+
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+KINDS = ("build", "fix", "check", "ask")
+QUEUED = re.compile(r"\d+\. \[([\w-]+)\]\(plan/([\w-]+)\.md#([\w-]+)\)(?:: (.+))?")
+ITEM = re.compile(r"- \*\*(\w+)\*\* \S")
+
+
+def read_queue():
+    """The queue's lines, in order: a milestone's heading, or a task's (name, area, title)."""
+    text = (REPO / "PLAN.md").read_text()
+    section = text.split("\n## Queue\n", 1)[1].split("\n## ", 1)[0]
+    queue, errors = [], []
+    for line in section.splitlines():
+        if line.startswith("### "):
+            queue.append(line[4:])
+        elif re.match(r"\d+\.|- ", line):
+            match = QUEUED.fullmatch(line)
+            if match and match[1] == match[3]:
+                queue.append((match[1], match[2], match[4] or ""))
+            else:
+                errors.append(f"PLAN.md: not '1. [task](plan/area.md#task): title': {line}")
+    return queue, errors
+
+
+def read_areas():
+    """Each area's intro, and each task's (area, lines)."""
+    intros, tasks, errors = {}, {}, []
+    for path in sorted((REPO / "plan").glob("*.md")):
+        area, text = path.stem, path.read_text()
+        headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
+        if headings not in (["Tasks", "Accepted"], ["Tasks"], ["Accepted"]):
+            errors.append(f"plan/{area}.md: its ## headings must be Tasks, then Accepted")
+        intros[area] = text.split("\n## ", 1)[0].strip()
+        if "Tasks" not in headings:
+            continue
+        section = text.split("\n## Tasks\n", 1)[1].split("\n## ", 1)[0]
+        for part in re.split(r"^### ", section, flags=re.MULTILINE)[1:]:
+            name, _, body = part.partition("\n")
+            if name in tasks:
+                errors.append(f"plan/{area}.md: {name} is also in plan/{tasks[name][0]}.md")
+            tasks[name] = (area, body.strip().splitlines())
+    return intros, tasks, errors
+
+
+def items(lines):
+    return [m[1] for line in lines if (m := ITEM.match(line))]
+
+
+def needs(lines):
+    return [n for line in lines if line.startswith("Needs:") for n in re.findall(r"`(.+?)`", line)]
+
+
+def check(queue, tasks, errors):
+    seen = []
+    for name, area, _ in (entry for entry in queue if isinstance(entry, tuple)):
+        if name in seen:
+            errors.append(f"PLAN.md: {name} is queued twice")
+        if name not in tasks or tasks[name][0] != area:
+            errors.append(f"PLAN.md: {name} is queued, but not in plan/{area}.md")
+        else:
+            for need in needs(tasks[name][1]):
+                if need not in seen:
+                    errors.append(f"plan/{area}.md: {name} needs {need}, not queued before it")
+        seen.append(name)
+    for name, (area, lines) in tasks.items():
+        if name not in seen:
+            errors.append(f"plan/{area}.md: {name} isn't in PLAN.md's queue")
+        if not items(lines):
+            errors.append(f"plan/{area}.md: {name} has no items: delete it, here and in the queue")
+        for line in lines:
+            match = ITEM.match(line)
+            if line.lstrip().startswith("- ") and not (match and match[1] in KINDS):
+                errors.append(
+                    f"plan/{area}.md: {name}: not '- **build|fix|check|ask** ...': {line}"
+                )
+    return errors
+
+
+def main():
+    queue, errors = read_queue()
+    intros, tasks, more = read_areas()
+    errors = check(queue, tasks, errors + more)
+    match sys.argv[1:]:
+        case []:
+            for entry in queue:
+                if isinstance(entry, str):
+                    print(f"\n{entry}")
+                    continue
+                name, _, title = entry
+                counts = Counter(items(tasks[name][1])) if name in tasks else {}
+                kinds = ", ".join(f"{counts[kind]} {kind}" for kind in KINDS if counts.get(kind))
+                print(f"  {name:23} {kinds:32} {title}")
+        case ["show", name] if name in tasks:
+            area, lines = tasks[name]
+            title = next((e[2] for e in queue if isinstance(e, tuple) and e[0] == name), "")
+            print(f"{name}: {title}\n\n" + "\n".join(lines))
+            print(f"\n--- plan/{area}.md\n{intros[area]}")
+        case ["show", name]:
+            sys.exit(f"no task {name}: see tools/plan")
+        case ["check"]:
+            pass
+        case _:
+            sys.exit(__doc__)
+    if errors:
+        sys.exit("\n".join(errors))
+
+
+if __name__ == "__main__":
+    main()

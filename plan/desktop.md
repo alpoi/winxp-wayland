@@ -1,0 +1,113 @@
+# Desktop icons
+
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `file_clipboard.rs`. Scenes: `desktop*`.
+
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming, Cut, Copy and Paste, New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+
+## Tasks
+
+### desktop-rename
+
+Needs: `message-boxes`
+
+- **build** Rename My Documents and My Computer, and enable Rename in their menus.
+- **build** Rename `.desktop` launchers, as XP renames shortcuts' files.
+- **build** Refuse `\ / : * ? " < > |` as they're typed, in a balloon; `balloon-tips` reuses it. Ours only logs a name with `/`.
+- **fix** The caret is black; XP's inverts what's under it.
+- **fix** A name that wraps after a space sits 1 or 2px right of XP's while renamed, and its highlight leaves the space out: Pango centres the line without the space.
+- **check** Whether XP trims spaces from both ends of a new name (ours does).
+- **check** Where the rename box goes when the name grows past 81px while typing.
+
+### desktop-file-ops
+
+Needs: `message-boxes`
+
+- **build** Ask to replace a file of the same name, when dropped on a folder or pasted. Ours logs it and leaves the file.
+- **build** Explain what else can't be pasted (a folder into itself). Ours logs it.
+- **build** The progress dialog.
+- **build** Ctrl+Insert, Shift+Insert and Shift+Delete.
+- **fix** Dropping a file on a folder on another drive moves it; XP copies.
+- **check** Where several pasted icons go (ours: the first as one alone, the others as far from it as they were, as dragged together).
+- **check** Copied files pasted onto the Recycle Bin (ours: moved there).
+- **check** Ctrl+V of cut files already on the desktop (ours: they stay, and the clipboard empties).
+
+### desktop-shortcuts
+
+- **build** The Create Shortcut wizard, for New's Shortcut.
+- **build** Create Shortcut in the icons' menus.
+- **build** Paste Shortcut (XP grays it too while the clipboard is empty or holds cut files).
+- **fix** Dragging My Documents, My Computer or the Recycle Bin onto a folder moves only the icon; XP makes a shortcut.
+- **check** A launcher's (shortcut's) menu (ours: a file's).
+- **check** Auto Arrange's mark over a launcher (ours: as over a file).
+
+### desktop-item-menus
+
+- **build** Empty Recycle Bin.
+- **build** Open With and Send To, with their submenus.
+- **build** XP's verbs for a file's type (a text file's Print and Edit).
+- **build** Delete on My Documents and My Computer.
+- **fix** The menu for My Computer, the Recycle Bin and a folder selected together, the focus on My Computer: XP's has their common items (Open, Explore, Search, Manage, Create Shortcut, Properties), ours is My Computer's (scene `desktop-menu-key-first`).
+- **check** The menu for other mixed selections.
+- **check** How XP draws a disabled owner-drawn item.
+- **check** Where XP's menu goes when taller than the screen.
+
+### desktop-drag
+
+- **build** Drops from other programs.
+- **build** XP's drag cursors (arrow with a box, without the pointer's shadow), from `ole32.dll`, as `tools/extract-assets` takes `user32.dll`'s.
+- **fix** Ctrl+pressing a selected icon unselects it at once, so it can't be dragged; XP copies the selection when it's dragged with Ctrl.
+- **fix** Icons dragged together go as far as the dragged one: XP lets the others go off the screen; ours stay on it, and where they land on other icons, each pushes them on as one dropped alone does.
+- **fix** The drag image's icon, by up to 33 levels at its edges' see-through pixels; the rest within 1.
+- **check** Where XP puts icons dragged together onto others.
+- **check** How XP's drag image shows many icons.
+- **check** Whether XP's right-drag makes a rubber band.
+
+### desktop-view-options
+
+- **build** Arrange Icons By's Align to Grid and Show Desktop Icons.
+- **ask** XP shows only the Recycle Bin by default; ours shows My Documents and My Computer too. Follow XP, and build its Customize Desktop dialog to turn them on?
+- **ask** Lock Web Items and Run Desktop Cleanup Wizard: build them, or leave them disabled?
+
+### desktop-properties
+
+- **build** Properties, for the desktop, files, folders and the system icons.
+- **ask** What Search, Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
+
+### infotips
+
+- **build** The desktop icons' info tips.
+- **build** My Recent Documents' (the file's type, size and date).
+
+### desktop-file-types
+
+- **ask** File names keep their extensions; XP hides known types'. Hide them as XP?
+- **fix** New lists `~/Templates`' files (the session makes the folder with `xdg-user-dirs-update`), by name, without their extensions; XP lists its registry's `ShellNew` types (Briefcase, Bitmap Image, Wordpad Document, Rich Text Document, Text Document, Wave Sound, Compressed (zipped) Folder) in its own order. The icons are XP's already.
+- **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
+- **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
+- **check** A font file's icon (ours: the unknown file's; XP's is the Fonts folder's).
+
+### desktop-keys
+
+- **fix** XP shows a focused icon's whole label while it isn't selected (moved to with Ctrl+arrows); ours cuts it to two lines, as an unselected one's.
+- **check** Which icon the arrow keys go to when none is in the same column or row that way (ours stays).
+- **check** Shift+arrows (ours: the range as Shift+click's), Ctrl+Space and Ctrl+A. Ctrl+arrows is checked: the focus alone moves (scene `desktop-menu-key-first`).
+- **check** Which icon has the focus before any is clicked (ours: none).
+
+### desktop-arrange
+
+- **check** Where XP puts a new item when the cell nearest the menu's point is taken (ours: the first free cell).
+- **check** Where icons go when the screen shrinks (ours: off-grid icons to the first free cells).
+- **check** Auto Arrange: where several dragged icons go (ours: together at the mark, in their order), and where XP's mark shows for them.
+- **check** Auto Arrange: where a file added to the folder by another program goes (ours: last, as New's).
+- **check** Whether XP keeps Auto Arrange and the column across Explorer's restarts (ours does).
+- **check** Which column the menu marks before any is chosen (ours: Name).
+
+## Accepted
+
+- **Rounding:** the icons' shadow, by 1 level in about half its pixels (XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it); a selected icon's tint, by 1; a cut icon, by 1 in most of its opaque pixels, 2 at most (XP's blend: colour premultiplied twice, at half opacity; no integer rounding of it fits exactly); the menus' drop shadow, by 1 or 2 in most of its pixels.
+- XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
+- XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands. Selecting icons with Ctrl, Shift or the rubber band, it likewise leaves that row below the highlight, and leaves it out below an icon Ctrl+V pastes (scene `desktop-paste-key`).
+- A drag starts 4px to the left or above, XP's at 5 (GTK's threshold, `drag-threshold` in the session's dconf, is the same both ways), and not within 100ms of the press (GTK's `MIN_TIME_TO_DND`).
+- XP's drag image doesn't follow a 1px move; ours follows every move.
+- Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
+- A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.

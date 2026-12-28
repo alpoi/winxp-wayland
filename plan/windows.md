@@ -1,0 +1,39 @@
+# Window frames, task switcher and window menu
+
+Code: `themes/labwc/Luna-Blue/`, `compositor/labwc/` (patches too), `shell/src/switcher.rs`, `tasks.rs`. Scenes: `alt-tab*`, `window-menu*`, `task-menu`.
+
+Works: frames active, inactive and maximized, title text and shadow included; Alt+Tab and Alt+Shift+Tab; a window's menu from Alt+Space, the title bar and its icon.
+
+## Tasks
+
+### dialog-frames
+
+- **fix** Run's, Customize Notifications' and Taskbar and Start Menu Properties' frames have the window icon, Minimize and Maximize; XP's have only Help and Close.
+- **fix** Run's border is 4px, XP's 3px (the client area is placed as XP's).
+
+### window-commands
+
+labwc gives clients no way to do these: it takes a patch.
+
+- **build** Move and Size, in the task button's menu and the window menu.
+- **build** Cascade and Tile, in the taskbar's and the groups' menus.
+
+### caption-buttons
+
+- **build** A pressed caption button (labwc has none).
+- **check** Hovered buttons.
+
+### switcher
+
+- **fix** Closing the Start menu with Esc makes the window active again, where XP keeps it inactive, the taskbar holding the keyboard.
+- **check** Alt+Shift+Tab's first press (ours selects the last window).
+- **check** A title too long for the field (ours ends it with an ellipsis 4px before the field's right edge).
+- **check** More than 21 windows (XP's CoolSwitchRows is 3; ours adds rows).
+- **check** Where XP puts minimized windows when several are.
+- **check** Whether XP flashes the switcher on a quick Alt+Tab (ours shows it until it has the keyboard).
+- **check** Keys other than Tab, Esc and Alt.
+- **check** A window menu too near the screen's right or bottom.
+
+## Accepted
+
+- **Rounding, by 1 level:** semi-transparent button and icon edges; the window menu's shadow, as the task button's menu's.

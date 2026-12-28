@@ -3,7 +3,7 @@
 A Wayland desktop environment for NixOS that looks, sounds and feels like Windows XP.
 It is built on [labwc](https://labwc.github.io/), with a custom Rust and GTK4 shell, and packaged as a Nix flake.
 
-> Status: in progress. See [PLAN.md](PLAN.md) for what matches XP and what doesn't yet.
+> Status: in progress. See [PLAN.md](PLAN.md) for what's next, and [plan/](plan/) for what works and how it differs from XP.
 
 ## Using it on NixOS
 
@@ -33,11 +33,27 @@ You need [Nix](https://nixos.org/download/) with flakes enabled. It works on any
 
 ```sh
 nix build                 # the package, in ./result
-nix flake check           # build, cargo fmt + clippy, and the test VM's system
+nix flake check           # build, cargo fmt + clippy, the plan's format, and the test VM's system
 nix develop               # shell with the Rust toolchain, GTK4, labwc, QEMU and the extractor's tools
 ```
 
 To try the full session in a NixOS VM, run `dev/vm/run.sh` (see [dev/vm/README.md](dev/vm/README.md)).
+
+## Repo layout
+
+```
+session/               winxp.desktop (wayland-sessions entry) + winxp-session launcher; the session's dconf and GTK settings
+compositor/labwc/      labwc's config, autostart and patches
+themes/                window frames (labwc/) and GTK 3 and 4 (gtk/)
+qt/                    Qt 6 platform theme and style
+shell/                 winxp-shell (taskbar, Start menu, desktop, tray, switcher, dialogs); winxp-xembed (src/xembed), the X11 tray and XSETTINGS
+sounds/winxp/          freedesktop sound theme
+tools/                 extract-assets and its helpers; measuring against XP; the plan's checker
+flake.nix, nix/        the package, the module, the test VM, patched labwc, Pango and Qt
+dev/                   NixOS test VM, XP reference VM and its probe
+PLAN.md, plan/         the work queue, and each area's tasks and differences from XP
+extracted/             git-ignored: your XP ISO, extracted assets, reference screenshots
+```
 
 ## Microsoft assets
 

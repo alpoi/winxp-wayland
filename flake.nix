@@ -83,7 +83,7 @@
         };
       });
 
-      # nix flake check: build the package, lint, and build the test VM's system.
+      # nix flake check: build the package, lint, check the plan, and build the test VM's system.
       checks = forAllSystems (
         pkgs:
         let
@@ -93,6 +93,20 @@
           package = packages.default;
           inherit (packages) xp-probe;
           inherit (packages.winxp-shell.checks) clippy fmt;
+          # PLAN.md and plan/ agree, and keep to their format.
+          plan = pkgs.runCommand "check-plan" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            python3 -I ${
+              pkgs.lib.fileset.toSource {
+                root = ./.;
+                fileset = pkgs.lib.fileset.unions [
+                  ./PLAN.md
+                  ./plan
+                  ./tools/plan
+                ];
+              }
+            }/tools/plan check
+            touch $out
+          '';
         }
         // nixpkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
           vm = self.nixosConfigurations.vm.config.system.build.toplevel;
