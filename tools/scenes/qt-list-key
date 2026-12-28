@@ -1,0 +1,15 @@
+# As qt-list, after a click on the focused list's first row, the pointer moved away, and the
+# selection moved with the keyboard until the list scrolls.
+xp probe controls list
+vm run qt-test controls list
+sleep 2
+xp click 150 254
+vm click 282 335
+sleep 0.5
+both move 700 560
+both key down
+both key down
+sleep 1
+diff focused 113 224 190 70 --at 245,305
+undo xp probe controls list close
+undo vm kill qt-test

@@ -32,8 +32,9 @@
  *                              and print its tree as windows HWND does. SET: bars (scroll
  *                              bars and progress bars, the default), combo (combo boxes),
  *                              tabs (tab controls with pages), spin (edits with up-down
- *                              controls) or sliders (trackbars, each one's thumb and channel
- *                              printed first)
+ *                              controls), sliders (trackbars, each one's thumb and channel
+ *                              printed first), list (list views and a list box) or tree (tree
+ *                              views), their headers', rows' and labels' rects printed first
  *   foreground HWND|CLASS      ask for a window (or the backmost of a class) to come
  *                              forward, as a background program: XP refuses while the user
  *                              works elsewhere, and flashes its button
@@ -928,9 +929,9 @@ static void cmd_items(int argc, WCHAR **argv) {
  * (dev/vm/gtk-test.py controls and dev/vm/qt-test.py controls lay out the same). Each set is a
  * window with a client area of 330x175. Its own thread runs the window, as the main one waits
  * on the serial port. Positions are in the client area. */
-enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_COUNT };
+enum { SET_BARS, SET_COMBO, SET_TABS, SET_SPIN, SET_SLIDERS, SET_LIST, SET_TREE, SET_COUNT };
 static const WCHAR *const control_sets[SET_COUNT] = {L"bars", L"combo", L"tabs", L"spin",
-                                                     L"sliders"};
+                                                     L"sliders", L"list", L"tree"};
 
 static const struct {
     int set;
@@ -941,7 +942,8 @@ static const struct {
      * its selected item, its max 1 to disable it, its h the dropped list's bottom. A tab
      * control's page is its number of tabs, its pos the selected one, its max 1 to disable it.
      * An up-down control (an edit's buddy) and a trackbar are 0..10, a trackbar's page the
-     * ticks' frequency, max 1 to disable them. */
+     * ticks' frequency, max 1 to disable them. A list's or tree's pos is its selected item, its
+     * page 1 to give its items icons, 2 to give it the focus too, its max 1 to disable it. */
     int max, page, pos;
 } controls[] = {
     {SET_BARS, L"SCROLLBAR", SBS_VERT, 10, 10, 17, 150, 99, 20, 30},
@@ -985,8 +987,31 @@ static const struct {
     {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_VERT, 180, 90, 30, 80, 0, 1, 3},
     {SET_SLIDERS, TRACKBAR_CLASSW, TBS_AUTOTICKS | TBS_VERT | TBS_LEFT, 230, 90, 30, 80, 0, 1, 7},
     {SET_SLIDERS, TRACKBAR_CLASSW, TBS_VERT | TBS_BOTH | TBS_NOTICKS, 280, 90, 30, 80, 0, 1, 5},
+    /* List views with a header, in Tahoma 8pt: a selection without the focus; disabled; with
+     * icons, whole rows selected and the focus, and items enough to scroll; and a list box. */
+    {SET_LIST, WC_LISTVIEWW, LVS_REPORT | LVS_SHOWSELALWAYS, 10, 10, 190, 75, 0, 0, 1},
+    {SET_LIST, WC_LISTVIEWW, LVS_REPORT | LVS_SHOWSELALWAYS, 210, 10, 110, 75, 1, 0, 1},
+    {SET_LIST, WC_LISTVIEWW, LVS_REPORT | LVS_SHOWSELALWAYS, 10, 95, 190, 70, 0, 2, 1},
+    {SET_LIST, WC_LISTBOXW, LBS_NOINTEGRALHEIGHT, 210, 95, 110, 70, 0, 0, 1},
+    /* Tree views in Tahoma 8pt, with lines and buttons: a selection without the focus; with
+     * icons and the focus; and disabled. */
+    {SET_TREE, WC_TREEVIEWW, TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS,
+     10, 10, 140, 118, 0, 0, 1},
+    {SET_TREE, WC_TREEVIEWW, TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS,
+     160, 10, 160, 118, 0, 2, 1},
+    {SET_TREE, WC_TREEVIEWW, TVS_HASLINES | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_SHOWSELALWAYS,
+     10, 138, 140, 27, 1, 0, 0},
 };
 static const WCHAR *const combo_items[] = {L"Hello", L"World", L"Notepad", L"Calculator"};
+static const WCHAR *const list_sizes[] = {L"1 KB", L"24 KB", L"66 KB", L"112 KB"};
+/* A tree's items: their depth, and whether they're expanded. A disabled one has the first
+ * alone, with a collapsed child. */
+static const struct {
+    const WCHAR *name;
+    int depth, expanded;
+} tree_nodes[] = {{L"Desktop", 0, 1},  {L"My Documents", 1, 0}, {L"My Music", 2, 0},
+                  {L"My Computer", 1, 1}, {L"Local Disk", 2, 0}, {L"Control Panel", 2, 0},
+                  {L"Recycle Bin", 1, 0}, {L"Network", 0, 0}};
 static const WCHAR *const tab_names[] = {L"General", L"Advanced", L"Options"};
 
 static INT_PTR CALLBACK page_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1056,10 +1081,127 @@ static void slider_rects(HWND c) {
         (int)(ch.right - ch.left), (int)(ch.bottom - ch.top));
 }
 
+/* An image list of one 16x16 square, 1px smaller all round, as an icon. */
+static HIMAGELIST square_icon(void) {
+    HIMAGELIST list = ImageList_Create(16, 16, ILC_COLOR24 | ILC_MASK, 1, 0);
+    HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, 16, 16);
+    HGDIOBJ old = SelectObject(dc, bmp);
+    HBRUSH brush = CreateSolidBrush(RGB(0, 128, 128)), back = CreateSolidBrush(RGB(255, 0, 255));
+    RECT all = {0, 0, 16, 16}, in = {1, 1, 15, 15};
+    FillRect(dc, &all, back);
+    FillRect(dc, &in, brush);
+    SelectObject(dc, old);
+    ImageList_AddMasked(list, bmp, RGB(255, 0, 255));
+    DeleteObject(brush);
+    DeleteObject(back);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    ReleaseDC(NULL, screen);
+    return list;
+}
+
+static void say_item(const WCHAR *what, unsigned i, const RECT *rc) {
+    say(L"%s %d %d,%d %dx%d\n", what, i, (int)rc->left, (int)rc->top, (int)(rc->right - rc->left),
+        (int)(rc->bottom - rc->top));
+}
+
+/* Fill list view C as entry I says (a disabled one has only the first column), and print its headers', rows' and labels' rects, in its
+ * client area. */
+static void fill_list(HWND c, unsigned i) {
+    static const struct {
+        const WCHAR *name;
+        int fmt, width;
+    } columns[] = {{L"Name", LVCFMT_LEFT, 80}, {L"Size", LVCFMT_RIGHT, 60}};
+    HWND header = (HWND)SendMessageW(c, LVM_GETHEADER, 0, 0);
+    LVCOLUMNW col;
+    LVITEMW it;
+    HDITEMW hd;
+    RECT rc;
+    unsigned j;
+    const unsigned ncolumns = controls[i].max ? 1 : 2;
+    if (controls[i].page) {
+        SendMessageW(c, LVM_SETIMAGELIST, LVSIL_SMALL, (LPARAM)square_icon());
+        SendMessageW(c, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
+    }
+    for (j = 0; j < ncolumns; j++) {
+        memset(&col, 0, sizeof col);
+        col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
+        col.fmt = columns[j].fmt;
+        col.cx = columns[j].width;
+        col.pszText = (WCHAR *)columns[j].name;
+        SendMessageW(c, LVM_INSERTCOLUMNW, j, (LPARAM)&col);
+    }
+    /* Sorted by name, ascending; with icons, by size, descending. */
+    memset(&hd, 0, sizeof hd);
+    hd.mask = HDI_FORMAT;
+    hd.fmt = HDF_STRING | (controls[i].page ? HDF_RIGHT | HDF_SORTDOWN : HDF_LEFT | HDF_SORTUP);
+    SendMessageW(header, HDM_SETITEMW, controls[i].page ? 1 : 0, (LPARAM)&hd);
+    for (j = 0; j < sizeof combo_items / sizeof *combo_items; j++) {
+        if (!controls[i].page && j == 3) break;
+        memset(&it, 0, sizeof it);
+        it.mask = LVIF_TEXT | LVIF_IMAGE;
+        it.iItem = j;
+        it.pszText = (WCHAR *)combo_items[j];
+        SendMessageW(c, LVM_INSERTITEMW, 0, (LPARAM)&it);
+        it.mask = LVIF_TEXT;
+        it.iSubItem = 1;
+        it.pszText = (WCHAR *)list_sizes[j];
+        SendMessageW(c, LVM_SETITEMW, 0, (LPARAM)&it);
+    }
+    memset(&it, 0, sizeof it);
+    it.stateMask = it.state = LVIS_SELECTED | LVIS_FOCUSED;
+    SendMessageW(c, LVM_SETITEMSTATE, controls[i].pos, (LPARAM)&it);
+    for (j = 0; j < ncolumns; j++) {
+        SendMessageW(header, HDM_GETITEMRECT, j, (LPARAM)&rc);
+        say_item(L"header", j, &rc);
+    }
+    for (j = 0; j < 2; j++) {
+        rc.left = LVIR_BOUNDS;
+        SendMessageW(c, LVM_GETITEMRECT, j, (LPARAM)&rc);
+        say_item(L"row", j, &rc);
+        rc.left = LVIR_LABEL;
+        SendMessageW(c, LVM_GETITEMRECT, j, (LPARAM)&rc);
+        say_item(L"label", j, &rc);
+    }
+}
+
+/* Fill tree view C as entry I says, and print its items' rows and labels, in its client area. */
+static void fill_tree(HWND c, unsigned i) {
+    enum { NODES = sizeof tree_nodes / sizeof *tree_nodes };
+    HTREEITEM items[NODES], parents[3] = {TVI_ROOT, TVI_ROOT, TVI_ROOT};
+    TVINSERTSTRUCTW in;
+    RECT rc;
+    int j;
+    const int nodes = controls[i].max ? 2 : NODES;
+    if (controls[i].page) SendMessageW(c, TVM_SETIMAGELIST, TVSIL_NORMAL, (LPARAM)square_icon());
+    for (j = 0; j < nodes; j++) {
+        memset(&in, 0, sizeof in);
+        in.hParent = tree_nodes[j].depth ? parents[tree_nodes[j].depth - 1] : TVI_ROOT;
+        in.hInsertAfter = TVI_LAST;
+        in.item.mask = TVIF_TEXT;
+        in.item.pszText = (WCHAR *)tree_nodes[j].name;
+        items[j] = (HTREEITEM)SendMessageW(c, TVM_INSERTITEMW, 0, (LPARAM)&in);
+        parents[tree_nodes[j].depth] = items[j];
+    }
+    for (j = 0; j < nodes; j++)
+        if (tree_nodes[j].expanded && !controls[i].max)
+            SendMessageW(c, TVM_EXPAND, TVE_EXPAND, (LPARAM)items[j]);
+    SendMessageW(c, TVM_SELECTITEM, TVGN_CARET, (LPARAM)items[controls[i].pos]);
+    say(L"tree indent %d item height %d\n", (int)SendMessageW(c, TVM_GETINDENT, 0, 0),
+        (int)SendMessageW(c, TVM_GETITEMHEIGHT, 0, 0));
+    for (j = 0; j < nodes; j++) {
+        memcpy(&rc, &items[j], sizeof items[j]);
+        if (!SendMessageW(c, TVM_GETITEMRECT, TRUE, (LPARAM)&rc)) continue;
+        say_item(L"label", j, &rc);
+    }
+}
+
 static DWORD WINAPI controls_thread(LPVOID ready) {
     INITCOMMONCONTROLSEX icc = {sizeof icc, ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES |
                                                      ICC_TAB_CLASSES | ICC_UPDOWN_CLASS |
-                                                     ICC_BAR_CLASSES};
+                                                     ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES |
+                                                     ICC_TREEVIEW_CLASSES};
     WNDCLASSW wc = {0};
     RECT r = {0, 0, 330, 175};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1081,12 +1223,14 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
                                    wc.hInstance, NULL);
     for (i = 0; i < sizeof controls / sizeof *controls; i++) {
         HWND c;
+        /* Lists and trees have an edit's border. */
+        const BOOL view = controls[i].set == SET_LIST || controls[i].set == SET_TREE;
         if (controls[i].set != controls_set) continue;
         if (!lstrcmpW(controls[i].cls, UPDOWN_CLASSW)) {
             spin(i, controls_win, font);
             continue;
         }
-        c = CreateWindowExW(0, controls[i].cls, NULL,
+        c = CreateWindowExW(view ? WS_EX_CLIENTEDGE : 0, controls[i].cls, NULL,
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | controls[i].style, controls[i].x,
                             controls[i].y, controls[i].w, controls[i].h, controls_win, NULL,
                             wc.hInstance, NULL);
@@ -1116,6 +1260,19 @@ static DWORD WINAPI controls_thread(LPVOID ready) {
             SendMessageW(c, TBM_SETPOS, TRUE, controls[i].pos);
             if (controls[i].max) EnableWindow(c, FALSE);
             slider_rects(c);
+        } else if (view) {
+            SendMessageW(c, WM_SETFONT, (WPARAM)font, FALSE);
+            if (!lstrcmpW(controls[i].cls, WC_LISTVIEWW)) {
+                fill_list(c, i);
+            } else if (!lstrcmpW(controls[i].cls, WC_TREEVIEWW)) {
+                fill_tree(c, i);
+            } else {
+                for (j = 0; j < sizeof combo_items / sizeof *combo_items; j++)
+                    SendMessageW(c, LB_ADDSTRING, 0, (LPARAM)combo_items[j]);
+                SendMessageW(c, LB_SETCURSEL, controls[i].pos, 0);
+            }
+            if (controls[i].max) EnableWindow(c, FALSE);
+            if (controls[i].page == 2) focus = c;
         } else if (!controls[i].page) {
             SendMessageW(c, PBM_SETRANGE32, 0, 100);
             SendMessageW(c, PBM_SETPOS, controls[i].pos, 0);

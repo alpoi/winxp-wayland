@@ -5,11 +5,14 @@
 #include "luna.h"
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QComboBox>
 #include <QFrame>
 #include <QGroupBox>
+#include <QHeaderView>
 #include <QLineEdit>
+#include <QListView>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
@@ -21,6 +24,7 @@
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTreeView>
 
 #include <tuple>
 #include <utility>
@@ -45,7 +49,7 @@ bool hasHotState(const QWidget *widget)
 {
     return qobject_cast<const QAbstractButton *>(widget) ||
            qobject_cast<const QComboBox *>(widget) || qobject_cast<const QScrollBar *>(widget) ||
-           qobject_cast<const QTabBar *>(widget) ||
+           qobject_cast<const QTabBar *>(widget) || qobject_cast<const QHeaderView *>(widget) ||
            qobject_cast<const QAbstractSpinBox *>(widget) || qobject_cast<const QSlider *>(widget);
 }
 
@@ -101,6 +105,11 @@ public:
         // A click on a tab focuses the tab bar, as a tab control.
         if (auto bar = qobject_cast<QTabBar *>(widget))
             bar->setFocusPolicy(Qt::StrongFocus);
+        // A row's focus rectangle goes all along it (viewItem draws it), so all of it is to be
+        // redrawn when the current item moves.
+        if (auto tree = qobject_cast<QTreeView *>(widget);
+            tree && tree->selectionBehavior() == QAbstractItemView::SelectRows)
+            tree->setAllColumnsShowFocus(true);
         // A combo box's edit puts its text 1px further in and 1px higher than QLineEdit's
         // margins and centring do.
         if (auto edit = qobject_cast<QLineEdit *>(widget)) {
@@ -172,7 +181,27 @@ public:
                 }
             }
             break;
+        case PE_Frame:
+            // [ListView], [TreeView] and a bordered edit: 1px of border, then 1px of the
+            // background.
+            if (option->state & State_Sunken && qobject_cast<const QAbstractScrollArea *>(widget)) {
+                viewFrame(option, painter, widget);
+                return;
+            }
+            break;
+        case PE_IndicatorBranch:
+            if (auto tree = qobject_cast<const QTreeView *>(widget)) {
+                treeBranch(option, painter, tree);
+                return;
+            }
+            break;
+        case PE_IndicatorItemViewItemCheck:
+            proxy()->drawPrimitive(PE_IndicatorCheckBox, option, painter, widget);
+            return;
         case PE_FrameFocusRect:
+            // QTreeView's own rectangle round the current row: viewItem has drawn it.
+            if (!widget && qobject_cast<const QTreeView *>(option->styleObject))
+                return;
             // DrawFocusRect inverts every other pixel, text included, where the Windows style
             // paints them in the background's inverse.
             if (proxy()->styleHint(SH_UnderlineShortcut, option, widget) ||
@@ -270,6 +299,37 @@ public:
             return;
         case CE_MenuEmptyArea:
             return;
+        case CE_Header:
+            if (auto section = qstyleoption_cast<const QStyleOptionHeader *>(option)) {
+                if (header(section, painter))
+                    return;
+            }
+            break;
+        case CE_HeaderEmptyArea:
+            // [Header] itself: past the last section.
+            if (option->state & State_Horizontal &&
+                luna::draw(painter, option->rect, QStringLiteral("header-background"), 0, 1,
+                           QMargins(0, 0, 0, 3), true))
+                return;
+            break;
+        case CE_ItemViewItem:
+            if (auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+                auto tree = qobject_cast<const QTreeView *>(widget);
+                if (tree && item->decorationPosition == QStyleOptionViewItem::Left) {
+                    viewItem(item, painter, tree);
+                    return;
+                }
+                // Other views but list boxes show the selection grey without the focus.
+                if (auto view = qobject_cast<const QAbstractItemView *>(widget);
+                    view && item->state & State_Selected && !listBox(view) && !viewFocused(view)) {
+                    QStyleOptionViewItem grey(*item);
+                    grey.palette.setBrush(QPalette::Highlight, item->palette.window());
+                    grey.palette.setBrush(QPalette::HighlightedText, item->palette.text());
+                    QProxyStyle::drawControl(element, &grey, painter, widget);
+                    return;
+                }
+            }
+            break;
         case CE_ProgressBar:
             // Whole, as the base style would place the chunks by its own rect.
             if (auto bar = qstyleoption_cast<const QStyleOptionProgressBar *>(option)) {
@@ -415,6 +475,8 @@ public:
                 return 5;
         }
         switch (metric) {
+        case PM_TreeViewIndentation:
+            return TreeIndent;
         case PM_ButtonDefaultIndicator:
         case PM_ButtonShiftHorizontal:
         case PM_ButtonShiftVertical:
@@ -484,6 +546,27 @@ public:
                                    (bar->tickPosition & QSlider::TicksBelow ? 6 : 2);
                 return bar->orientation == Qt::Horizontal ? QSize(contents.width(), across)
                                                           : QSize(across, contents.height());
+            }
+        }
+        if (type == CT_ItemViewItem) {
+            if (auto item = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+                auto tree = qobject_cast<const QTreeView *>(widget);
+                if (tree && item->decorationPosition == QStyleOptionViewItem::Left) {
+                    const QSize base = QProxyStyle::sizeFromContents(type, option, contents, widget);
+                    return viewItemSize(item, tree, base);
+                }
+            }
+        }
+        if (type == CT_HeaderSection) {
+            if (auto section = qstyleoption_cast<const QStyleOptionHeader *>(option)) {
+                const int arrow = section->sortIndicator == QStyleOptionHeader::None
+                                      ? 0
+                                      : HeaderSortedLeft - HeaderTextLeft + HeaderArrowRight -
+                                            HeaderTextRight;
+                const int icon = section->icon.isNull() ? 0 : ViewIcon + TreeIconGap;
+                const QSize text = section->fontMetrics.size(0, section->text);
+                return {HeaderTextLeft + icon + text.width() + arrow + HeaderTextRight,
+                        qMax(text.height(), section->icon.isNull() ? 0 : ViewIcon) + 7};
             }
         }
         if (type == CT_MenuItem) {
@@ -603,9 +686,17 @@ private:
     {
         painter->save();
         painter->setCompositionMode(QPainter::RasterOp_SourceXorDestination);
-        painter->setBrush(QBrush(with, Qt::Dense4Pattern));
-        // Dense4Pattern leaves its origin's pixel out, so its dots are where x + y is odd.
-        painter->setBrushOrigin(0, 0);
+        dottedEdge(painter, r, with, 0);
+        painter->restore();
+    }
+
+    // Every other pixel of a rectangle's edge, where x + y in the window is odd, or with `shift`
+    // 1 even: Dense4Pattern leaves its origin's pixel out.
+    static void dottedEdge(QPainter *painter, const QRect &r, const QColor &color, int shift)
+    {
+        painter->save();
+        painter->setBrush(QBrush(color, Qt::Dense4Pattern));
+        painter->setBrushOrigin(shift, 0);
         painter->setPen(Qt::NoPen);
         painter->drawRect(r.left(), r.top(), r.width(), 1);
         painter->drawRect(r.left(), r.bottom(), r.width(), 1);
@@ -727,7 +818,8 @@ private:
     // pressed, disabled) within SizingMargins 5, their 9x9 glyphs (the same frames) centred on
     // them; the shaft, 4 frames in the same states, stretched along its length; the thumb, 4
     // frames of 15x22 (or 22x15) within SizingMargins 5, with its 8x8 gripper centred,
-    // rounded down, inside its ContentMargins of 4 at each end, where there is room.
+    // rounded down, inside its ContentMargins of 4 at each end, where there is more room than
+    // it takes (a 17px thumb has it, a 16px one not).
     bool scrollBar(const QStyleOptionSlider *bar, QPainter *painter) const
     {
         if (luna::frame(QStringLiteral("scroll-arrows"), 0, 16).isNull())
@@ -773,7 +865,7 @@ private:
                    QMargins(5, 5, 5, 5));
         const QImage gripper = luna::frame(QStringLiteral("scroll-gripper-") + axis, index, 4);
         const QRect content = horizontal ? thumb.adjusted(4, 0, -4, 0) : thumb.adjusted(0, 4, 0, -4);
-        if (content.width() >= gripper.width() && content.height() >= gripper.height())
+        if (horizontal ? content.width() > gripper.width() : content.height() > gripper.height())
             painter->drawImage(content.x() + (content.width() - gripper.width()) / 2,
                                content.y() + (content.height() - gripper.height()) / 2, gripper);
         return true;
@@ -1334,6 +1426,341 @@ private:
             arrow.state = enabled ? State_Enabled : State_None;
             arrow.palette.setColor(QPalette::ButtonText, text);
             proxy()->drawPrimitive(PE_IndicatorArrowRight, &arrow, painter, widget);
+        }
+    }
+
+    static void viewFrame(const QStyleOption *option, QPainter *painter, const QWidget *widget)
+    {
+        // A tree view's inner line stays white when it's disabled.
+        auto tree = qobject_cast<const QTreeView *>(widget);
+        const QBrush inner = tree && tree->rootIsDecorated()
+                                 ? option->palette.brush(QPalette::Active, QPalette::Base)
+                                 : option->palette.brush(QPalette::Base);
+        painter->save();
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(editBorder);
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->setPen(inner.color());
+        painter->drawRect(option->rect.adjusted(1, 1, -2, -2));
+        painter->restore();
+    }
+
+    // A header's section ([Header.HeaderItem]: 5 frames of 18x18, normal, hot, pressed ...,
+    // tiled within SizingMargins 8, 8, 3, 4): the text 9px in, or ending 6px before its end.
+    // Sorted, the text is 12px in, or ends 32px before its end, and the arrow, 9x5, is 9px
+    // after the text; pressed, the text moves 1px right and down.
+    // Its look and text are the same when disabled.
+    static constexpr int HeaderTextLeft = 9;
+    static constexpr int HeaderSortedLeft = 12;
+    static constexpr int HeaderTextRight = 6;
+    static constexpr int HeaderArrowRight = 32;
+
+    bool header(const QStyleOptionHeader *section, QPainter *painter) const
+    {
+        const QRect r = section->rect;
+        const bool enabled = section->state & State_Enabled;
+        const int index = !enabled                              ? 0
+                          : section->state & State_Sunken    ? 2
+                          : section->state & State_MouseOver ? 1
+                                                             : 0;
+        if (!luna::draw(painter, r, QStringLiteral("header"), index, 5, QMargins(8, 3, 8, 4), true))
+            return false;
+        const bool sorted = section->sortIndicator != QStyleOptionHeader::None;
+        const Qt::Alignment align = visualAlignment(section->direction, section->textAlignment);
+        QRect inside = r.adjusted(align & Qt::AlignRight ? HeaderTextRight
+                                  : sorted                 ? HeaderSortedLeft
+                                                           : HeaderTextLeft,
+                                  0,
+                                  -(sorted ? HeaderArrowRight : HeaderTextRight), 0);
+        painter->save();
+        painter->setClipRect(r, Qt::IntersectClip);
+        if (!section->icon.isNull()) {
+            section->icon.paint(painter, inside.x(), r.y() + (r.height() - ViewIcon) / 2, ViewIcon,
+                                ViewIcon);
+            inside.setLeft(inside.left() + ViewIcon + TreeIconGap);
+        }
+        QString text = section->text;
+        if (!text.contains(QLatin1Char('\n')))
+            text = section->fontMetrics.elidedText(text, Qt::ElideRight, inside.width());
+        const QSize size = section->fontMetrics.size(0, text);
+        int x = inside.x();
+        if (align & Qt::AlignRight)
+            x = inside.right() + 1 - size.width();
+        else if (align & Qt::AlignHCenter)
+            x = qMax(x, r.x() + (r.width() - size.width()) / 2);
+        const int shift = index == 2 ? 1 : 0;
+        painter->setPen(section->palette.color(QPalette::Active, QPalette::ButtonText));
+        painter->drawText(QRect(QPoint(x + shift, r.y() + (r.height() - size.height()) / 2 + shift),
+                                size),
+                          int(align & Qt::AlignHorizontal_Mask) | Qt::AlignTop | Qt::TextDontClip,
+                          text);
+        if (sorted) {
+            // Qt's SortDown is ascending, for which XP's arrow points up.
+            const bool up = section->sortIndicator == QStyleOptionHeader::SortDown;
+            const int left = x + size.width() + 9;
+            const int top = r.y() + (r.height() - 5) / 2;
+            for (int row = 0; row < 5; ++row) {
+                const int half = up ? row : 4 - row;
+                painter->fillRect(left + 4 - half, top + row, 2 * half + 1, 1,
+                                  section->palette.brush(QPalette::Dark));
+            }
+        }
+        painter->restore();
+        return true;
+    }
+
+    // Tree views (SysTreeView32, a QTreeView whose root is decorated) and list views with a
+    // header (SysListView32, one whose root isn't). A tree's levels are 19px apart, its rows
+    // 16px tall, its items' icons 3px into their level and labels 3px after them; a list's rows
+    // are 1px taller than their text or icon, its icons 4px in, with the label straight after.
+    static constexpr int TreeIndent = 19;
+    static constexpr int TreeItemX = 3;
+    static constexpr int TreeIconGap = 3;
+    static constexpr int TreeRowMin = 16;
+    static constexpr int ListItemX = 4;
+    // The text in its label (the selection), and the ends of a tree's and a list's label.
+    static constexpr int LabelTextX = 2;
+    static constexpr int TreeLabelRight = 5;
+    static constexpr int ListLabelRight = 6;
+    static constexpr int ViewIcon = 16;
+    static constexpr int ViewCheck = 13;
+
+    static bool listBox(const QAbstractItemView *view)
+    {
+        auto list = qobject_cast<const QListView *>(view);
+        return list && list->viewMode() == QListView::ListMode;
+    }
+
+    // Whether a view, or an editor in it, has the focus.
+    static bool viewFocused(const QAbstractItemView *view)
+    {
+        const QWidget *focus = view->window()->focusWidget();
+        return view->hasFocus() ||
+               (focus && focus->hasFocus() && view->isAncestorOf(focus));
+    }
+
+    // The column with the tree's branches, which is the one with icons and labels.
+    static bool treeColumn(const QTreeView *tree, const QModelIndex &index)
+    {
+        const int column = tree->treePosition();
+        return column < 0 ? tree->header()->visualIndex(index.column()) == 0
+                          : column == index.column();
+    }
+
+    // Where a tree's or list's cell puts its parts, left to right.
+    struct ViewCell {
+        QRect check, icon, label;
+        int right;  // the space after the text
+    };
+
+    static ViewCell viewCell(const QStyleOptionViewItem *item, const QTreeView *tree)
+    {
+        const bool decorated = tree->rootIsDecorated();
+        const bool first = treeColumn(tree, item->index);
+        const QRect r = item->rect;
+        ViewCell cell;
+        cell.right = decorated && first ? TreeLabelRight : ListLabelRight;
+        int x = r.x() + (decorated && first ? TreeItemX : ListItemX);
+        if (item->features & QStyleOptionViewItem::HasCheckIndicator) {
+            cell.check = QRect(x, r.y() + (r.height() - ViewCheck) / 2, ViewCheck, ViewCheck);
+            x += ViewCheck + TreeIconGap;
+        }
+        if (item->features & QStyleOptionViewItem::HasDecoration) {
+            const QSize size = item->decorationSize;
+            cell.icon = QRect(QPoint(x, r.y() + (r.height() - size.height()) / 2), size);
+            x += size.width() + (decorated ? TreeIconGap : 0);
+        }
+        cell.label = QRect(QPoint(x, r.y()), r.bottomRight());
+        return cell;
+    }
+
+    static bool plainText(const QStyleOptionViewItem *item)
+    {
+        return !(item->features & QStyleOptionViewItem::WrapText) &&
+               !item->text.contains(QChar::LineSeparator) &&
+               !item->text.contains(QLatin1Char('\n'));
+    }
+
+    static QSize viewItemSize(const QStyleOptionViewItem *item, const QTreeView *tree,
+                              const QSize &base)
+    {
+        QStyleOptionViewItem at(*item);
+        at.rect = QRect(0, 0, 1, 1);
+        const ViewCell cell = viewCell(&at, tree);
+        const QSize text = plainText(item) ? item->fontMetrics.size(0, item->text) : base;
+        const int icon = cell.icon.height();
+        const int height = tree->rootIsDecorated()
+                               ? qMax(qMax(TreeRowMin, icon), text.height() + 3) & ~1
+                               : qMax(icon, text.height()) + 1;
+        return {cell.label.x() + LabelTextX + text.width() + cell.right, height};
+    }
+
+    // The selection fills the label alone, or, where rows of several columns are selected, the
+    // row from the label on; it's grey while the view hasn't the focus.
+    void viewItem(const QStyleOptionViewItem *item, QPainter *painter, const QTreeView *tree) const
+    {
+        const bool decorated = tree->rootIsDecorated();
+        const bool rows = tree->selectionBehavior() == QAbstractItemView::SelectRows;
+        const bool wide = rows && item->viewItemPosition != QStyleOptionViewItem::OnlyOne;
+        const bool selected = item->state & State_Selected;
+        const bool focused = viewFocused(tree);
+        // A disabled list view's text stays black.
+        const bool enabled = item->state & State_Enabled || (!decorated && !tree->isEnabled());
+        const ViewCell cell = viewCell(item, tree);
+        const QRect r = item->rect;
+
+        painter->save();
+        painter->setClipRect(r, Qt::IntersectClip);
+        if (item->backgroundBrush.style() != Qt::NoBrush) {
+            painter->setBrushOrigin(r.topLeft());
+            painter->fillRect(r, item->backgroundBrush);
+        }
+
+        QString text = item->text;
+        const QRect room = cell.label.adjusted(LabelTextX, 0, -cell.right, 0);
+        const bool plain = plainText(item);
+        if (plain)
+            text = item->fontMetrics.elidedText(text, item->textElideMode, room.width());
+        const int width = plain ? item->fontMetrics.horizontalAdvance(text) : room.width();
+        QRect label = cell.label;
+        const bool first = treeColumn(tree, item->index);
+        if (!first)
+            label = r;
+        else if (!wide)
+            label.setWidth(qMin(label.width(), LabelTextX + width + cell.right));
+        label = visualRect(item->direction, r, label);
+        if (selected)
+            painter->fillRect(label, focused ? item->palette.brush(QPalette::Highlight)
+                                             : item->palette.brush(QPalette::Window));
+
+        if (cell.check.isValid()) {
+            QStyleOptionViewItem check(*item);
+            check.rect = visualRect(item->direction, r, cell.check);
+            check.state &= ~(State_HasFocus | State_Sunken | State_MouseOver);
+            check.state |= item->checkState == Qt::Checked            ? State_On
+                           : item->checkState == Qt::PartiallyChecked ? State_NoChange
+                                                                      : State_Off;
+            proxy()->drawPrimitive(PE_IndicatorItemViewItemCheck, &check, painter, tree);
+        }
+        if (cell.icon.isValid()) {
+            const QRect at = visualRect(item->direction, r, cell.icon);
+            const QIcon::State open = item->state & State_Open ? QIcon::On : QIcon::Off;
+            const QIcon::Mode mode = item->state & State_Enabled ? QIcon::Normal : QIcon::Disabled;
+            if (selected && focused && !decorated)
+                selectedIcon(painter, at, item, open);
+            else
+                item->icon.paint(painter, at, item->decorationAlignment, mode, open);
+        }
+
+        painter->setFont(item->font);
+        painter->setPen(!enabled ? item->palette.color(QPalette::Disabled, QPalette::Text)
+                        : selected && focused
+                            ? item->palette.color(QPalette::HighlightedText)
+                            : item->palette.color(QPalette::Active, QPalette::Text));
+        const Qt::Alignment align = visualAlignment(item->direction, item->displayAlignment);
+        const int height = plain ? item->fontMetrics.height() : room.height();
+        const QRect line = visualRect(item->direction, r,
+                                      QRect(room.x(), r.y() + (r.height() - height) / 2,
+                                            room.width(), height));
+        painter->drawText(line,
+                          int(align & Qt::AlignHorizontal_Mask) |
+                              (plain ? int(Qt::AlignTop) | Qt::TextSingleLine | Qt::TextDontClip
+                                     : int(Qt::AlignVCenter) | Qt::TextWordWrap),
+                          text);
+
+        // The focus rectangle, on the selection's edge: along a whole row, each cell draws its
+        // part of it.
+        const QModelIndex current = tree->currentIndex();
+        const bool here = rows ? current.row() == item->index.row() &&
+                                     current.parent() == item->index.parent()
+                               : current == item->index;
+        if (focused && here && current.isValid()) {
+            QRect edge = label;
+            if (wide) {
+                const bool begins = item->viewItemPosition == QStyleOptionViewItem::Beginning;
+                const bool ends = item->viewItemPosition == QStyleOptionViewItem::End;
+                const bool mirrored = item->direction == Qt::RightToLeft;
+                edge.adjust((mirrored ? ends : begins) ? 0 : -2, 0,
+                            (mirrored ? begins : ends) ? 0 : 2, 0);
+            }
+            // A selected tree item's has its dots on the other pixels, and black between them.
+            if (decorated && selected) {
+                const QRgb under = item->palette.color(QPalette::Highlight).rgb();
+                dottedEdge(painter, edge, QColor(under ^ 0xffffff), 1);
+                dottedEdge(painter, edge, Qt::black, 0);
+            } else {
+                xorFocusRect(painter, edge, Qt::white);
+            }
+        }
+        painter->restore();
+    }
+
+    // A selected icon with every other pixel the selection's colour (ILD_BLEND50).
+    static void selectedIcon(QPainter *painter, const QRect &at, const QStyleOptionViewItem *item,
+                             QIcon::State open)
+    {
+        QImage image(at.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter icon(&image);
+        item->icon.paint(&icon, image.rect(), item->decorationAlignment, QIcon::Normal, open);
+        icon.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+        const QColor blend = item->palette.color(QPalette::Highlight);
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = y % 2; x < image.width(); x += 2)
+                icon.fillRect(x, y, 1, 1, blend);
+        }
+        icon.end();
+        painter->drawImage(at.topLeft(), image);
+    }
+
+    // One level of a row's lines, dots on every other pixel from the row's top and from the
+    // level's middle, and its button ([TreeView.Glyph]: 9x9, closed then open). The middle is
+    // 9px into the level, 8px in a tree with icons.
+    static void treeBranch(const QStyleOption *option, QPainter *painter, const QTreeView *tree)
+    {
+        const QRect r = option->rect;
+        const bool mirrored = option->direction == Qt::RightToLeft;
+        const QModelIndex top = tree->model()->index(0, qMax(tree->treePosition(), 0),
+                                                     tree->rootIndex());
+        const int half = TreeItemX + (top.data(Qt::DecorationRole).isValid() ? 8 : 9);
+        const int x = mirrored ? r.right() - half : r.x() + half;
+        const int y = r.y() + r.height() / 2;
+        const int out = mirrored ? -1 : 1;
+        const bool sibling = option->state & State_Sibling;
+        const QBrush line = option->palette.brush(QPalette::Dark);
+        auto dot = [&](int dx, int dy) { painter->fillRect(dx, dy, 1, 1, line); };
+        bool first = false;
+        if (option->state & State_Item)
+            first = tree->visualRect(top).y() == r.y();
+        for (int dy = r.y(); dy <= r.bottom(); dy += 2) {
+            if (dy < y ? !first && (sibling || option->state & State_Item) : dy > y && sibling)
+                dot(x, dy);
+        }
+        if (!(option->state & State_Item)) {
+            if (sibling && (y - r.y()) % 2 == 0)
+                dot(x, y);
+            return;
+        }
+        if (first && !sibling) {
+            // A lone root has no lines but a dot before its button.
+            dot(x - 5 * out, y);
+        } else {
+            for (int dx = 0; dx < TreeIndent + TreeItemX - half; dx += 2)
+                dot(x + dx * out, y);
+        }
+        if (option->state & State_Children) {
+            const QRect button(x - 4, y - 4, 9, 9);
+            const int open = option->state & State_Open ? 1 : 0;
+            const QImage glyph = luna::frame(QStringLiteral("tree-button"), open, 2);
+            if (!glyph.isNull()) {
+                painter->drawImage(button.topLeft(), glyph);
+                return;
+            }
+            painter->fillRect(button, line);
+            painter->fillRect(button.adjusted(1, 1, -1, -1), option->palette.base());
+            painter->fillRect(x - 2, y, 5, 1, option->palette.text());
+            if (!open)
+                painter->fillRect(x, y - 2, 1, 5, option->palette.text());
         }
     }
 

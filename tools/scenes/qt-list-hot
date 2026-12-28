@@ -1,0 +1,13 @@
+# As qt-list, with the pointer on the first list's first header, which is hot.
+xp probe controls list
+vm run qt-test controls list
+sleep 2
+both move 700 560
+sleep 0.5
+xp move 180 155
+vm move 312 236
+sleep 1
+diff header 113 139 60 24 --at 245,220
+diff rest 200 139 103 24 --at 332,220
+undo xp probe controls list close
+undo vm kill qt-test

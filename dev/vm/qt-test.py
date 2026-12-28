@@ -3,9 +3,9 @@
 
   qt-test find       Notepad's Find dialog, opened with Ctrl+F on "Hello"
   qt-test notepad    Notepad's window: its menu bar over an empty text edit
-  qt-test controls [combo|tabs|spin|sliders]
-                     scroll bars and progress bars, or combo boxes, tab widgets, spin boxes
-                     or sliders, as xp.sh probe controls [...] opens
+  qt-test controls [combo|tabs|spin|sliders|list|tree]
+                     scroll bars and progress bars, or combo boxes, tab widgets, spin boxes,
+                     sliders, list views or tree views, as xp.sh probe controls [...] opens
   qt-test settings   print the fonts, palette and style the session gives Qt programs
 
 Run it in the test VM's session with dev/vm/ctl run qt-test ...; nix/vm.nix wraps it with
@@ -18,13 +18,18 @@ import sys
 from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QAction,
+    QColor,
     QFont,
     QFontMetrics,
     QGuiApplication,
+    QIcon,
     QKeySequence,
+    QPainter,
     QPalette,
+    QPixmap,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -32,6 +37,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMainWindow,
     QPlainTextEdit,
     QProgressBar,
@@ -41,6 +47,8 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QWidget,
 )
 
@@ -53,6 +61,8 @@ if args not in (
     ["controls", "tabs"],
     ["controls", "spin"],
     ["controls", "sliders"],
+    ["controls", "list"],
+    ["controls", "tree"],
     ["settings"],
 ):
     sys.exit(__doc__.strip())
@@ -289,6 +299,107 @@ def slider_controls():
     return win
 
 
+def square_icon():
+    """probe.c's icon: a 14x14 square in 16x16."""
+    pixmap = QPixmap(16, 16)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.fillRect(1, 1, 14, 14, QColor(0, 128, 128))
+    painter.end()
+    return QIcon(pixmap)
+
+
+def list_controls():
+    # As probe.c's list set: list views with a header, the first with single cells selected,
+    # as a list view's labels, the third with rows and icons, focused; and a list box.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    names = ["Hello", "World", "Notepad", "Calculator"]
+    sizes = ["1 KB", "24 KB", "66 KB", "112 KB"]
+    right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+    items = []
+    for x, y, w, h, icons, disabled in [
+        (10, 10, 190, 75, False, False),
+        (210, 10, 110, 75, False, True),
+        (10, 95, 190, 70, True, False),
+    ]:
+        view = QTreeWidget()
+        view.setRootIsDecorated(False)
+        view.setColumnCount(1 if disabled else 2)
+        view.setHeaderLabels(["Name", "Size"][: view.columnCount()])
+        view.header().setStretchLastSection(False)
+        view.header().setSectionsClickable(True)
+        view.header().resizeSection(0, 80)
+        if not disabled:
+            view.header().resizeSection(1, 60)
+            view.headerItem().setTextAlignment(1, right)
+        view.header().setSortIndicatorShown(True)
+        order = Qt.SortOrder.DescendingOrder if icons else Qt.SortOrder.AscendingOrder
+        view.header().setSortIndicator(1 if icons else 0, order)
+        for name, size in list(zip(names, sizes))[: 4 if icons else 3]:
+            item = QTreeWidgetItem([name, size])
+            item.setTextAlignment(1, right)
+            if icons:
+                item.setIcon(0, square_icon())
+            view.addTopLevelItem(item)
+        if not icons:
+            view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        view.setCurrentItem(view.topLevelItem(1), 0)
+        view.setEnabled(not disabled)
+        items.append((view, x, y, w, h))
+    box = QListWidget()
+    box.addItems(names)
+    box.setCurrentRow(1)
+    items.append((box, 210, 95, 110, 70))
+    place(win, items)
+    items[2][0].setFocus()
+    return win
+
+
+def tree_controls():
+    # As probe.c's tree set: the second with icons, focused; the disabled one with a lone item.
+    win = QWidget()
+    win.setWindowTitle("Controls")
+    win.setFixedSize(330, 175)
+    nodes = [
+        ("Desktop", 0, True),
+        ("My Documents", 1, False),
+        ("My Music", 2, False),
+        ("My Computer", 1, True),
+        ("Local Disk", 2, False),
+        ("Control Panel", 2, False),
+        ("Recycle Bin", 1, False),
+        ("Network", 0, False),
+    ]
+    items = []
+    for x, y, w, h, icons, disabled in [
+        (10, 10, 140, 118, False, False),
+        (160, 10, 160, 118, True, False),
+        (10, 138, 140, 27, False, True),
+    ]:
+        view = QTreeWidget()
+        view.setHeaderHidden(True)
+        parents = [view.invisibleRootItem()]
+        made = []
+        for name, depth, _ in nodes[: 2 if disabled else None]:
+            item = QTreeWidgetItem([name])
+            if icons:
+                item.setIcon(0, square_icon())
+            parents[depth].addChild(item)
+            parents[depth + 1 :] = [item]
+            made.append(item)
+        if not disabled:
+            for item, (_, _, expanded) in zip(made, nodes):
+                item.setExpanded(expanded)
+        view.setCurrentItem(made[0 if disabled else 1])
+        view.setEnabled(not disabled)
+        items.append((view, x, y, w, h))
+    place(win, items)
+    items[1][0].setFocus()
+    return win
+
+
 def progress(value, orientation=Qt.Orientation.Horizontal):
     bar = QProgressBar()
     bar.setOrientation(orientation)
@@ -334,6 +445,8 @@ if args[1:]:
         "tabs": tab_controls,
         "spin": spin_controls,
         "sliders": slider_controls,
+        "list": list_controls,
+        "tree": tree_controls,
     }[args[1]]()
 else:
     win = {"find": find, "notepad": notepad, "controls": controls}[args[0]]()

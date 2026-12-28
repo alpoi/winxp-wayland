@@ -59,6 +59,8 @@ QPalette xpPalette()
     }
     for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
         p.setColor(QPalette::Disabled, role, shadow);
+    // Disabled edits, lists and trees are the dialog's colour.
+    p.setColor(QPalette::Disabled, QPalette::Base, face);
     return p;
 }
 

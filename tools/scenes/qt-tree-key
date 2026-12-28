@@ -1,0 +1,16 @@
+# As qt-tree, after a click on the focused tree's first label, the pointer moved away, and the
+# selection moved with the keyboard to an item two levels in.
+xp probe controls tree
+vm run qt-test controls tree
+sleep 2
+xp click 325 149
+vm click 457 230
+sleep 0.5
+both move 700 560
+both key down
+both key down
+both key down
+sleep 1
+diff tree 263 139 160 118 --at 395,220
+undo xp probe controls tree close
+undo vm kill qt-test

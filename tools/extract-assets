@@ -572,7 +572,10 @@ else
     "BLUE_TRACKBARUP13_BMP=slider-up.png --transparent f2f1e7" \
     "BLUE_TRACKBARDOWN13_BMP=slider-down.png --transparent f2f1e7" \
     "BLUE_TRACKBARLEFT13_BMP=slider-left.png --transparent f2f1e7" \
-    "BLUE_TRACKBARRIGHT13_BMP=slider-right.png --transparent f2f1e7"
+    "BLUE_TRACKBARRIGHT13_BMP=slider-right.png --transparent f2f1e7" \
+    "BLUE_LISTVIEWHEADER_BMP=header.png --transparent ff0000" \
+    "BLUE_LISTVIEWHEADERBACKGROUND_BMP=header-background.png" \
+    "BLUE_TREEEXPANDCOLLAPSE_BMP=tree-button.png"
   do
     save_luna "$QT_DIR" "$entry"
   done
