@@ -28,6 +28,7 @@ mod own_names;
 mod popup_menu;
 mod properties;
 mod recent;
+mod recycle_bin;
 mod rename_box;
 mod shortcut;
 mod shortcut_wizard;

@@ -1,0 +1,10 @@
+# The Recycle Bin's menu while it holds something: Empty Recycle Bin isn't grayed.
+include bin-files
+xp click 40 20 right
+vm click 200 182 right
+sleep 1
+both move 500 500
+sleep 0.3
+diff menu 40 20 131 109 --at 200,182
+undo both key esc
+undo sleep 0.5

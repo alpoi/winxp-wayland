@@ -18,7 +18,7 @@ use gtk::{gio, glib};
 
 use crate::file_progress::{Dialog, Kind, PER_FILE, Progress};
 use crate::message_box::{self, Answer, Deleted, Details, Question};
-use crate::{clock, desktop};
+use crate::{clock, desktop, recycle_bin};
 
 /// What to do with files, and the folder they go to.
 #[derive(Clone)]
@@ -304,7 +304,7 @@ impl Running {
             Job::Copy(dir) => self.place(file, &found, dir, true).await,
             Job::Move(dir) => self.place(file, &found, dir, false).await,
             job => {
-                let bin = matches!(job, Job::Recycle).then(desktop::bin_icon);
+                let bin = matches!(job, Job::Recycle).then(recycle_bin::icon);
                 let what = Deleted::ReadOnly { name };
                 if found.read_only
                     && !self
@@ -442,7 +442,7 @@ fn tree_weight(file: &gio::File, bytes: bool, progress: &Progress) -> u64 {
 const NONE: Option<&gio::Cancellable> = None;
 const NOFOLLOW: gio::FileQueryInfoFlags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
 
-fn base_name(file: &gio::File) -> String {
+pub fn base_name(file: &gio::File) -> String {
     file.basename()
         .map_or_else(|| file.uri().into(), |b| b.to_string_lossy().into_owned())
 }
@@ -633,6 +633,61 @@ fn delete_tree(file: &gio::File, verb: &'static str, progress: &Progress) -> Res
     }
     file.delete(NONE).map_err(failed)?;
     progress.done.fetch_add(PER_FILE, Relaxed);
+    Ok(())
+}
+
+/// An item of the Recycle Bin.
+#[derive(Clone)]
+pub struct Recycled {
+    /// In `trash:///`.
+    pub item: gio::File,
+    /// Where the trash keeps it, if it's a folder.
+    pub folder: Option<gio::File>,
+}
+
+/// Delete the Recycle Bin's items for good, as `run` does a job. One thread does them all, and
+/// asks gvfs nothing more of each: with a thousand items, every question adds up.
+pub async fn empty(owner: &gtk::Window, items: Vec<Recycled>, started: Instant) {
+    let progress = Arc::new(Progress::default());
+    let dialog = Dialog::new(owner, Kind::Empty, progress.clone(), started);
+    let emptied = gio::spawn_blocking(move || expunge(&items, &progress)).await;
+    if let Ok(Err(Stop::Failed(failure))) = emptied {
+        dialog
+            .over(async |owner| {
+                message_box::file_error_shown(owner, failure.title, &failure.text).await;
+            })
+            .await;
+    }
+}
+
+/// gvfs deletes items whole, saying nothing of how far it is, so what a folder holds goes first,
+/// from where it's kept. What can't go that way, as from a read-only folder, is left to gvfs,
+/// which can.
+fn expunge(items: &[Recycled], progress: &Progress) -> Result<(), Stop> {
+    let weights: Vec<u64> = items
+        .iter()
+        .map(|item| {
+            let folder = item.folder.as_ref();
+            folder.map_or(PER_FILE, |folder| tree_weight(folder, false, progress))
+        })
+        .collect();
+    progress.total.store(weights.iter().sum(), Relaxed);
+    let mut before = 0;
+    for (Recycled { item, folder }, weight) in items.iter().zip(weights) {
+        let held = folder.as_ref().and_then(|folder| children(folder).ok());
+        for child in held.unwrap_or_default() {
+            if let Err(Stop::Cancelled) = delete_tree(&child, "delete", progress) {
+                return Err(Stop::Cancelled);
+            }
+        }
+        if progress.cancel.is_cancelled() {
+            return Err(Stop::Cancelled);
+        }
+        item.delete(NONE).map_err(|e| stop("delete", item, &e))?;
+        // Whatever gvfs did of it too.
+        before += weight;
+        progress.done.store(before, Relaxed);
+    }
     Ok(())
 }
 

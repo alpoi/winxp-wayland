@@ -10,7 +10,7 @@ Xwayland always runs, held by `winxp-xembed`, whose XSETTINGS make GTK 3 program
 
 ### sounds
 
-- **build** The shell plays the session's sounds itself, naming the `winxp` theme, in place of `canberra-gtk-play` (autostart's, and message boxes'), so they depend on neither GTK 3 nor GSettings.
+- **build** The shell plays the session's sounds itself, naming the `winxp` theme, in place of `canberra-gtk-play` (autostart's, message boxes' and the Recycle Bin's), so they depend on neither GTK 3 nor GSettings.
 - **build** The Shutdown sound on log off, as XP; ours plays nothing.
 - **build** The other events: shutdown, device and battery.
 

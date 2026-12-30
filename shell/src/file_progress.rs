@@ -76,6 +76,8 @@ pub enum Kind {
     Move,
     Copy,
     Recycle,
+    /// The Recycle Bin's items, for good.
+    Empty,
     Delete,
 }
 
@@ -84,7 +86,7 @@ impl Kind {
         match self {
             Kind::Move => "Moving...",
             Kind::Copy => "Copying...",
-            Kind::Recycle | Kind::Delete => "Deleting...",
+            Kind::Recycle | Kind::Empty | Kind::Delete => "Deleting...",
         }
     }
 
@@ -93,6 +95,7 @@ impl Kind {
             Kind::Move => "move",
             Kind::Copy => "copy",
             Kind::Recycle => "recycle",
+            Kind::Empty => "empty",
             Kind::Delete => "delete",
         }
     }
@@ -202,7 +205,8 @@ impl Inner {
             .lock()
             .expect("no panic while it's held")
             .clone();
-        if *parts.at.borrow() != at {
+        // Emptying the Recycle Bin, it names no files.
+        if !matches!(self.kind, Kind::Empty) && *parts.at.borrow() != at {
             let shorten = |text: &str, width| shorten(&parts.name, text, width);
             parts.name.set_text(&shorten(&at.name, 354));
             parts.folders.set_text(&match &at.to {
@@ -237,7 +241,7 @@ impl Inner {
         window.add_css_class("file-progress");
         let fixed = gtk::Fixed::new();
         fixed.set_size_request(375, 137);
-        let frames = luna::animation(self.kind.animation(), 272, 60);
+        let frames = luna::animation(self.kind.animation(), 60);
         if let Some(first) = frames.first() {
             let picture = gtk::Picture::for_paintable(first);
             picture.set_can_shrink(false);
@@ -263,6 +267,9 @@ impl Inner {
             label
         };
         let (name, folders, left) = (label(62.0), label(78.0), label(120.0));
+        if matches!(self.kind, Kind::Empty) {
+            name.set_text("Emptying the Recycle Bin");
+        }
 
         let track = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         track.add_css_class("track");

@@ -1,0 +1,20 @@
+# Empty Recycle Bin on a lone item, a folder: XP asks about it as a file.
+include message-box-files
+xp drag 40 100 40 20
+vm drag 40 20 200 182
+sleep 1
+both move 400 420
+sleep 0.3
+xp click 40 20 right
+vm click 200 182 right
+sleep 1
+xp click 90 65
+vm move 249 227
+vm click 250 227
+sleep 1.5
+both move 500 500
+sleep 0.3
+diff client 193 229 413 108
+undo both move 468 314
+undo both click 469 315
+undo sleep 1

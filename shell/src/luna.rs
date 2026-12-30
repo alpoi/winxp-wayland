@@ -28,8 +28,8 @@ pub fn start_flag() -> Option<PathBuf> {
 }
 
 /// The frames of the progress dialog's animation of a job (file_progress.rs), stacked by
-/// extract-assets, `height` tall and cut to `width`. None if not extracted.
-pub fn animation(job: &str, width: i32, height: i32) -> Vec<gdk::Texture> {
+/// extract-assets, `height` tall. None if not extracted.
+pub fn animation(job: &str, height: i32) -> Vec<gdk::Texture> {
     let Some(strip) =
         dir().and_then(|d| gdk::Texture::from_filename(d.join(format!("file-{job}.png"))).ok())
     else {
@@ -43,8 +43,7 @@ pub fn animation(job: &str, width: i32, height: i32) -> Vec<gdk::Texture> {
         .chunks_exact(stride * height as usize)
         .map(|frame| {
             let frame = glib::Bytes::from(frame);
-            gdk::MemoryTexture::new(width.min(strip.width()), height, format, &frame, stride)
-                .upcast()
+            gdk::MemoryTexture::new(strip.width(), height, format, &frame, stride).upcast()
         })
         .collect()
 }

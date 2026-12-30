@@ -1,0 +1,45 @@
+# The progress dialog while the Recycle Bin is emptied: XP's of Wxyz, which holds 21000 files, on
+# a slowed disk; ours, which would go too fast, of 16000 items, put where gvfs keeps them. Its animation, blocks and time left depend on the moment, as copy-progress's, so
+# only its text and the bar's end are compared.
+include message-box-files
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop\Wxyz & md q & (for /l %i in (1,1,1500) do @echo a>q\f%i) & for /l %i in (1,1,13) do xcopy /q /i q d%i'
+xp key ret
+vm run sh -c 'cd ~/.local/share/Trash && for i in $(seq 16000); do printf "[Trash Info]\nPath=/tmp/f$i\nDeletionDate=2026-12-30T17:00:00\n" > info/f$i.trashinfo; echo a > files/f$i; done'
+sleep 14
+xp drag 40 100 40 20
+sleep 1
+both move 400 420
+sleep 0.3
+xp click 40 20 right
+vm click 200 182 right
+sleep 1
+xp click 90 65
+vm move 249 227
+vm click 250 227
+sleep 1.5
+xp throttle 1000000
+xp click 469 315
+vm move 456 330
+vm click 457 331
+both move 500 500
+sleep 3
+diff title 33 36 300 22
+diff text 44 122 354 36
+diff bar-end 250 162 85 17
+diff cancel 336 164 60 23
+undo both key esc
+undo xp throttle off
+undo sleep 1
+undo xp click 40 20 right
+undo vm click 200 182 right
+undo sleep 1
+undo xp click 90 65
+undo vm move 249 227
+undo vm click 250 227
+undo sleep 1.5
+undo xp click 469 315
+undo vm move 456 330
+undo vm click 457 331
+undo sleep 4

@@ -1,0 +1,15 @@
+# Empty Recycle Bin on two files.
+include bin-files
+xp click 40 20 right
+vm click 200 182 right
+sleep 1
+xp click 90 65
+vm move 249 227
+vm click 250 227
+sleep 1.5
+both move 500 500
+sleep 0.3
+diff client 193 245 413 110
+undo both move 552 330
+undo both click 551 331
+undo sleep 0.5

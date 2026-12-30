@@ -45,6 +45,7 @@ SOUNDS=(
   "battery-low=Windows XP Battery Low.wav"
   "battery-caution=Windows XP Battery Critical.wav"
   "menu-click=start.wav"
+  "trash-empty=Windows XP Recycle.wav"
 )
 FONTS=(tahoma.ttf tahomabd.ttf micross.ttf arial.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
 # "Installed name=name on the CD". The CD has JPEGs under short names; an installed XP has
@@ -657,7 +658,7 @@ else
   # The progress dialog of copying, moving and deleting files (shell/src/file_progress.rs): its
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
   shell32="$(find_file shell32.dll)"
-  for piece in "160 move" "161 copy" "162 recycle" "164 delete"; do
+  for piece in "160 move" "161 copy" "162 recycle" "163 empty" "164 delete"; do
     read -r name out <<< "$piece"
     if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" avi "$shell32" "$name" "$LUNA_DIR/file-$out.png" >/dev/null 2>&1; then
       echo "  ok      file-$out.png"

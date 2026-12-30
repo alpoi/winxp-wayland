@@ -8,15 +8,17 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [desktop-item-menus](plan/desktop.md#desktop-item-menus): Open With, Send To, Empty Recycle Bin, each type's verbs
-2. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
-3. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show
-4. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-5. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-6. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-7. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-8. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-9. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [desktop-open-with](plan/desktop.md#desktop-open-with): Open With, Send To, each type's verbs, Run as and Pin to Start menu
+2. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
+3. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
+4. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
+5. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
+6. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+7. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+8. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+9. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+10. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+11. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

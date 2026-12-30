@@ -1,0 +1,21 @@
+# Not a scene of its own: message-box-files' a and b dropped on the Recycle Bin, for the scenes
+# that empty it: at 40,20 in XP and 200,182 in ours. Both start empty.
+include message-box-files
+xp drag 40 180 40 20
+vm drag 40 100 200 182
+sleep 1
+xp drag 40 260 40 20
+vm drag 40 180 200 182
+sleep 1
+both move 400 420
+sleep 0.3
+undo xp click 40 20 right
+undo vm click 200 182 right
+undo sleep 1
+undo xp click 90 65
+undo vm move 249 227
+undo vm click 250 227
+undo sleep 1.5
+undo both move 458 330
+undo both click 457 331
+undo sleep 1

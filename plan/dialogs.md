@@ -30,6 +30,8 @@ Needs: `balloon-tips`
 ## Accepted
 
 - **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them.
+- XP's first box opened by a key after Explorer starts lacks the focus rectangle on its button, though it underlines the access keys; the later ones have it, as all of ours (scenes `delete-for-good*`, played alone).
+- Yes's and No's corners in the boxes about one file, and the progress dialog's Cancel's, in one pixel column each: up to 59 levels on 35 pixels.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).
 - Turn Off's title's glyphs (FreeType against GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.

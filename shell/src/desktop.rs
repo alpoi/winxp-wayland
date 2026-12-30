@@ -39,6 +39,7 @@ use crate::file_ops::{self, Job};
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
+use crate::recycle_bin;
 use crate::rename_box::RenameBox;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
 use crate::shortcut_wizard;
@@ -62,7 +63,6 @@ const RECYCLE_BIN: &str = "/Recycle Bin";
 
 /// What's read of the desktop folder's files.
 pub const LISTED: &str = "standard::*,time::modified,time::modified-usec";
-const TRASH: &str = "trash:///";
 
 /// Where files dropped or pasted on an icon go.
 #[derive(Clone)]
@@ -1316,7 +1316,7 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
 /// XP does, and Paste on what takes files while the clipboard holds some. A shortcut's has the
 /// items of what it leads to above a file's. Open, Explore, Cut, Copy, Paste, Create Shortcut,
-/// Delete (to the Recycle Bin) and Rename work; the rest are still to come.
+/// Delete (to the Recycle Bin), Rename and Empty Recycle Bin work; the rest are still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1392,6 +1392,18 @@ fn icon_menu(
         let (area, state) = (area.clone(), state.clone());
         Box::new(move || create_shortcuts(&area, &mut state.borrow_mut()))
     });
+    let empty_bin = || {
+        let area = area.clone();
+        item(
+            "Empty Recycle _Bin",
+            recycle_bin::is_full(),
+            Box::new(move || {
+                if let Some(window) = area.root().and_downcast::<gtk::Window>() {
+                    glib::spawn_future_local(async move { recycle_bin::empty(&window).await });
+                }
+            }),
+        )
+    };
     let mut entries = vec![open];
     match s.items[i].key.as_str() {
         MY_DOCUMENTS => entries.extend(
@@ -1418,7 +1430,7 @@ fn icon_menu(
             rename,
         ]),
         RECYCLE_BIN => {
-            entries.extend([explore, off("Empty Recycle _Bin")]);
+            entries.extend([explore, empty_bin()]);
             if let Some(paste) = paste_here {
                 entries.extend([Entry::Separator, paste]);
             }
@@ -1439,7 +1451,7 @@ fn icon_menu(
                     off("D_isconnect Network Drive..."),
                 ]),
                 (Some(Target::Trash), _) => {
-                    entries.extend([explore, off("Empty Recycle _Bin")]);
+                    entries.extend([explore, empty_bin()]);
                 }
                 (Some(Target::Folder(_)), _) => {
                     entries.extend([explore, off("S_earch...")]);
@@ -1516,7 +1528,9 @@ fn add_band(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
 /// Reload the icons when the desktop folder or the Recycle Bin changes.
 fn watch(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     let mut monitors = Vec::new();
-    for dir in [desktop_dir(), trash_dir()] {
+    // Of the Recycle Bin only its icon shows, and emptying it changes it once an item: those
+    // changes are read together, not to hold up the emptying.
+    for (dir, together) in [(desktop_dir(), false), (recycle_bin::dir(), true)] {
         match dir.monitor_directory(
             gio::FileMonitorFlags::WATCH_MOVES,
             None::<&gio::Cancellable>,
@@ -1524,9 +1538,21 @@ fn watch(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
             Ok(monitor) => {
                 let area = area.downgrade();
                 let state = Rc::downgrade(state);
-                monitor.connect_changed(move |_, _, _, _| {
+                let read = move || {
                     if let (Some(area), Some(state)) = (area.upgrade(), state.upgrade()) {
                         reload(&area, &mut state.borrow_mut());
+                    }
+                };
+                let waiting = Rc::new(std::cell::Cell::new(false));
+                monitor.connect_changed(move |_, _, _, _| {
+                    if !together {
+                        read();
+                    } else if !waiting.replace(true) {
+                        let (read, waiting) = (read.clone(), waiting.clone());
+                        glib::timeout_add_local_once(Duration::from_millis(50), move || {
+                            waiting.set(false);
+                            read();
+                        });
                     }
                 });
                 monitors.push(monitor);
@@ -1549,35 +1575,6 @@ pub fn desktop_dir() -> gio::File {
     let path = glib::user_special_dir(glib::UserDirectory::Desktop)
         .unwrap_or_else(|| glib::home_dir().join("Desktop"));
     gio::File::for_path(path)
-}
-
-/// The Recycle Bin's icon, empty or full.
-pub fn bin_icon() -> &'static str {
-    if trash_full() {
-        "user-trash-full"
-    } else {
-        "user-trash"
-    }
-}
-
-/// gvfs's Recycle Bin: every drive's trash, not only the home folder's.
-fn trash_dir() -> gio::File {
-    gio::File::for_uri(TRASH)
-}
-
-/// Whether the Recycle Bin holds anything, as gvfs counts it.
-fn trash_full() -> bool {
-    match trash_dir().query_info(
-        "trash::item-count",
-        gio::FileQueryInfoFlags::NONE,
-        None::<&gio::Cancellable>,
-    ) {
-        Ok(info) => info.attribute_uint32("trash::item-count") > 0,
-        Err(e) => {
-            log!("cannot count trash:///: {e}");
-            false
-        }
-    }
 }
 
 /// Read the icons again, keeping the selection, the focus and a drag on the same ones.
@@ -1649,8 +1646,8 @@ fn items() -> Vec<Item> {
         Item {
             key: RECYCLE_BIN.into(),
             name: "Recycle Bin".into(),
-            icon: themed(bin_icon()),
-            open: Open::Uri(TRASH.into()),
+            icon: themed(recycle_bin::icon()),
+            open: Open::Uri(recycle_bin::URI.into()),
             folder: true,
             shortcut: None,
             place: Some(RECYCLE_BIN),
@@ -1698,8 +1695,8 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
             DesktopEntry::Program(app) => {
                 (Open::App(app.clone()), Target::Program(app), None, icon)
             }
-            DesktopEntry::Link { uri, .. } if uri == TRASH => {
-                let icon = themed(bin_icon());
+            DesktopEntry::Link { uri, .. } if uri == recycle_bin::URI => {
+                let icon = themed(recycle_bin::icon());
                 (Open::Uri(uri), Target::Trash, Some(RECYCLE_BIN), icon)
             }
             DesktopEntry::Link { uri, .. } => (Open::Uri(uri), Target::Nowhere, None, icon),
@@ -2556,7 +2553,7 @@ fn sources(state: &State) -> Vec<Source> {
             source(item).map(Source::File).or_else(|| {
                 let (icon, uri) = match item.key.as_str() {
                     MY_COMPUTER => ("computer", "file:///"),
-                    RECYCLE_BIN => ("user-trash", TRASH),
+                    RECYCLE_BIN => ("user-trash", recycle_bin::URI),
                     _ => return None,
                 };
                 let name = item.name.clone();
@@ -2681,7 +2678,7 @@ fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
         .into_iter()
         .filter_map(|i| Some((&state.items[i], state.items[i].file.clone()?)))
         .collect();
-    let bin = (!for_good).then(bin_icon);
+    let bin = (!for_good).then(recycle_bin::icon);
     let files: Vec<gio::File> = selected.iter().map(|(_, file)| file.clone()).collect();
     let several = files.len();
     let (name, folder) = match selected.first() {

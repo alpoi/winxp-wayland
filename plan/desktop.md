@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -11,19 +11,22 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Moving or deleting a folder that holds read-only files (ours: without asking about them).
 - **check** Deleting what no Recycle Bin can take, as on a drive without one (ours: the system's error).
 - **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
+- **check** What XP says when something in the Recycle Bin can't be deleted (ours: the error for a file, then the sound for emptying it).
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
-### desktop-item-menus
+### desktop-open-with
 
-- **build** Undo, with Ctrl+Z, and in the desktop's menu after copying, moving, renaming or deleting ("Undo Copy").
-- **build** Empty Recycle Bin. XP asks "Are you sure you want to delete all of the items in the Recycle Bin?" in the box for deleting several, also when it holds one.
-- **check** The progress dialog while the Recycle Bin is emptied: shell32 has an animation of its own for it, 163 (ours has the four for the other jobs).
-- **fix** The question about several files: XP writes a thousand and more with a separator ("these 1,178 items").
 - **build** Open With and Send To, with their submenus.
 - **build** XP's verbs for a file's type (a text file's Print and Edit).
-- **build** Delete on My Documents and My Computer, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
 - **build** Run as and Pin to Start menu, for a program's shortcut (ours: grayed).
+
+### desktop-undo
+
+- **build** Undo, with Ctrl+Z, and in the desktop's menu after copying, moving, renaming or deleting ("Undo Copy").
+
+### desktop-item-menus
+
 - **fix** The menu for My Computer, the Recycle Bin and a folder selected together, the focus on My Computer: XP's has their common items (Open, Explore, Search, Manage, Create Shortcut, Properties), ours is My Computer's (scene `desktop-menu-key-first`).
 - **check** The menu for other mixed selections.
 - **check** How XP draws a disabled owner-drawn item.
@@ -44,6 +47,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ### desktop-view-options
 
+- **build** Delete on My Documents and My Computer, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
 - **build** Arrange Icons By's Align to Grid and Show Desktop Icons.
 - **ask** XP shows only the Recycle Bin by default; ours shows My Documents and My Computer too. Follow XP, and build its Customize Desktop dialog to turn them on?
 - **ask** Lock Web Items and Run Desktop Cleanup Wizard: build them, or leave them disabled?
@@ -115,4 +119,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **The progress dialog:**
   - The time left can be 5 or 10 seconds off XP's, and moves on after a question where XP's stayed: XP's way of averaging the speed isn't known, only that it follows it slowly.
   - An empty file counts as 32 KB in the bar, found from which file each block came at: the blocks at the end of 1500 of them can be one off.
+  - While the Recycle Bin is emptied, XP's appears later the slower the disk: 1.6 s after Yes at 1 MB/s, 7.3 s at 400 KB/s. Ours always after 1 s.
+  - The Recycle Bin's items go through gvfs, a program of its own, at about 0.5 ms each (1200 in 0.56 s, 0.46 of it gvfs's); XP's 1500 within 0.1 s. So from about 2000 on, ours shows the dialog where XP's is done.
   - XP sometimes blanks a line for a moment between two files, and draws the dialog's first 70ms with an inactive title bar.

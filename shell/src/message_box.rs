@@ -321,10 +321,18 @@ fn answer_later<T: 'static>() -> (impl FnOnce(T) + 'static, impl Future<Output =
 
 /// What's asked about before it's deleted.
 pub enum Deleted<'a> {
-    File { name: &'a str },
-    ReadOnly { name: &'a str },
-    Folder { name: &'a str },
+    File {
+        name: &'a str,
+    },
+    ReadOnly {
+        name: &'a str,
+    },
+    Folder {
+        name: &'a str,
+    },
     Several(usize),
+    /// All that's in the Recycle Bin, once it's a hundred items: up to 99 are `Several`.
+    All,
 }
 
 /// How a file shows in the question about replacing it: its icon, and its size and date.
@@ -364,7 +372,7 @@ impl Question<'_> {
             Question::Delete { what, .. } => match what {
                 Deleted::File { .. } | Deleted::ReadOnly { .. } => "Confirm File Delete",
                 Deleted::Folder { .. } => "Confirm Folder Delete",
-                Deleted::Several(_) => "Confirm Multiple File Delete",
+                Deleted::Several(_) | Deleted::All => "Confirm Multiple File Delete",
             },
             Question::Move { .. } => "Confirm File Move",
             Question::ReplaceFile { .. } => "Confirm File Replace",
@@ -412,12 +420,17 @@ impl Question<'_> {
                             "all its contents"
                         }
                     ),
-                    Deleted::Several(n) if bin => {
-                        format!("Are you sure you want to send these {n} items to the Recycle Bin?")
-                    }
-                    Deleted::Several(n) => {
-                        format!("Are you sure you want to delete these {n} items?")
-                    }
+                    Deleted::Several(n) if bin => format!(
+                        "Are you sure you want to send these {} items to the Recycle Bin?",
+                        thousands(*n)
+                    ),
+                    Deleted::Several(n) => format!(
+                        "Are you sure you want to delete these {} items?",
+                        thousands(*n)
+                    ),
+                    Deleted::All => "Are you sure you want to delete all of the items in the \
+                                     Recycle Bin?"
+                        .to_owned(),
                 }
             }
             Question::Move { name } => format!(
@@ -450,7 +463,7 @@ impl Question<'_> {
         // The client area's size, the text's place and width, and the buttons' row.
         let (id, (width, height), text, first, row) = match self {
             Question::Delete { what, .. } => match what {
-                Deleted::Several(_) => {
+                Deleted::Several(_) | Deleted::All => {
                     return Layout {
                         id: "winxp-confirm-several",
                         width: 413,
@@ -546,7 +559,7 @@ pub enum Answer {
 pub async fn ask(owner: &gtk::Window, question: Question<'_>, several: bool) -> Answer {
     let several = match question {
         Question::Delete {
-            what: Deleted::Several(_),
+            what: Deleted::Several(_) | Deleted::All,
             ..
         } => false,
         Question::ReplaceFolder { .. } => true,
@@ -585,6 +598,19 @@ fn static_text(text: &str) -> gtk::Widget {
         .yalign(0.0)
         .build()
         .upcast()
+}
+
+/// A count as XP writes it, a comma before every three digits.
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut text = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// A name of more than 64 characters as shell32 shows it: 61 and "...".
@@ -793,6 +819,19 @@ pub fn modal_to(window: &gtk::Window, owner: &gtk::Window) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_are_xps() {
+        for (n, text) in [
+            (2, "2"),
+            (999, "999"),
+            (1178, "1,178"),
+            (21014, "21,014"),
+            (1_000_000, "1,000,000"),
+        ] {
+            assert_eq!(thousands(n), text);
+        }
+    }
 
     /// Boxes XP laid out (`xp.sh probe message`): text and title widths, lines and buttons,
     /// then the client area, the text's place and width, and the buttons' places.
