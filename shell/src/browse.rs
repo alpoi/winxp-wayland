@@ -1,5 +1,6 @@
 //! XP's Browse For Folder (shell32's SHBrowseForFolder), as the Create Shortcut wizard opens it:
-//! a tree of the desktop's places, folders and files. Laid out as XP's, whose window grows from
+//! a tree of the desktop's places, folders and files, or as the Extraction Wizard does: folders
+//! alone. Laid out as XP's, whose window grows from
 //! its grip or edges and keeps its size (`xp.sh probe windows`, scenes `browse*`).
 //!
 //! The tree is drawn here, as comctl32's tree view draws it, and does as it was seen to in XP:
@@ -85,7 +86,31 @@ struct Edit {
     refused: bool,
 }
 
+/// What it's opened for.
+pub struct Purpose {
+    title: &'static str,
+    text: &'static str,
+    /// Whether it shows nothing but folders.
+    folders: bool,
+}
+
+/// A shortcut's target.
+pub const TARGET: Purpose = Purpose {
+    title: "Browse For Folder",
+    text: "Select the target of the shortcut below:",
+    folders: false,
+};
+
+/// Where a ZIP file's files go. Broken where XP wraps it.
+pub const DESTINATION: Purpose = Purpose {
+    title: "Select a destination.",
+    text: "Select the place where you want to extract the selected\nitem(s).  Then click the OK \
+           button.",
+    folders: true,
+};
+
 struct Browse {
+    folders: bool,
     window: gtk::ApplicationWindow,
     area: gtk::DrawingArea,
     entry: gtk::Entry,
@@ -116,15 +141,21 @@ thread_local! {
 }
 
 /// Open it for `owner`, at the file `location` names. `chosen` gets the path of what's chosen.
-pub fn open(owner: &gtk::Window, location: Location, chosen: impl Fn(&Path) + 'static) {
+pub fn open(
+    owner: &gtk::Window,
+    purpose: &Purpose,
+    location: Location,
+    chosen: impl Fn(&Path) + 'static,
+) {
     let window = gtk::ApplicationWindow::builder()
-        .title("Browse For Folder")
+        .title(purpose.title)
         .default_width(SIZE.0)
         .default_height(SIZE.1)
         .build();
     window.add_css_class("browse");
     window.set_application(owner.application().as_ref());
     dialogs::keep_access_keys(&window, message_box::by_keyboard());
+    dialogs::keep_focus(&window, message_box::by_keyboard());
     message_box::follow_input(&window);
 
     let area = gtk::DrawingArea::builder()
@@ -166,7 +197,7 @@ pub fn open(owner: &gtk::Window, location: Location, chosen: impl Fn(&Path) + 's
     }
 
     let text = gtk::Label::builder()
-        .label("Select the target of the shortcut below:")
+        .label(purpose.text)
         .xalign(0.0)
         .yalign(0.0)
         .height_request(39)
@@ -216,6 +247,7 @@ pub fn open(owner: &gtk::Window, location: Location, chosen: impl Fn(&Path) + 's
 
     let balloon = Balloon::new(&area, false, || {});
     let browse = Rc::new(Browse {
+        folders: purpose.folders,
         window: window.clone(),
         area,
         entry,
@@ -309,6 +341,8 @@ pub enum Location {
     None,
     /// At My Documents, though it can't be chosen until it's clicked.
     Missing,
+    /// At My Documents.
+    Documents,
     File(gio::File),
 }
 
@@ -372,11 +406,17 @@ fn set_color(cr: &cairo::Context, rgb: u32) {
 }
 
 /// Whether a folder has nothing in it that shows, as far as can be told.
-fn is_empty(dir: &gio::File) -> bool {
+/// Whether there's nothing to show in a folder, or none in it if only `folders` show.
+fn is_empty(dir: &gio::File, folders: bool) -> bool {
     dir.path()
         .and_then(|path| std::fs::read_dir(path).ok())
         .is_some_and(|mut entries| {
-            !entries.any(|e| e.is_ok_and(|e| !e.file_name().as_encoded_bytes().starts_with(b".")))
+            !entries.any(|e| {
+                e.is_ok_and(|e| {
+                    !e.file_name().as_encoded_bytes().starts_with(b".")
+                        && (!folders || e.file_type().is_ok_and(|kind| kind.is_dir()))
+                })
+            })
         })
 }
 
@@ -731,6 +771,9 @@ impl Browse {
             computer()
         } else if let Some(dir) = dir {
             let mut listed = list(&dir).await;
+            if self.folders {
+                listed.retain(|l| l.folder && !l.shortcut);
+            }
             listed.sort_by(Listed::cmp);
             listed
         } else {
@@ -748,7 +791,7 @@ impl Browse {
         let node = &nodes[i];
         match (&node.children, &node.dir) {
             (Some(children), _) => !children.is_empty(),
-            (None, Some(dir)) => !node.empty.get_or_init(|| is_empty(dir)),
+            (None, Some(dir)) => !node.empty.get_or_init(|| is_empty(dir, self.folders)),
             (None, None) => true,
         }
     }
@@ -760,6 +803,11 @@ impl Browse {
         match location {
             Location::None => self.selected.set(children[1]),
             Location::Missing => self.selected.set(children[0]),
+            Location::Documents => {
+                self.select(children[0]);
+                self.ok.grab_focus();
+                return;
+            }
             Location::File(file) => {
                 if let Some(i) = self.reveal(&file).await {
                     self.select(i);

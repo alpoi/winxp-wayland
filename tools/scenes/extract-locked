@@ -1,0 +1,38 @@
+# A ZIP file with a password (abc), which debug.exe writes in XP: the dialog that asks for it.
+include zip-made
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'cd /d %USERPROFILE%\Desktop & >>p.d echo e 100 50 4b 3 4 14 0 1 0 0 0 8a 9b 9e 5d 8c b2 & >>p.d echo e 110 eb e2 13 0 0 0 7 0 0 0 1 0 0 0 73 33 & >>p.d echo e 120 b0 8 db 4a 87 41 b9 6a 4e 8f e8 c1 10 15 23 2d & >>p.d echo e 130 2a d0 50 4b 1 2 3f 3 14 0 1 0 0 0 8a 9b & >>p.d echo e 140 9e 5d 8c b2 eb e2 13 0 0 0 7 0 0 0 1 0 & >>p.d echo e 150 24 0 0 0 0 0 0 0 20 80 a4 81 0 0 0 0 & >>p.d echo e 160 73 a 0 20 0 0 0 0 0 1 0 18 0 be 9c ad'
+xp key ret
+xp type '>>p.d echo e 170 ec 93 98 dd 1 0 0 0 0 0 0 0 0 0 0 0 & >>p.d echo e 180 0 0 0 0 0 50 4b 5 6 0 0 0 0 1 0 1 & >>p.d echo e 190 0 53 0 0 0 32 0 0 0 0 0 & >>p.d echo rcx & >>p.d echo 9b & >>p.d echo n p.bin & >>p.d echo w & >>p.d echo q & (debug <p.d) & copy /y p.bin a.zip & del p.bin p.d & exit'
+xp key ret
+sleep 2.5
+vm run sh -c 'echo UEsDBBQAAQAAAIqbnl2MsuviEwAAAAcAAAABAAAAczOwCNtKh0G5ak6P6MEQFSMtKtBQSwECPwMUAAEAAACKm55djLLr4hMAAAAHAAAAAQAkAAAAAAAAACCApIEAAAAAcwoAIAAAAAAAAQAYAL6creyTmN0BAAAAAAAAAAAAAAAAAAAAAFBLBQYAAAAAAQABAFMAAAAyAAAAAAA= | base64 -d > ~/Desktop/a.zip'
+both click 600 300
+both click 40 503 right
+sleep 1
+both key a
+sleep 1.5
+xp probe move '#32770' 44 58
+both key ret
+sleep 1
+xp type 'C:\zz'
+vm type '/tmp/zz'
+both key ret
+sleep 1.5
+both move 700 560
+sleep 0.5
+diff dialog 229 246 342 104
+undo both key alt-k
+undo sleep 0.8
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q C:\zz'
+undo xp key ret
+undo sleep 1
+undo vm run rm -rf /tmp/zz

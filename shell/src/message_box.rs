@@ -338,6 +338,114 @@ pub async fn ask_zip_replace(owner: Option<&gtk::Window>, name: &str) -> Answer 
     SEVERAL.1[wait.await]
 }
 
+/// The Extraction Wizard's question, whether to replace the file `name` there.
+pub async fn ask_extract_replace(owner: &gtk::Window, name: &str) -> Answer {
+    let window = gtk::Window::new();
+    window.add_css_class("zip-dialog");
+    let text = format!(
+        "This folder already contains a file named '{name}'.  Would you like to replace the \
+         existing file?"
+    );
+    let layout = Layout {
+        id: "winxp-zip-dialog",
+        width: 339,
+        height: 98,
+        icon: (11, 11),
+        text: (50, 11, 278),
+        buttons: vec![(11, 63), (92, 63), (173, 63), (254, 63)],
+        button_width: 75,
+        more: Vec::new(),
+        // XP's Close button and Esc do nothing.
+        closes: false,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        Some(owner),
+        "Confirm File Replace",
+        "winxp-zip-warning",
+        &wrap(&dialog_context(&window), &text, layout.text.2).0,
+        &["_Yes", "Yes _To All", "_No", "Cancel"],
+        layout,
+        answered,
+    );
+    SEVERAL.1[wait.await]
+}
+
+/// A context to measure text in "MS Shell Dlg" with.
+fn dialog_context(window: &gtk::Window) -> pango::Context {
+    let context = window.create_pango_context();
+    let font = pango::FontDescription::from_string("Microsoft Sans Serif 11px");
+    context.set_font_description(&font);
+    context
+}
+
+pub enum Password {
+    Given(String),
+    Skip,
+    Cancel,
+}
+
+/// The Extraction Wizard's dialog for the password of the file `name`, which OK waits for.
+pub async fn ask_password(owner: &gtk::Window, name: &str) -> Password {
+    let window = gtk::Window::new();
+    window.add_css_class("zip-dialog");
+    let entry = gtk::Entry::builder()
+        .visibility(false)
+        .activates_default(true)
+        .build();
+    entry.set_size_request(141, 21);
+    let label = gtk::Label::with_mnemonic("_Password:");
+    label.set_mnemonic_widget(Some(&entry));
+    let text = format!(
+        "File '{name}' is password protected.  Please enter the password in the box below. "
+    );
+    let layout = Layout {
+        id: "winxp-zip-dialog",
+        width: 342,
+        height: 104,
+        icon: (5, 10),
+        text: (41, 10, 203),
+        buttons: vec![(257, 10), (257, 39), (257, 68)],
+        button_width: 75,
+        more: vec![
+            (label.upcast(), (41, 75)),
+            (entry.clone().upcast(), (102, 72)),
+        ],
+        closes: true,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        Some(owner),
+        "Password needed",
+        "winxp-zip-password",
+        &wrap(&dialog_context(&window), &text, layout.text.2).0,
+        &["OK", "S_kip File", "Cancel"],
+        layout,
+        answered,
+    );
+    gtk::prelude::GtkWindowExt::set_focus(&window, Some(&entry));
+    if let Some(ok) = window.default_widget() {
+        ok.set_sensitive(false);
+        entry.connect_changed(move |entry| ok.set_sensitive(!entry.text().is_empty()));
+    }
+    match wait.await {
+        0 => Password::Given(entry.text().into()),
+        1 => Password::Skip,
+        _ => Password::Cancel,
+    }
+}
+
+/// A MessageBox with OK and `icon`, one of "dialog-warning" and "dialog-information", as a
+/// program with Luna's buttons shows it, until it's closed.
+pub async fn told(owner: &gtk::Window, title: &str, text: &str, icon: &'static str) {
+    let (closed, wait) = answer_later();
+    message(Some(owner), title, text, false, (icon, &["OK"]), closed);
+    spawn(&format!("canberra-gtk-play -i {icon}"));
+    wait.await;
+}
+
 /// What went wrong, as shell32 says it with MB_ICONINFORMATION, until it's closed.
 pub async fn information_shown(owner: &gtk::Window, title: &str, text: &str) {
     let (closed, wait) = answer_later();
@@ -850,7 +958,9 @@ fn show(
         .surface()
         .and_downcast::<gdk4_wayland::WaylandToplevel>()
     {
-        toplevel.set_application_id(layout.id);
+        // Boxes with Luna's buttons never have a taskbar button, whatever their title.
+        let luna = layout.id.starts_with("winxp-message-box") && !window.has_css_class("classic");
+        toplevel.set_application_id(&format!("{}{}", layout.id, if luna { "-luna" } else { "" }));
     }
 }
 

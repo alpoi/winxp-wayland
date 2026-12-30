@@ -240,7 +240,7 @@ impl Inner {
         }
         let done = self.progress.done.load(Relaxed);
         let total = self.progress.total.load(Relaxed);
-        let filled = blocks(done, total);
+        let filled = blocks(BAR, done, total).min(BLOCKS);
         for (i, block) in parts.blocks.iter().enumerate() {
             block.set_visible((i as u64) < filled);
         }
@@ -406,15 +406,15 @@ fn shorten(label: &gtk::Label, text: &str, width: i32) -> String {
     truncated::with_dots(&layout, text, width)
 }
 
-/// How many of the bar's blocks are filled: its share of the bar's length, rounded up to a
-/// whole block.
-fn blocks(done: u64, total: u64) -> u64 {
+/// How many blocks are filled of a bar `bar` px long: its share of that, rounded up to a whole
+/// block.
+pub fn blocks(bar: u64, done: u64, total: u64) -> u64 {
     if total == 0 {
         return 0;
     }
     let filled =
-        (u128::from(done.min(total)) * u128::from(BAR) + u128::from(total / 2)) / u128::from(total);
-    (filled as u64).div_ceil(STEP).min(BLOCKS)
+        (u128::from(done.min(total)) * u128::from(bar) + u128::from(total / 2)) / u128::from(total);
+    (filled as u64).div_ceil(STEP)
 }
 
 /// How long is left, from the job's speed.
@@ -482,12 +482,14 @@ mod tests {
 
     #[test]
     fn blocks_fill_as_xps() {
-        assert_eq!(blocks(0, 0), 0);
-        assert_eq!(blocks(0, 100), 0);
-        assert_eq!(blocks(1, 100), 1);
-        assert_eq!(blocks(50, 100), 18);
-        assert_eq!(blocks(100, 100), 35);
-        assert_eq!(blocks(200, 100), 35);
+        assert_eq!(blocks(BAR, 0, 0), 0);
+        assert_eq!(blocks(BAR, 0, 100), 0);
+        assert_eq!(blocks(BAR, 1, 100), 1);
+        assert_eq!(blocks(BAR, 50, 100), 18);
+        assert_eq!(blocks(BAR, 100, 100), 36);
+        assert_eq!(blocks(BAR, 200, 100), 36);
+        // The Extraction Wizard's, with one of two files out.
+        assert_eq!(blocks(246, 1, 2), 16);
     }
 
     #[test]

@@ -56,6 +56,12 @@ pub fn verbs(kind: &str) -> Verbs {
     }
 }
 
+/// Whether the content type `kind` is a ZIP file's: not one of the many that are ZIP files inside,
+/// as documents are.
+pub fn is_zip(kind: &str) -> bool {
+    gio::content_type_equals(kind, "application/zip")
+}
+
 /// The content type of `file`. An empty file's goes by its name, as GIO calls it a zero-size
 /// one, and so does that of one that's gone.
 pub fn kind(file: &gio::File) -> String {
@@ -118,6 +124,8 @@ mod tests {
         assert_eq!(verbs("application/pdf").others, [Verb::Print]);
         assert!(verbs("application/zip").others.is_empty());
         assert!(!verbs("text/plain").apart);
+        assert!(is_zip("application/zip"));
+        assert!(!is_zip("application/epub+zip"));
     }
 
     #[test]

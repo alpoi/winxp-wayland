@@ -1,0 +1,33 @@
+# A ZIP file that isn't one.
+include zip-made
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c echo hi>"%USERPROFILE%\Desktop\a.zip"'
+xp key ret
+sleep 1.5
+vm run sh -c 'echo hi > ~/Desktop/a.zip'
+both click 600 300
+both click 40 503 right
+sleep 1
+both key a
+sleep 1.5
+xp probe move '#32770' 44 58
+both key ret
+sleep 1
+xp type 'C:\zz'
+vm type '/tmp/zz'
+both key ret
+sleep 1.5
+both move 700 560
+sleep 0.5
+diff box 278 279 252 94
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q C:\zz'
+undo xp key ret
+undo sleep 1
+undo vm run rm -rf /tmp/zz

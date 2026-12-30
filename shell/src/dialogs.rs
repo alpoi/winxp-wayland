@@ -372,6 +372,21 @@ pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) {
     });
 }
 
+/// Show a dialog's focus from the start, or once a key moves it, and from then on, as XP does.
+/// GTK hides it from the start, and again at a click.
+pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) {
+    let shown = Cell::new(shown);
+    let keep = move |window: &gtk::ApplicationWindow| {
+        if window.gets_focus_visible() {
+            shown.set(true);
+        } else if shown.get() {
+            window.set_focus_visible(true);
+        }
+    };
+    keep(window);
+    window.connect_focus_visible_notify(keep);
+}
+
 pub fn close_on_escape(window: &gtk::ApplicationWindow) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed({

@@ -34,6 +34,7 @@ use crate::desktop_grid::{self, Cell, Grid, Insert};
 use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
+use crate::extraction_wizard;
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
 use crate::file_types::{self, Verb};
@@ -1646,6 +1647,22 @@ fn type_entries(area: &gtk::DrawingArea, s: &State, i: usize) -> Vec<Entry> {
             Verb::Print => entry("_Print", each(&|f| Some(Open::Print(f)))),
         })
     }));
+    let zip = file(&s.items[i])
+        .and_then(|f| f.path())
+        .filter(|_| file_types::is_zip(&kind));
+    if let Some(zip) = &zip {
+        let (area, path) = (area.clone(), zip.clone());
+        entries.extend([
+            Entry::Item(MenuItem::new("S_earch...", false, || {})),
+            Entry::Item(entry("E_xplore", vec![s.items[i].opening()])),
+            Entry::Separator,
+            Entry::Item(MenuItem::new("Extract _All...", true, move || {
+                if let Some(window) = area.root().and_downcast::<gtk::Window>() {
+                    extraction_wizard::open(&window, path.clone());
+                }
+            })),
+        ]);
+    }
     let programs = file_types::programs(&kind);
     if verbs.apart && !programs.is_empty() {
         entries.push(Entry::Separator);
@@ -1653,8 +1670,9 @@ fn type_entries(area: &gtk::DrawingArea, s: &State, i: usize) -> Vec<Entry> {
     // Choosing another program is still to come.
     let choose = |label| Entry::Item(MenuItem::new(label, false, || {}));
     match programs.len() {
-        // XP's Open asks, for a type nobody knows.
-        0 => {}
+        // XP's Open asks, for a type nobody knows. A ZIP file's it knows itself.
+        0 if zip.is_none() => {}
+        0 => entries.push(choose("Open Wit_h...")),
         1 => entries.push(choose("Open Wit_h...")),
         _ => {
             let mut submenu: Vec<_> = programs

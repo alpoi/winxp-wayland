@@ -1,0 +1,16 @@
+# Its Browse...: folders alone, at My Documents. XP's tree has My Network Places too, so rows
+# from the fourth on differ.
+vm run sh -c 'mkdir -p "$HOME/Documents/a"'
+undo vm run sh -c 'rmdir "$HOME/Documents/a"'
+include extract-open
+both key ret
+sleep 1
+both key alt-r
+sleep 1.5
+diff text 241 154 318 56
+diff tree 258 213 284 51
+diff buttons 241 394 318 48
+undo both key esc
+undo sleep 0.5
+undo both key alt-b
+undo sleep 0.5

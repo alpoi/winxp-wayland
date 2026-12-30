@@ -381,7 +381,7 @@ pub fn quoted(path: &Path) -> String {
 }
 
 /// A path as typed, `~` being the home folder.
-fn from_home(text: &str) -> PathBuf {
+pub fn from_home(text: &str) -> PathBuf {
     match text.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => {
             glib::home_dir().join(rest.trim_start_matches('/'))

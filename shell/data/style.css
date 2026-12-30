@@ -732,6 +732,49 @@ popover.group-menu > contents {
   background: linear-gradient(#ACA899 50%, #FFFFFF 50%);
 }
 
+/* The Extraction Wizard (extraction_wizard.rs) and its dialogs (message_box.rs), in "MS Shell
+   Dlg": Microsoft Sans Serif. */
+/* On the entries' text: the rule for * would win over the entries' own. */
+.extraction-wizard label, .extraction-wizard entry text,
+.message-box.zip-dialog label, .message-box.zip-dialog entry text {
+  font-family: "Microsoft Sans Serif";
+}
+.extraction-wizard .white {
+  background: #FFFFFF;
+}
+.extraction-wizard .picture {
+  background: #000080;
+}
+.extraction-wizard label.heading {
+  font-family: "Verdana";
+  font-size: 16px;
+  font-weight: bold;
+}
+/* It has no bold: GDI draws it twice, a pixel apart, and spaces it as much. */
+.extraction-wizard label.title {
+  letter-spacing: 1px;
+  text-shadow: 1px 0 #000000;
+}
+/* SS_ETCHEDHORZ's end is white. */
+.extraction-wizard .etched {
+  background:
+    linear-gradient(#FFFFFF, #FFFFFF) no-repeat right / 1px 100%,
+    linear-gradient(#ACA899 50%, #FFFFFF 50%);
+}
+.extraction-wizard entry, .message-box.zip-dialog entry {
+  min-height: 0;
+  padding: 2px 2px 3px;
+}
+/* The progress bar, without Luna's bitmaps. */
+.extraction-wizard .track {
+  background: #FFFFFF;
+  border: 1px solid #686868;
+  border-radius: 3px;
+}
+.extraction-wizard .block {
+  background: linear-gradient(#ABEDAC, #2ED331 50%, #8EE790);
+}
+
 /* Browse For Folder (browse.rs): its tree's sunken edge (GTK draws the later ones over the earlier), and the box over a new folder's name. */
 .browse .tree {
   padding: 2px;

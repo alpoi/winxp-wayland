@@ -322,9 +322,14 @@ impl Wizard {
     fn browse(self: &Rc<Self>) {
         let this = self.clone();
         let location = shortcut::browsed(&self.location.text());
-        browse::open(self.window.upcast_ref(), location, move |path| {
-            this.location.set_text(&shortcut::quoted(path));
-            this.select();
-        });
+        browse::open(
+            self.window.upcast_ref(),
+            &browse::TARGET,
+            location,
+            move |path| {
+                this.location.set_text(&shortcut::quoted(path));
+                this.select();
+            },
+        );
     }
 }

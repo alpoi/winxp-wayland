@@ -105,7 +105,7 @@
     <windowRule identifier="winxp-message-box-right*">
       <action name="MoveRelative" x="1" y="0" />
     </windowRule>
-    <windowRule identifier="winxp-message-box*-down">
+    <windowRule identifier="winxp-message-box*-down*">
       <action name="MoveRelative" x="0" y="1" />
     </windowRule>
     <windowRule identifier="winxp-confirm-centred" skipTaskbar="yes">
@@ -126,10 +126,19 @@
     </windowRule>
     <windowRule identifier="winxp-message-box*" title="Compressed (zipped) Folders Error" skipTaskbar="no" />
     <windowRule identifier="winxp-message-box*" title="Unable to move or copy folder" skipTaskbar="no" />
+    <windowRule identifier="winxp-message-box*-luna" skipTaskbar="yes" />
     <!-- The Create Shortcut wizard (shell/src/shortcut_wizard.rs), its client area at 25,58, where
          XP puts the first window it cascades. -->
     <windowRule identifier="winxp-shortcut-wizard" skipTaskbar="yes">
       <action name="MoveTo" x="21" y="28" />
+    </windowRule>
+    <!-- The Extraction Wizard (shell/src/extraction_wizard.rs), its client area at 47,87, where XP
+         put its first. It has a taskbar button, its boxes and dialogs don't. -->
+    <windowRule identifier="winxp-extraction-wizard">
+      <action name="MoveTo" x="43" y="57" />
+    </windowRule>
+    <windowRule identifier="winxp-zip-dialog" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
     </windowRule>
     <!-- Browse For Folder (shell/src/browse.rs). -->
     <windowRule identifier="winxp-browse" skipTaskbar="yes">

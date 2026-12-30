@@ -1,0 +1,34 @@
+# Extracting again: zipfldr's question about a.txt, which is there.
+include extract-open
+both key ret
+sleep 1
+xp type 'C:\zz'
+vm type '/tmp/zz'
+both key ret
+sleep 1.5
+both key esc
+sleep 1
+both click 600 300
+both click 40 503 right
+sleep 1
+both key a
+sleep 1.5
+both key ret
+sleep 1
+xp type 'C:\zz'
+vm type '/tmp/zz'
+both key ret
+sleep 1.5
+both move 700 560
+sleep 0.5
+diff question 230 249 339 98
+undo both key n
+undo sleep 0.8
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q C:\zz'
+undo xp key ret
+undo sleep 1
+undo vm run rm -rf /tmp/zz

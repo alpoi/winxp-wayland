@@ -11,6 +11,7 @@ Look-alikes for both GTKs, from XP's colours and metrics; with extracted assets,
 - **fix** A focused button's dotted rectangle: GTK starts its dots at the corner, XP a pixel later, and XP inverts what's under them where ours are black (scenes `message-box-run`, `browse-key`).
 - **fix** Buttons of an even width (Yes and No, 80px: scene `message-box-delete`; Cancel, 60px: `copy-progress`) blur a column of the top and bottom edges in the middle, by up to 60 levels: the halves' widths, `calc(50% - 7.5px)`, are whole only at odd ones.
 - **fix** Check boxes' and radios' labels are 1px right of XP's.
+- **fix** A focused check box shows no focus: XP's has the dotted rectangle around its label, 15px high (scene `extract-done`).
 - **fix** Progress bars, GTK 4: the track's far edge (4px from a horizontal bar's end, a vertical one's bottom) is flat where XP has a shading gradient along it, by up to 12 levels (its piece is one row). GTK 3 is within 2 (a linear stretch).
 - **fix** Vertical progress bars: XP draws that shading line again just past the last chunk. Unchecked in a horizontal one, hidden there by the chunk rounding (Accepted).
 - **fix** Notebooks: the last tab's bottom row, unselected, by 1 level over 8 pixels at the right of its middle. XP draws the last tab from [Tab.TabItemRightEdge]'s bitmap (its right edge 1px further in, and its middle's last column a level darker in that row), ours from [Tab.TabItem]'s cut short.

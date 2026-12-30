@@ -1,0 +1,16 @@
+# The last page. The path differs, so it's left out.
+include extract-open
+both key ret
+sleep 1
+both key ret
+sleep 2
+diff header 47 87 435 60
+diff text 190 156 292 46
+diff rest 190 220 292 219
+undo xp key esc
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q "%USERPROFILE%\Desktop\a"'
+undo xp key ret
+undo vm run rm -rf /home/winxp/Desktop/a
+undo sleep 1.5

@@ -11,14 +11,15 @@
 # Writes (replacing any previous extraction):
 #   <dest>/winxp/wallpaper/  Bliss and other wallpapers
 #   <dest>/fonts/winxp/      Tahoma, Microsoft Sans Serif (MS Shell Dlg: common dialogs),
-#                            Trebuchet MS, Franklin Gothic, Arial, Lucida Console, and gasp.conf:
-#                            where XP smooths them
+#                            Verdana Bold, Trebuchet MS, Franklin Gothic, Arial, Lucida
+#                            Console, and gasp.conf: where XP smooths them
 #   <dest>/sounds/winxp/     a sound theme mapping XP sounds to freedesktop event names
 #   <dest>/winxp/luna/       Luna theme bitmaps: taskbar, task buttons, group menu, Start menu,
 #                            Taskbar and Start Menu Properties' previews, and gtk/: the GTK
 #                            theme's buttons, check boxes, radios, combo boxes, scroll bars,
 #                            progress bars and tabs; qt/: the Qt style's bitmaps, whole; the
-#                            Turn Off dialog's; and the progress dialog's, file-*
+#                            Turn Off dialog's; the progress dialog's, file-*; and the
+#                            Extraction Wizard's, zip-wizard-*
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -47,7 +48,7 @@ SOUNDS=(
   "menu-click=start.wav"
   "trash-empty=Windows XP Recycle.wav"
 )
-FONTS=(tahoma.ttf tahomabd.ttf micross.ttf arial.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
+FONTS=(tahoma.ttf tahomabd.ttf verdanab.ttf micross.ttf arial.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf lucon.ttf)
 # "Installed name=name on the CD". The CD has JPEGs under short names; an installed XP has
 # long names, and Bliss converted to .bmp. Either extension is accepted.
 WALLPAPERS=(
@@ -100,6 +101,9 @@ ICONS=(
   "134=winxp-shortcut-gone"
   # And about replacing a file in a ZIP file.
   "145=winxp-zip-replace"
+  # And about replacing one with a ZIP file's, and for its password.
+  "zipfldr.dll:32515=winxp-zip-warning"
+  "zipfldr.dll:10203=winxp-zip-password"
   # Send To's Mail Recipient.
   "sendmail.dll:2001=winxp-mail-recipient"
   # A folder of programs, not a folder of files.
@@ -230,6 +234,8 @@ case "$MODE" in
     if [[ -n "$layout" ]]; then
       mkdir -p "$SRC/renamed"
       while IFS=$'\t' read -r short long; do
+        # Not the other languages' files that take the name of one that's here (xpsp2res.dll).
+        if [[ -e "$SRC/expanded/$long" ]]; then continue; fi
         found="$(find "$SRC/expanded" "$SRC/iso" -type f -iname "$short" -print -quit)"
         if [[ -n "$found" ]]; then cp "$found" "$SRC/renamed/$long"; fi
       done < <(layout_renames "$layout")
@@ -663,6 +669,17 @@ else
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
   shell32="$(find_file shell32.dll)"
   zipfldr="$(find_file zipfldr.dll)"
+  # The Extraction Wizard's pictures (shell/src/extraction_wizard.rs). Its first page shows 305
+  # of the side's 628 rows, and the others 224 of the folder's 225.
+  for piece in "201 side --rows 0:305" "200 header" "164 folder --rows 0:224"; do
+    read -r name out options <<< "$piece"
+    # shellcheck disable=SC2086
+    if [[ -n "$zipfldr" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$zipfldr" 2 "$name" "$LUNA_DIR/zip-wizard-$out.png" $options >/dev/null 2>&1; then
+      echo "  ok      zip-wizard-$out.png"
+    else
+      echo "  missing zip-wizard-$out.png"
+    fi
+  done
   for piece in "$shell32|160 move" "$shell32|161 copy" "$shell32|162 recycle" "$shell32|163 empty" "$shell32|164 delete" \
     "$zipfldr|161 compress"; do
     read -r name out <<< "${piece##*|}"
@@ -674,6 +691,9 @@ else
     fi
   done
   save_luna "$LUNA_DIR" "BLUE_PROGRESSTRACK_BMP=file-track.png --cols 0:4,4:5*277,5:9 --rows 0:10,16:19"
+  # The Extraction Wizard's bar, 246x15.
+  save_luna "$LUNA_DIR" "BLUE_PROGRESSTRACK_BMP=zip-wizard-track.png --cols 0:4,4:5*238,5:9 --rows 0:12,16:19"
+  save_luna "$LUNA_DIR" "BLUE_PROGRESSCHUNK_BMP=zip-wizard-chunk.png --cols 0:6 --rows 0:1,2:4,5:6,7:12"
   save_luna "$LUNA_DIR" "BLUE_PROGRESSCHUNK_BMP=file-chunk.png --cols 0:6 --rows 0:1,2:3,4:5,7:9,10:12"
   # The Turn Off dialog's Cancel button, 60x20: Luna's push button fitted to it whole, as XP stretches it
   # (centre sampling within SizingMargins 8, 8, 9, 9: the middle rows are 10 and 12, the middle

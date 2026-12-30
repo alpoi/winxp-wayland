@@ -15,6 +15,7 @@ mod desktop;
 mod desktop_grid;
 mod desktop_icon;
 mod dialogs;
+mod extraction_wizard;
 mod file_clipboard;
 mod file_ops;
 mod file_progress;
@@ -47,6 +48,7 @@ mod tray_area;
 mod tray_icons;
 mod tree;
 mod truncated;
+mod unzip;
 mod usage;
 mod zip_folder;
 

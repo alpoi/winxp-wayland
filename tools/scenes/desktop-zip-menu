@@ -1,0 +1,9 @@
+# A ZIP file's menu: Open, Search, Explore, then Extract All... and Open With.
+include zip-made
+both click 40 503 right
+sleep 1
+both move 500 300
+sleep 0.5
+diff menu 40 253 140 250
+undo both key esc
+undo sleep 0.3

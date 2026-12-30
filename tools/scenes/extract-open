@@ -1,0 +1,12 @@
+# Not a scene of its own: Extract All... on a.zip, which the extract scenes include. XP cascades
+# the wizard, so this puts it where its first goes, as ours always does.
+include zip-made
+both click 40 503 right
+sleep 1
+both key a
+sleep 1.5
+xp probe move '#32770' 44 58
+both move 700 560
+sleep 0.5
+undo both key esc
+undo sleep 0.5

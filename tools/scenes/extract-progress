@@ -1,0 +1,43 @@
+# The bar once one file of two is out: the other, b.bmp, is there already, so XP asks. The
+# question covers its top.
+include desktop-types
+both click 40 260
+both click 40 341 --ctrl
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1
+both click 230 351
+sleep 2.5
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c md C:\zz & echo x>C:\zz\b.bmp'
+xp key ret
+sleep 1.5
+vm run sh -c 'mkdir -p /tmp/zz && echo x > /tmp/zz/b.bmp'
+both click 600 300
+both click 40 503 right
+sleep 1
+both key a
+sleep 1.5
+xp probe move '#32770' 44 58
+both key ret
+sleep 1
+xp type 'C:\zz'
+vm type '/tmp/zz'
+both key ret
+sleep 1.5
+both move 700 560
+sleep 0.5
+diff bar 195 352 246 11
+undo xp key n
+undo vm key n
+undo sleep 0.8
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q C:\zz & del "%USERPROFILE%\Desktop\a.zip"'
+undo xp key ret
+undo vm run rm -rf /tmp/zz /home/winxp/Desktop/a.zip
+undo sleep 1.5

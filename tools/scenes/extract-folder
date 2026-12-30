@@ -1,0 +1,12 @@
+# Its second page: the folder to extract to, ours being offered as another path.
+include extract-open
+both key ret
+sleep 1
+both type 'example'
+sleep 0.5
+diff header 47 87 435 60
+diff picture 58 156 117 225
+diff fields 190 156 292 230
+diff buttons 47 392 435 47
+undo both key alt-b
+undo sleep 0.5

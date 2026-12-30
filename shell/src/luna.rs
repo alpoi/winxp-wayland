@@ -53,6 +53,12 @@ pub fn shortcut_wizard() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("shortcut-wizard.png")).ok()
 }
 
+/// The Extraction Wizard's pictures, from zipfldr.dll: its first page's `side`, and the others'
+/// `header` and `folder`.
+pub fn zip_wizard(name: &str) -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join(format!("zip-wizard-{name}.png"))).ok()
+}
+
 /// A tree view's buttons ([TreeView.Glyph]), from the Qt style's bitmaps: the plus above the minus.
 pub fn tree_button() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("qt/tree-button.png")).ok()
@@ -299,15 +305,20 @@ fn start_menu_css(dir: &Path) -> Option<String> {
     ))
 }
 
-/// The progress dialog's bar (file_progress.rs), its track and a block fitted by extract-assets.
+/// The bars of the progress dialog (file_progress.rs) and the Extraction Wizard
+/// (extraction_wizard.rs), their tracks and a block fitted by extract-assets.
 fn file_progress_css(dir: &Path) -> Option<String> {
     Some(format!(
         "
 .file-progress .track {{ background: {} no-repeat; border: none; border-radius: 0; }}
 .file-progress .block {{ background: {} no-repeat; }}
+.extraction-wizard .track {{ background: {} no-repeat; border: none; border-radius: 0; }}
+.extraction-wizard .block {{ background: {} no-repeat; }}
 ",
         url(dir, "file-track.png")?,
         url(dir, "file-chunk.png")?,
+        url(dir, "zip-wizard-track.png")?,
+        url(dir, "zip-wizard-chunk.png")?,
     ))
 }
 

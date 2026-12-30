@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `print.rs`, `zip_folder.rs`, `mail.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `print.rs`, `zip_folder.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print) and Open With's submenu, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print) and Open With's submenu, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -14,11 +14,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** What XP says when something in the Recycle Bin can't be deleted (ours: the error for a file, then the sound for emptying it).
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
-
-### zip-files
-
-- **build** A ZIP file's Extract All..., below a line after its verbs, and its Search and Explore (ours: Open, in the default program).
-- **build** The Extraction Wizard, which Extract All... opens.
+- **check** The Extraction Wizard's errors, whose texts are zipfldr's but were never seen: a full disk, a damaged file, an unknown compression method (ours: a warning for each file, and on to the next, but for a full disk). Replacing a read-only file, which has a question of its own (ours: the usual one).
+- **check** Cancel while the Extraction Wizard extracts (ours: closes it, leaving out the file it's at), and a path too long for its last page (ours: cut with "...").
 
 ### open-with-dialog
 
@@ -74,7 +71,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 ### desktop-properties
 
 - **build** Properties, for the desktop, files, folders and the system icons.
-- **ask** What Search, Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
+- **ask** What Search (a ZIP file's too), Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
 
 ### infotips
 
@@ -139,6 +136,10 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
   - Cancel stops at once; XP grays the button and goes on to the end of the file it's at. With several files sent, XP's bar is empty while it copies the ZIP file again for the next; ours is written once.
   - A file that can't be read leaves an empty ZIP file behind in XP, none in ours.
   - A shortcut goes into the ZIP file as a symbolic link, XP's as its `.lnk`. Names can have any characters, where XP refuses those outside its code page.
+- **The Extraction Wizard:**
+  - A ZIP file's Explore opens it as Open does, in the default program: nothing here shows it as a folder.
+  - What would land outside the folder is left out, and nothing is written through a link there: XP has no links, and trusts the names.
+  - Its place is always XP's first (44,58), as the Create Shortcut wizard's.
 - **Browse For Folder:**
   - My Network Places isn't in the tree: what's on the network has no path here, and XP can't choose it either.
   - My Computer's first drive is the whole file system, "Local Disk (/)". A shortcut to it is My Computer's, which opens the same.

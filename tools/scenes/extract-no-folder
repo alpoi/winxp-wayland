@@ -1,0 +1,10 @@
+# A folder that can't be one: zipfldr's error.
+include extract-open
+both key ret
+sleep 1
+both key delete
+both key ret
+sleep 1
+diff box 159 279 488 94
+undo both key ret
+undo sleep 0.5
