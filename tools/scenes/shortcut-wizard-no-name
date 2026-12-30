@@ -1,0 +1,11 @@
+# The wizard's second page without a name: Next, disabled, is in Finish's place, and Enter would
+# go back.
+include shortcut-wizard-open
+both type 'www.example.com'
+both key alt-n
+sleep 1
+both key delete
+sleep 0.5
+diff page 25 58 441 297
+undo both key alt-b
+undo sleep 0.5

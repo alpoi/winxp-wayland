@@ -1,0 +1,14 @@
+# A name with a character that's refused, taken out of the entry behind the box.
+include shortcut-wizard-open
+both type 'www.example.com'
+both key alt-n
+sleep 1
+both type 'a?b'
+both key ret
+sleep 1
+diff box 170 279 468 94
+diff entry 175 86 100 23
+undo both key ret
+undo sleep 0.5
+undo both key alt-b
+undo sleep 0.5

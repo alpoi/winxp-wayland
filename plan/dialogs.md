@@ -10,6 +10,7 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 
 - **check** The open drop-down list (GTK's popover).
 - **check** The Browse dialog (GTK's, not XP's).
+- **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
 ### turn-off-fade

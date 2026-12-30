@@ -1,0 +1,17 @@
+# An address's shortcut made, selected where its placeholder was. Then the wizard again from the
+# same place, whose placeholder pushes it down a cell.
+include shortcut-wizard-open
+both type 'www.example.com'
+both key ret
+sleep 1
+both type 'u1'
+both key ret
+both move 700 500
+sleep 1.5
+diff made 400 324 80 53
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c del "%USERPROFILE%\Desktop\u1.url"'
+undo xp key ret
+undo vm run rm -f /home/winxp/Desktop/u1.desktop
+undo sleep 1.5

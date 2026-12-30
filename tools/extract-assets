@@ -639,6 +639,14 @@ else
       frame=$((frame + 1))
     done
   done
+  # The Create Shortcut wizard's picture (shell/src/shortcut_wizard.rs), of whose 252 rows its
+  # page shows 250. (5000 is the one for 256 colours.)
+  appwiz="$(find_file appwiz.cpl)"
+  if [[ -n "$appwiz" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$appwiz" 2 5001 "$LUNA_DIR/shortcut-wizard.png" --rows 0:250 >/dev/null 2>&1; then
+    echo "  ok      shortcut-wizard.png"
+  else
+    echo "  missing shortcut-wizard.png"
+  fi
   # The progress dialog of copying, moving and deleting files (shell/src/file_progress.rs): its
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
   shell32="$(find_file shell32.dll)"

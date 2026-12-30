@@ -29,6 +29,7 @@ mod properties;
 mod recent;
 mod rename_box;
 mod shortcut;
+mod shortcut_wizard;
 mod start_menu;
 mod stretched;
 mod switcher;

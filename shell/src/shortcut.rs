@@ -6,14 +6,21 @@
 //!
 //! As XP does, a shortcut to a shortcut leads where that one does, never to it.
 
+use std::path::{Path, PathBuf};
+
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::desktop::{self, documents_dir};
+use crate::dialogs;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 
 const GROUP: &str = "Desktop Entry";
 const NONE: Option<&gio::Cancellable> = None;
+/// A desktop entry's extension.
+const ENTRY: &str = ".desktop";
+/// The wizard's name for an Internet address's.
+const INTERNET_SHORTCUT: &str = "New Internet Shortcut";
 const NOFOLLOW: gio::FileQueryInfoFlags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
 
 /// A desktop entry, as a file of the desktop.
@@ -81,20 +88,33 @@ pub enum Source {
         icon: &'static str,
         uri: &'static str,
     },
+    /// A command line, and its program's icon's name.
+    Program {
+        command: String,
+        icon: String,
+    },
+    /// An Internet address.
+    Address(String),
 }
 
 /// How XP names a new shortcut.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Naming {
+pub enum Naming<'a> {
     /// Create Shortcut and Paste Shortcut: "Shortcut to NAME", "Shortcut (2) to NAME" ...
     ShortcutTo,
     /// Dropped on a folder: "NAME", "NAME (2)" ...
     Plain,
+    /// As the user says, who has been asked about what has the name already.
+    As(&'a str),
 }
 
 /// Make a shortcut to `source` in the folder `dir`, and give its file's name. A shortcut to a
 /// shortcut is named after it: "NAME (2)" beside it.
 pub fn create(source: &Source, dir: &gio::File, naming: Naming) -> Result<String, glib::Error> {
+    let to_shortcut = match naming {
+        Naming::As(_) => naming,
+        _ => Naming::Plain,
+    };
     let file = match source {
         Source::Place { name, icon, uri } => {
             // A folder's shortcut is a link, for other programs to follow.
@@ -105,6 +125,18 @@ pub fn create(source: &Source, dir: &gio::File, naming: Naming) -> Result<String
             }
             return link_entry(dir, name, icon, uri, naming);
         }
+        // Without its own name, as it has none.
+        Source::Address(uri) => {
+            return link_entry(dir, INTERNET_SHORTCUT, "text-html", uri, naming);
+        }
+        Source::Program { command, icon } => {
+            let fields = [
+                ("Type", "Application"),
+                ("Exec", command.as_str()),
+                ("Icon", icon),
+            ];
+            return save_entry(dir, &program_name(command), naming, &fields);
+        }
         Source::File(file) => file,
     };
     let info = file.query_info("standard::*", NOFOLLOW, NONE)?;
@@ -113,7 +145,7 @@ pub fn create(source: &Source, dir: &gio::File, naming: Naming) -> Result<String
     if let Some(entry) = Entry::read(file, &info) {
         // A launcher's name needn't be its file's.
         let name = entry.name().replace('/', "_");
-        let key = free_name(dir, &name, ".desktop", Naming::Plain, first);
+        let key = free_name(dir, &name, ".desktop", to_shortcut, first);
         let shown = key.trim_end_matches(".desktop");
         save_entry_as(file, &dir.child(&key), shown)?;
         return Ok(key);
@@ -137,7 +169,7 @@ pub fn create(source: &Source, dir: &gio::File, naming: Naming) -> Result<String
     let (path, key) = match target {
         Some(target) => (
             path.parent().map_or(target.clone(), |p| p.join(&target)),
-            free_name(dir, stem, ext, Naming::Plain, first),
+            free_name(dir, stem, ext, to_shortcut, first),
         ),
         None => (path, free_name(dir, stem, ext, naming, 1)),
     };
@@ -145,18 +177,27 @@ pub fn create(source: &Source, dir: &gio::File, naming: Naming) -> Result<String
     Ok(key)
 }
 
-/// The first of XP's names that's free in `dir`, from the `first` on.
+/// The first of XP's names that's free in `dir`, from the `first` on. The user's own is taken as
+/// it is, for a link without an extension.
 fn free_name(dir: &gio::File, stem: &str, ext: &str, naming: Naming, first: u32) -> String {
+    if let Naming::As(name) = naming {
+        return format!("{name}{}", if ext == ENTRY { ENTRY } else { "" });
+    }
     let name = |n: u32| match (naming, n) {
         (Naming::ShortcutTo, 1) => format!("Shortcut to {stem}{ext}"),
         (Naming::ShortcutTo, n) => format!("Shortcut ({n}) to {stem}{ext}"),
-        (Naming::Plain, 1) => format!("{stem}{ext}"),
-        (Naming::Plain, n) => format!("{stem} ({n}){ext}"),
+        (_, 1) => format!("{stem}{ext}"),
+        (_, n) => format!("{stem} ({n}){ext}"),
     };
     (first..)
         .map(name)
-        .find(|n| dir.child(n).query_file_type(NOFOLLOW, NONE) == gio::FileType::Unknown)
+        .find(|n| !is_there(&dir.child(n)))
         .expect("a free name")
+}
+
+/// Whether there's such a file, be it a link that leads nowhere.
+fn is_there(file: &gio::File) -> bool {
+    file.query_file_type(NOFOLLOW, NONE) != gio::FileType::Unknown
 }
 
 /// A desktop entry of type Link, to what has no path.
@@ -167,12 +208,23 @@ fn link_entry(
     uri: &str,
     naming: Naming,
 ) -> Result<String, glib::Error> {
-    let key = free_name(dir, name, ".desktop", naming, 1);
+    let fields = [("Type", "Link"), ("Icon", icon), ("URL", uri)];
+    save_entry(dir, name, naming, &fields)
+}
+
+/// A new desktop entry with these fields, and the name its file has.
+fn save_entry(
+    dir: &gio::File,
+    name: &str,
+    naming: Naming,
+    fields: &[(&str, &str)],
+) -> Result<String, glib::Error> {
+    let key = free_name(dir, name, ENTRY, naming, 1);
     let entry = glib::KeyFile::new();
-    entry.set_string(GROUP, "Type", "Link");
-    entry.set_string(GROUP, "Name", key.trim_end_matches(".desktop"));
-    entry.set_string(GROUP, "Icon", icon);
-    entry.set_string(GROUP, "URL", uri);
+    entry.set_string(GROUP, "Name", key.strip_suffix(ENTRY).unwrap_or(&key));
+    for (field, value) in fields {
+        entry.set_string(GROUP, field, value);
+    }
     dir.child(&key).replace_contents(
         entry.to_data().as_bytes(),
         None,
@@ -214,6 +266,201 @@ pub fn save_entry_as(from: &gio::File, to: &gio::File, name: &str) -> Result<(),
         gio::FileQueryInfoFlags::NONE,
         NONE,
     )
+}
+
+/// What a location typed in the Create Shortcut wizard is, and the name XP offers for its
+/// shortcut; or if there's no such file, which one isn't there. As XP, an address is one with a
+/// scheme or beginning "www."; what's there as a whole is a file or folder, quoted or not; and
+/// anything else is a command line, its program sought on the path.
+pub fn locate(text: &str) -> Result<(Source, String), String> {
+    let text = text.trim();
+    let address = |uri: String| Ok((Source::Address(uri), INTERNET_SHORTCUT.to_owned()));
+    if glib::Uri::peek_scheme(text).is_some() {
+        return address(text.to_owned());
+    }
+    if text.to_ascii_lowercase().starts_with("www.") {
+        return address(format!("http://{text}/"));
+    }
+    let whole = from_home(text.trim_matches('"'));
+    if whole.is_absolute() && whole.exists() {
+        return Ok(at_path(&whole, &[]));
+    }
+    let words: Vec<PathBuf> = glib::shell_parse_argv(text)
+        .map_err(|_| text.trim_matches('"').to_owned())?
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    let (first, arguments) = words.split_first().ok_or_else(|| text.to_owned())?;
+    let program = from_home(&first.to_string_lossy());
+    if program.is_absolute() && program.exists() {
+        return Ok(at_path(&program, arguments));
+    }
+    if first.components().count() == 1 && glib::find_program_in_path(first).is_some() {
+        return Ok(program_source(first, arguments));
+    }
+    Err(first.to_string_lossy().into_owned())
+}
+
+/// A path as typed, `~` being the home folder.
+fn from_home(text: &str) -> PathBuf {
+    match text.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            glib::home_dir().join(rest.trim_start_matches('/'))
+        }
+        _ => PathBuf::from(text),
+    }
+}
+
+/// What's at a path, and its shortcut's name. Only a program takes arguments.
+fn at_path(path: &Path, arguments: &[PathBuf]) -> (Source, String) {
+    if dialogs::is_executable_file(path) {
+        return program_source(path, arguments);
+    }
+    let file = gio::File::for_path(path);
+    let entry = file
+        .query_info("standard::*", NOFOLLOW, NONE)
+        .ok()
+        .and_then(|info| Entry::read(&file, &info));
+    let name = if let Some(key) = place(&file) {
+        own_names::name(key)
+    } else if let Some(entry) = entry {
+        entry.name().replace('/', "_")
+    } else {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        let name = name.to_string_lossy();
+        if path.is_dir() {
+            name.into_owned()
+        } else {
+            without_extension(&name).to_owned()
+        }
+    };
+    (Source::File(file), name)
+}
+
+fn program_source(program: &Path, arguments: &[PathBuf]) -> (Source, String) {
+    let words = std::iter::once(program).chain(arguments.iter().map(PathBuf::as_path));
+    let command = words
+        .map(|word| exec_word(&word.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let icon = program_icon(program);
+    let name = program_name(&command);
+    (Source::Program { command, icon }, name)
+}
+
+/// A word of a desktop entry's Exec, quoted if it must be; `%` would start a field code.
+fn exec_word(word: &str) -> String {
+    let word = word.replace('%', "%%");
+    let plain = |c: char| c.is_alphanumeric() || "/._-+=:,@%".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word;
+    }
+    let mut quoted = String::from('"');
+    for c in word.chars() {
+        if "\"`$\\".contains(c) {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// The name of a command line's program.
+fn program_name(command: &str) -> String {
+    let program = glib::shell_parse_argv(command)
+        .ok()
+        .and_then(|words| words.into_iter().next())
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    without_extension(&name).to_owned()
+}
+
+/// A file's name as XP shows it, less its extension. What has no letter isn't one: python3.12.
+fn without_extension(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && ext.contains(char::is_alphabetic) => stem,
+        _ => name,
+    }
+}
+
+/// The icon a program has in the menus: that of the launcher with the shortest command line that
+/// runs it.
+fn program_icon(program: &Path) -> String {
+    gio::AppInfo::all()
+        .into_iter()
+        .filter(|app| {
+            let runs = app.executable();
+            app.should_show() && runs.is_some_and(|runs| runs.file_name() == program.file_name())
+        })
+        .min_by_key(|app| app.commandline().map(|c| c.as_os_str().len()))
+        .and_then(|app| app.icon())
+        .and_then(|icon| IconExt::to_string(&icon))
+        .map_or_else(|| "application-x-executable".to_owned(), Into::into)
+}
+
+/// The files that show as `name` in `dir`, whose names shortcuts named so would have.
+fn named(dir: &gio::File, name: &str) -> impl Iterator<Item = gio::File> {
+    [name.to_owned(), format!("{name}{ENTRY}")]
+        .map(|key| dir.child(key))
+        .into_iter()
+        .filter(is_there)
+}
+
+/// The name the wizard offers: "NAME", or while that's taken, "NAME (2)" ...
+pub fn offered_name(dir: &gio::File, name: &str) -> String {
+    let numbered = |n: u32| match n {
+        1 => name.to_owned(),
+        n => format!("{name} ({n})"),
+    };
+    (1..)
+        .map(numbered)
+        .find(|name| named(dir, name).next().is_none())
+        .expect("a free name")
+}
+
+/// What has a shortcut's name already.
+#[derive(Debug, PartialEq)]
+pub enum Taken {
+    No,
+    /// Shortcuts, which one may replace.
+    Shortcut,
+    /// Another file, which XP's could be beside, as `.lnk` is part of its name.
+    File,
+}
+
+/// What in `dir` is called `name`, other than the wizard's own `placeholder`.
+pub fn taken(dir: &gio::File, name: &str, placeholder: &gio::File) -> Taken {
+    let mut taken = Taken::No;
+    for file in named(dir, name).filter(|file| !file.equal(placeholder)) {
+        let shortcut = file
+            .query_info("standard::*", NOFOLLOW, NONE)
+            .is_ok_and(|info| info.is_symlink() || Entry::read(&file, &info).is_some());
+        if !shortcut {
+            return Taken::File;
+        }
+        taken = Taken::Shortcut;
+    }
+    taken
+}
+
+/// Make the wizard's shortcut, called `name`, in place of the `placeholder` and of what's called
+/// so, and give its file's name.
+pub fn create_as(
+    source: &Source,
+    dir: &gio::File,
+    name: &str,
+    placeholder: &gio::File,
+) -> Result<String, glib::Error> {
+    for file in named(dir, name) {
+        file.delete(NONE)?;
+    }
+    let key = create(source, dir, Naming::As(name))?;
+    if is_there(placeholder) && !placeholder.equal(&dir.child(&key)) {
+        placeholder.delete(NONE)?;
+    }
+    Ok(key)
 }
 
 /// Which of XP's own places a link leads to, if it's one of them, by its icon's key.
@@ -268,6 +515,69 @@ mod tests {
         let again = s.make("Shortcut to folder", "", ShortcutTo);
         assert_eq!(again, "Shortcut to folder (2)");
         assert_eq!(fs::read_link(s.0.join(again)).unwrap(), s.0.join("folder"));
+    }
+
+    /// What the wizard made of each location in XP, and the names it offered.
+    #[test]
+    fn located_as_xps() {
+        let s = Scratch::new("shortcut-locations");
+        fs::write(s.0.join("win.ini"), "").unwrap();
+        fs::create_dir(s.0.join("Program Files")).unwrap();
+        let at = |rest: &str| format!("{}/{rest}", s.0.display());
+        let name = |text: &str| locate(text).map(|(_, name)| name);
+        assert_eq!(name(&at("win.ini")).unwrap(), "win");
+        assert_eq!(name(&at("win.ini foo")).unwrap(), "win");
+        assert_eq!(name(&format!("  {}  ", at("folder"))).unwrap(), "folder");
+        assert_eq!(name(&at("Program Files")).unwrap(), "Program Files");
+        let quoted = format!("\"{}\"", at("Program Files"));
+        assert_eq!(name(&quoted).unwrap(), "Program Files");
+        for address in [
+            "http://example.com/a/b.html",
+            "www.example.com",
+            "mailto:a@b.c",
+        ] {
+            assert_eq!(name(address).unwrap(), "New Internet Shortcut");
+        }
+        assert_eq!(name("zzz foo bar").unwrap_err(), "zzz");
+        assert_eq!(name("\"zzz foo\" bar").unwrap_err(), "zzz foo");
+        assert_eq!(name("example.com").unwrap_err(), "example.com");
+        assert_eq!(name(&at("Nowhere/a b")).unwrap_err(), at("Nowhere/a"));
+        match locate("sh -c 'echo 5%'").unwrap() {
+            (Source::Program { command, .. }, name) => {
+                assert_eq!(
+                    (command.as_str(), name.as_str()),
+                    ("sh -c \"echo 5%%\"", "sh")
+                );
+            }
+            _ => panic!("not a program"),
+        }
+    }
+
+    #[test]
+    fn the_wizard_replaces_only_shortcuts() {
+        let s = Scratch::new("shortcut-wizard");
+        let dir = gio::File::for_path(&s.0);
+        let placeholder = dir.child("New Shortcut");
+        fs::write(s.0.join("New Shortcut"), "").unwrap();
+        fs::write(s.0.join("win.ini"), "").unwrap();
+        let (source, name) = locate(&s.0.join("win.ini").to_string_lossy()).unwrap();
+        assert_eq!(offered_name(&dir, &name), "win");
+        assert_eq!(taken(&dir, "New Shortcut", &placeholder), Taken::No);
+        assert_eq!(
+            create_as(&source, &dir, "win", &placeholder).unwrap(),
+            "win"
+        );
+        assert_eq!(fs::read_link(s.0.join("win")).unwrap(), s.0.join("win.ini"));
+        assert!(!s.0.join("New Shortcut").exists());
+        assert_eq!(offered_name(&dir, "win"), "win (2)");
+        assert_eq!(taken(&dir, "win", &placeholder), Taken::Shortcut);
+        assert_eq!(taken(&dir, "folder", &placeholder), Taken::File);
+        // An address's takes the link's place, though its file has another name.
+        let address = Source::Address("http://example.com".into());
+        let key = create_as(&address, &dir, "win", &placeholder).unwrap();
+        assert_eq!(key, "win.desktop");
+        assert!(!s.0.join("win").exists());
+        assert_eq!(taken(&dir, "win", &placeholder), Taken::Shortcut);
     }
 
     #[test]

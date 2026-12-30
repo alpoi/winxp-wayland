@@ -42,6 +42,11 @@ pub fn follow_input(window: &impl IsA<gtk::Widget>) {
     window.add_controller(input);
 }
 
+/// Whether the keyboard was used last.
+pub fn by_keyboard() -> bool {
+    KEYBOARD.get()
+}
+
 /// Show the focus and the access keys if the keyboard was used last.
 fn show_cues(window: &gtk::Window) {
     let keyboard = KEYBOARD.get();
@@ -129,8 +134,12 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
         2 => 9,
         _ => MARGIN,
     };
-    // Centred in pixels, then rounded to units.
-    let first = units_x((client_width - (buttons * 81 - 6)) / 2);
+    // Centred in pixels in the width before its rounding, then rounded to units.
+    let exact = (text + 69)
+        .max(title + 36)
+        .min(widest(area) - FRAME)
+        .max(buttons * 81 + 16);
+    let first = units_x((exact - (buttons * 81 - 6)) / 2);
     Layout {
         id: message_box_id(area, client_width, client_height),
         width: client_width,
@@ -188,6 +197,28 @@ pub fn error(
 ) {
     message(owner, title, text, false, ERROR, |_| closed());
     // XP's SystemHand.
+    spawn("canberra-gtk-play -i dialog-error");
+}
+
+/// `error`, with MB_ICONWARNING.
+pub fn warning(owner: &gtk::Window, title: &str, text: &str, closed: impl FnOnce() + 'static) {
+    let warning = ("dialog-warning", &["OK"][..]);
+    message(Some(owner), title, text, false, warning, |_| closed());
+    // XP's SystemExclamation.
+    spawn("canberra-gtk-play -i dialog-warning");
+}
+
+/// Whether to go on all the same: MB_ICONERROR, Yes and No, and no way to close it.
+pub fn ask_despite(
+    owner: &gtk::Window,
+    title: &str,
+    text: &str,
+    answered: impl FnOnce(bool) + 'static,
+) {
+    let question = ("dialog-error", &["_Yes", "_No"][..]);
+    message(Some(owner), title, text, false, question, |i| {
+        answered(i == 0);
+    });
     spawn("canberra-gtk-play -i dialog-error");
 }
 
@@ -743,7 +774,10 @@ mod tests {
             (62, 20, 111),
             &[(11, 60), (92, 60)],
         );
-        check((127, 1, 47, 1), (197, 94), (62, 20, 129), &[(62, 60)]);
+        check((127, 1, 6, 1), (197, 94), (62, 20, 129), &[(60, 60)]);
+        check((128, 1, 6, 1), (197, 94), (62, 20, 129), &[(62, 60)]);
+        check((139, 1, 6, 1), (209, 94), (62, 20, 141), &[(66, 60)]);
+        check((157, 1, 6, 1), (227, 94), (62, 20, 159), &[(75, 60)]);
         check((8, 1, 345, 1), (381, 94), (62, 20, 314), &[(153, 60)]);
         check((424, 2, 6, 1), (494, 94), (62, 15, 426), &[(209, 60)]);
         check((424, 3, 900, 1), (494, 101), (62, 11, 426), &[(209, 67)]);

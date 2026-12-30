@@ -93,6 +93,29 @@ static int parse_int(const WCHAR *s, int *v) {
 
 /* --- Windows --- */
 
+/* What the user could tell of a control besides its place: an edit's text and selection
+ * (InternalGetWindowText doesn't know it), and whether it's disabled, the default button or has
+ * the focus. */
+static void control_state(HWND w, const WCHAR *cls) {
+    static WCHAR text[1024];
+    GUITHREADINFO gui;
+    DWORD_PTR r;
+    if (!lstrcmpiW(cls, L"Edit")) {
+        text[0] = 0;
+        SendMessageTimeoutW(w, WM_GETTEXT, 1024, (LPARAM)text, SMTO_ABORTIFHUNG, 500, &r);
+        say(L" text \"%s\"", text);
+        if (SendMessageTimeoutW(w, EM_GETSEL, 0, 0, SMTO_ABORTIFHUNG, 500, &r))
+            say(L" selected %d-%d", LOWORD(r), HIWORD(r));
+    }
+    if (!IsWindowEnabled(w)) say(L" disabled");
+    if (!lstrcmpiW(cls, L"Button") &&
+        (GetWindowLongW(w, GWL_STYLE) & BS_TYPEMASK) == BS_DEFPUSHBUTTON)
+        say(L" default");
+    gui.cbSize = sizeof gui;
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(w, 0), &gui) && gui.hwndFocus == w)
+        say(L" focus");
+}
+
 static void window_line(HWND w, int depth) {
     static WCHAR cls[256], title[256];
     RECT r, c;
@@ -118,6 +141,7 @@ static void window_line(HWND w, int depth) {
             GetObjectW((HFONT)font, sizeof f, &f))
             say(L" font \"%s\" %d %d", f.lfFaceName, f.lfHeight, f.lfWeight);
     }
+    if (depth > 0) control_state(w, cls);
     say(L"\n");
 }
 
@@ -803,6 +827,16 @@ static void cmd_foreground(int argc, WCHAR **argv) {
         return;
     }
     say(SetForegroundWindow(w) ? L"allowed\n" : L"refused\n");
+}
+
+/* Put a window's corner somewhere: XP cascades new ones, each to another place. */
+static void cmd_move(int argc, WCHAR **argv) {
+    int h, x, y;
+    HWND w = NULL;
+    if (argc >= 4 && parse_int(argv[2], &x) && parse_int(argv[3], &y))
+        w = parse_int(argv[1], &h) ? (HWND)(UINT_PTR)h : FindWindowW(argv[1], NULL);
+    if (!w || !SetWindowPos(w, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+        say(L"error: usage: move HWND|CLASS X Y\n");
 }
 
 /* The Start menu's My Recent Documents, as opening documents from Explorer fills it. "add"
@@ -1513,6 +1547,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
     else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
     else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);
+    else if (!lstrcmpW(argv[0], L"move")) cmd_move(argc, argv);
     else if (!lstrcmpW(argv[0], L"recent")) cmd_recent(argc, argv);
     else if (!lstrcmpW(argv[0], L"message")) cmd_message(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"quit")) {

@@ -1,0 +1,20 @@
+# Not a scene of its own: New > Shortcut from the desktop's menu, opened at 400,300, which the
+# shortcut-wizard scenes include. XP cascades the wizard, so this puts it where the first window
+# goes, as ours always does. (#32770 is a dialog's class.)
+both click 600 250
+both click 400 300 right
+sleep 0.8
+both move 450 397
+sleep 1
+both move 600 397
+both move 600 419
+sleep 0.4
+both click 600 419
+sleep 1.5
+xp probe move '#32770' 22 29
+both move 700 500
+sleep 0.5
+undo both click 250 42
+undo sleep 0.3
+undo both key esc
+undo sleep 1

@@ -1,6 +1,8 @@
 //! System dialogs: Run and Turn Off Computer. message_box.rs has the message boxes.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -284,7 +286,7 @@ fn why_not_run(program: &str) -> (String, String) {
     (program.to_owned(), text)
 }
 
-fn is_executable_file(path: &std::path::Path) -> bool {
+pub fn is_executable_file(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -321,6 +323,35 @@ fn save_history(command: &str, old: &[String]) {
     if let Err(e) = saved {
         log!("cannot save {}: {e}", file.display());
     }
+}
+
+/// Underline a dialog's access keys from the start, or once Alt is pressed, and from then on, as
+/// XP does. GTK hides them again as Alt is let go.
+pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) {
+    let shown = Rc::new(Cell::new(shown));
+    window.set_mnemonics_visible(shown.get());
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed({
+        let (window, shown) = (window.downgrade(), shown.clone());
+        move |_, key, _, state| {
+            let alt = matches!(key, gdk::Key::Alt_L | gdk::Key::Alt_R)
+                || state.contains(gdk::ModifierType::ALT_MASK);
+            if alt
+                && !shown.replace(true)
+                && let Some(window) = window.upgrade()
+            {
+                window.set_mnemonics_visible(true);
+            }
+            glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(keys);
+    window.connect_mnemonics_visible_notify(move |window| {
+        if window.is_mnemonics_visible() != shown.get() {
+            window.set_mnemonics_visible(shown.get());
+        }
+    });
 }
 
 pub fn close_on_escape(window: &gtk::ApplicationWindow) {

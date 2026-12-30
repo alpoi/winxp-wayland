@@ -707,6 +707,19 @@ popover.group-menu > contents {
   box-shadow: inset 0 0 0 1px #ACA899;
 }
 
+/* The Create Shortcut wizard (shortcut_wizard.rs): what's behind its picture, or stands for it,
+   and SS_ETCHEDHORZ's line. */
+.shortcut-wizard .picture {
+  background: #000080;
+}
+/* XP gives edits in Tahoma a margin, 3px at either side, and puts their text at the top. */
+.shortcut-wizard entry {
+  padding: 2px 5px 6px;
+}
+.shortcut-wizard .etched {
+  background: linear-gradient(#ACA899 50%, #FFFFFF 50%);
+}
+
 /* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */
 .file-progress .track {
   background: #FFFFFF;

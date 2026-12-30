@@ -48,6 +48,11 @@ pub fn animation(job: &str, width: i32, height: i32) -> Vec<gdk::Texture> {
         .collect()
 }
 
+/// The Create Shortcut wizard's picture, from appwiz.cpl.
+pub fn shortcut_wizard() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("shortcut-wizard.png")).ok()
+}
+
 /// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.
 pub fn group_box() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("group-box.png")).ok()

@@ -82,6 +82,7 @@ To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors
 
 ```sh
 windows [HWND]            # visible top-level windows, front to back, or HWND's tree: HWND Class X,Y WxH [client X,Y WxH] "title" [font "FACE" HEIGHT WEIGHT]
+                          # and a control's state: [text "..." selected FROM-TO] [disabled] [default] [focus]
 at X Y                    # the window at a pixel and its ancestors
 items HWND                # what's inside a toolbar, list view, tab control or popup menu: index, X,Y WxH, state, "text"
 metrics                   # GetSystemMetrics
@@ -95,6 +96,7 @@ text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT, "FACE" HEIG
 controls [SET] [close]    # open (or close) Win32's own controls at 100,100, at fixed values
 message 0x24 "Title" Some text   # open a message box (MessageBox's flags; "\n" for a new line) and print its tree; "message close"
 foreground HWND|CLASS     # ask a window (or the backmost of a class) forward: XP refuses, flashing its button
+move HWND|CLASS X Y       # put a window (or the frontmost of a class) there: XP cascades new ones
 recent add 'C:\rd\a.txt'  # make files (or folders, ending in \) and add them to My Recent Documents
 recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
 ```

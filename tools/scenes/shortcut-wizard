@@ -1,0 +1,4 @@
+# The Create Shortcut wizard's first page, with nothing typed: Enter would cancel it. Its
+# placeholder is on the desktop, behind it.
+include shortcut-wizard-open
+diff page 25 58 441 297

@@ -1,0 +1,10 @@
+# A location that isn't there: the box names the program, without what follows it. The wizard is
+# inactive behind it, its text selected no more.
+include shortcut-wizard-open
+both type 'zzz foo'
+both key alt-n
+sleep 1
+diff box 299 279 209 94
+diff page 25 58 270 190
+undo both key ret
+undo sleep 0.5

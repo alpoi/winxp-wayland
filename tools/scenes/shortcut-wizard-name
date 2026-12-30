@@ -1,0 +1,8 @@
+# The wizard's second page, the name it offers selected: an address's, as both VMs have those.
+include shortcut-wizard-open
+both type 'www.example.com'
+both key alt-n
+sleep 1
+diff page 25 58 441 297
+undo both key alt-b
+undo sleep 0.5

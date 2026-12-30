@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`. Scenes: `desktop*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -14,9 +14,14 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
-### desktop-shortcut-wizard
+### browse-for-folder
 
-- **build** The Create Shortcut wizard, for New's Shortcut.
+The Create Shortcut wizard's Browse opens GTK's file dialog, which chooses no folders.
+
+- **build** XP's Browse For Folder: a tree of the desktop's places, folders and files, Make New Folder, and a grip to size it by.
+
+### desktop-shortcut-rare
+
 - **check** Opening a shortcut whose file is gone (ours: nothing happens; XP has "Missing Shortcut" and "Problem with Shortcut" dialogs), and its icon (ours: the unknown file's).
 - **check** Dropping or pasting files on a program's shortcut (ours: opens them with it), and dropping XP's own icons on one (ours: nothing).
 - **check** Which icon the question about replacing a shortcut shows (ours: the unknown file's, without the arrow).
@@ -102,6 +107,12 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
 - A shortcut is a symbolic link, or a program's launcher copied: one whose file is moved leads nowhere, where XP looks for the file. Its number goes before the extension ("t (2).txt"), XP's after the whole name: programs know a link's type by its extension.
+- **The Create Shortcut wizard:**
+  - A shortcut can't have the name of a file or folder beside it, which XP's `.lnk` lets it: ours says so. Nor can its name start with a dot, which would hide it.
+  - Arguments after a document are dropped: a symbolic link has none.
+  - The location takes `~`, where XP's takes `%VARIABLES%`.
+  - Its place is always XP's first (22,29), where XP's goes 22px right and 29 down for each window opened.
+  - XP shows the caret at the end of the selected text (13px high), GTK none.
 - A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.
 - **The progress dialog:**
   - The time left can be 5 or 10 seconds off XP's, and moves on after a question where XP's stayed: XP's way of averaging the speed isn't known, only that it follows it slowly.

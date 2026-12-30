@@ -1,0 +1,29 @@
+# A second shortcut by the first one's name: XP asks, with no way to close the box but its
+# buttons. The first one is a cell down, where the second's placeholder pushed it, and stays
+# there when it's replaced.
+include shortcut-wizard-open
+both type 'www.example.com'
+both key ret
+sleep 1
+both type 'u1'
+both key ret
+sleep 1.5
+include shortcut-wizard-open
+both type 'www.example.com'
+both key ret
+sleep 1
+both type 'u1'
+both key ret
+sleep 1
+diff box 186 279 434 94
+undo both key alt-n
+undo sleep 0.5
+undo both click 250 42
+undo both key esc
+undo sleep 1
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c del "%USERPROFILE%\Desktop\u1.url"'
+undo xp key ret
+undo vm run rm -f /home/winxp/Desktop/u1.desktop
+undo sleep 1.5

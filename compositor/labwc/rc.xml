@@ -116,6 +116,11 @@
     <windowRule identifier="winxp-file-progress" skipTaskbar="yes">
       <action name="MoveTo" x="29" y="32" />
     </windowRule>
+    <!-- The Create Shortcut wizard (shell/src/shortcut_wizard.rs), its client area at 25,58, where
+         XP puts the first window it cascades. -->
+    <windowRule identifier="winxp-shortcut-wizard" skipTaskbar="yes">
+      <action name="MoveTo" x="21" y="28" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

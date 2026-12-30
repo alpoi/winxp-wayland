@@ -41,6 +41,7 @@ use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::rename_box::RenameBox;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
+use crate::shortcut_wizard;
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
@@ -1115,8 +1116,7 @@ fn desktop_menu(
     ]
 }
 
-/// The New submenu: a folder, a shortcut (still to come: XP's Create Shortcut wizard), then a
-/// file from each of the templates folder's files, by name, as XP lists its `ShellNew` types.
+/// The New submenu: a folder, a shortcut by XP's Create Shortcut wizard, then a file from each of the templates folder's files, by name, as XP lists its `ShellNew` types.
 fn new_menu(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1148,7 +1148,10 @@ fn new_menu(
         ),
         Entry::Item(MenuItem {
             icon: Some(themed("emblem-symbolic-link")),
-            ..MenuItem::new("_Shortcut", false, || {})
+            ..MenuItem::new("_Shortcut", true, {
+                let (area, state) = (area.clone(), state.clone());
+                move || new_shortcut(&area, &state, at)
+            })
         }),
     ];
     let templates = templates();
@@ -1227,9 +1230,7 @@ fn new_file(stem: &str, ext: &str) -> gio::File {
         .unwrap_or_else(|| dir.child(name(1)))
 }
 
-/// A new icon's file was made from the menu opened at `at`: XP puts the icon in the cell
-/// nearest that point, as if its top-left corner were there, unless another icon has it (or
-/// Auto Arrange is on: then last), selects it alone and renames it.
+/// A new icon's file was made from the menu opened at `at`: XP renames it.
 fn created(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1237,26 +1238,63 @@ fn created(
     file: &gio::File,
     at: (f64, f64),
 ) {
-    let Some(key) = file.basename().map(|b| b.to_string_lossy().into_owned()) else {
+    let i = place_new(area, &mut state.borrow_mut(), file, at);
+    if let Some(i) = i {
+        begin_rename(area, edit, state, i);
+    }
+}
+
+/// Show the icon of a file just made from the menu opened at `at`: XP puts it in the cell nearest
+/// that point, as if its top-left corner were there, pushing other icons on (or with Auto Arrange
+/// on, last), and selects it alone.
+fn place_new(
+    area: &gtk::DrawingArea,
+    state: &mut State,
+    file: &gio::File,
+    at: (f64, f64),
+) -> Option<usize> {
+    let key = file.basename()?.to_string_lossy().into_owned();
+    reload(area, state);
+    let &i = select_named(state, std::iter::once(&key)).first()?;
+    if let (Some(grid), false) = (state.grid, state.auto_arrange) {
+        let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
+        let to = grid.snap(at.0 as i32, at.1 as i32);
+        desktop_grid::paste_several(grid, &mut cells, &[(i, to)]);
+        set_cells(state, &cells);
+    }
+    area.queue_draw();
+    Some(i)
+}
+
+/// New's Shortcut: an empty "New Shortcut" on the desktop at once, and the wizard, whose shortcut
+/// takes its place, or that of the shortcut it replaces.
+fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f64)) {
+    let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let i = {
+    let file = new_file("New Shortcut", "");
+    if let Err(e) = file.create(gio::FileCreateFlags::NONE, gio::Cancellable::NONE) {
+        log!("cannot make {}: {e}", file.uri());
+        return;
+    }
+    let Some(i) = place_new(area, &mut state.borrow_mut(), &file, at) else {
+        return;
+    };
+    let placeholder = state.borrow().items[i].key.clone();
+    let (area, state) = (area.clone(), state.clone());
+    shortcut_wizard::open(&window, file, move |key| {
         let mut s = state.borrow_mut();
-        if let (Some(grid), false) = (s.grid, s.auto_arrange) {
-            let cell = grid.snap(at.0 as i32, at.1 as i32);
-            if !s.cells.values().any(|&c| c == cell) {
-                s.cells.insert(key.clone(), cell);
+        let replaced = s.items.iter().any(|it| it.key == key);
+        if let Some(cell) = s.cells.remove(&placeholder).filter(|_| !replaced) {
+            s.cells.insert(key.to_owned(), cell);
+            save_cells(&s.cells);
+            // It stays selected, if it was.
+            if let Some(item) = s.items.iter_mut().find(|it| it.key == placeholder) {
+                item.key = key.to_owned();
             }
         }
-        reload(area, &mut s);
-        let Some(i) = s.items.iter().position(|it| it.key == key) else {
-            return;
-        };
-        s.selected = BTreeSet::from([i]);
-        (s.focused, s.anchor) = (Some(i), Some(i));
-        i
-    };
-    begin_rename(area, edit, state, i);
+        reload(&area, &mut s);
+    });
 }
 
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
@@ -1673,7 +1711,17 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
         let icon = match place {
             Some(MY_COMPUTER) => themed("computer"),
             Some(MY_DOCUMENTS) => themed("folder-documents"),
-            _ => file_icon(info.icon()?),
+            // By its own name, as the link's may be without the extension.
+            _ => file_icon(
+                to.as_ref()
+                    .and_then(|to| {
+                        let flags = gio::FileQueryInfoFlags::NONE;
+                        to.query_info("standard::icon", flags, gio::Cancellable::NONE)
+                            .ok()
+                    })
+                    .and_then(|info| info.icon())
+                    .or_else(|| info.icon())?,
+            ),
         };
         let target = match &to {
             Some(dir) if folder && place != Some(MY_COMPUTER) => Target::Folder(dir.clone()),
@@ -2436,7 +2484,7 @@ fn make_shortcuts(
     area: &gtk::DrawingArea,
     sources: &[Source],
     dir: &gio::File,
-    naming: Naming,
+    naming: Naming<'static>,
 ) -> Vec<(usize, String)> {
     const NOT_HERE: &str = "Windows cannot create a shortcut here.\nDo you want the shortcut to be \
                             placed on the desktop instead?";
