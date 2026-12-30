@@ -4,7 +4,7 @@ xp click 40 180 right
 vm click 40 100 right
 sleep 0.7
 xp click 75 354
-vm click 75 240
+vm click 75 257
 sleep 1
 both move 400 500
 sleep 0.3

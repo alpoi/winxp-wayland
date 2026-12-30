@@ -36,9 +36,11 @@ use crate::desktop_icon::{
 };
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
+use crate::file_types::{self, Verb};
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
+use crate::print;
 use crate::recycle_bin;
 use crate::rename_box::RenameBox;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
@@ -122,6 +124,9 @@ impl Item {
 enum Open {
     Uri(String),
     App(gio_unix::DesktopAppInfo),
+    /// The file in a program of the user's choice.
+    With(gio::AppInfo, gio::File),
+    Print(gio::File),
 }
 
 /// What opening an icon takes.
@@ -1315,7 +1320,7 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
 /// XP does, and Paste on what takes files while the clipboard holds some. A shortcut's has the
-/// items of what it leads to above a file's. Open, Explore, Cut, Copy, Paste, Create Shortcut,
+/// items of what it leads to above a file's. Open, a type's verbs and Open With, Explore, Cut, Copy, Paste, Create Shortcut,
 /// Delete (to the Recycle Bin), Rename and Empty Recycle Bin work; the rest are still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
@@ -1459,11 +1464,7 @@ fn icon_menu(
                         entries.extend([Entry::Separator, off("S_haring and Security...")]);
                     }
                 }
-                _ => entries.push(Entry::Item(MenuItem::submenu(
-                    "Open Wit_h",
-                    false,
-                    Vec::new(),
-                ))),
+                _ => entries = type_entries(area, s, i),
             }
             entries.push(Entry::Separator);
             entries.extend([
@@ -1477,6 +1478,81 @@ fn icon_menu(
         }
     }
     entries.extend([Entry::Separator, off("P_roperties")]);
+    entries
+}
+
+/// The top of the menu of the selected icons, from file `i`, the one clicked: Open and its type's
+/// other verbs, then Open With, with a submenu when more than one program opens the type. Each
+/// takes all that's selected, as XP: Edit and Print by each file's own type.
+fn type_entries(area: &gtk::DrawingArea, s: &State, i: usize) -> Vec<Entry> {
+    let file = |item: &Item| match &item.open {
+        // Not a web address, a program's to open.
+        Open::Uri(uri) => Some(gio::File::for_uri(uri)).filter(|f| f.path().is_some()),
+        _ => None,
+    };
+    let entry = |label: &str, icons: Vec<Opening>| {
+        let (area, enabled) = (area.clone(), !icons.is_empty());
+        MenuItem::new(label, enabled, move || open(&area, icons.clone()))
+    };
+    // What the selected files open as, those that `how` does anything with.
+    let each = |how: &dyn Fn(gio::File) -> Option<Open>| -> Vec<Opening> {
+        s.selected
+            .iter()
+            .filter_map(|&j| {
+                let item = &s.items[j];
+                Some(Opening {
+                    open: how(file(item)?)?,
+                    ..item.opening()
+                })
+            })
+            .collect()
+    };
+    let kind =
+        file(&s.items[i]).map_or("application/octet-stream".into(), |f| file_types::kind(&f));
+    let verbs = file_types::verbs(&kind);
+    let all = s.selected.iter().map(|&j| s.items[j].opening()).collect();
+    let mut entries = vec![Entry::Item(MenuItem {
+        default: true,
+        ..entry(verbs.open, all)
+    })];
+    entries.extend(verbs.others.iter().map(|verb| {
+        Entry::Item(match verb {
+            Verb::Edit => entry(
+                "_Edit",
+                each(&|f| Some(Open::With(file_types::editor(&file_types::kind(&f))?, f))),
+            ),
+            Verb::Print => entry("_Print", each(&|f| Some(Open::Print(f)))),
+        })
+    }));
+    let programs = file_types::programs(&kind);
+    if verbs.apart && !programs.is_empty() {
+        entries.push(Entry::Separator);
+    }
+    // Choosing another program is still to come.
+    let choose = |label| Entry::Item(MenuItem::new(label, false, || {}));
+    match programs.len() {
+        // XP's Open asks, for a type nobody knows.
+        0 => {}
+        1 => entries.push(choose("Open Wit_h...")),
+        _ => {
+            let mut submenu: Vec<_> = programs
+                .into_iter()
+                .map(|app| {
+                    let label = app.name().replace('_', "__");
+                    let icon = app
+                        .icon()
+                        .unwrap_or_else(|| themed("application-x-executable"));
+                    Entry::Item(MenuItem {
+                        icon: Some(icon),
+                        icon_room: 15,
+                        ..entry(&label, each(&|f| Some(Open::With(app.clone(), f))))
+                    })
+                })
+                .collect();
+            submenu.extend([Entry::Separator, choose("_Choose Program...")]);
+            entries.push(Entry::Item(MenuItem::submenu("Open Wit_h", true, submenu)));
+        }
+    }
     entries
 }
 
@@ -2723,6 +2799,7 @@ fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
 fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
     let area = area.clone();
     glib::spawn_future_local(async move {
+        let mut prints = Vec::new();
         for Opening { open, shortcut } in icons {
             if let Some((file, name)) = shortcut.and_then(|f| shortcut::gone(&f).map(|n| (f, n))) {
                 let Some(window) = area.root().and_downcast::<gtk::Window>() else {
@@ -2737,7 +2814,14 @@ fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
             match open {
                 Open::Uri(uri) => crate::launch_uri(&uri),
                 Open::App(app) => crate::usage::launch(&app),
+                Open::With(app, file) => crate::usage::open_with(&app, &[file]),
+                Open::Print(file) => prints.push(file),
             }
+        }
+        if let Some(window) = area.root().and_downcast::<gtk::Window>()
+            && !prints.is_empty()
+        {
+            print::print(&window, &prints).await;
         }
     });
 }

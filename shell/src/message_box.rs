@@ -226,10 +226,19 @@ pub fn ask_despite(
 /// Windows 2000's buttons.
 pub async fn yes(owner: &gtk::Window, title: &str, text: &str) -> bool {
     let (answered, wait) = answer_later();
-    let question = ("dialog-question", &["_Yes", "_No"][..]);
-    message(Some(owner), title, text, true, question, answered);
+    message(Some(owner), title, text, true, QUESTION, answered);
     wait.await == 0
 }
+
+/// `yes`, as a program with Luna's buttons asks it.
+pub async fn yes_themed(owner: &gtk::Window, title: &str, text: &str) -> bool {
+    let (answered, wait) = answer_later();
+    message(Some(owner), title, text, false, QUESTION, answered);
+    wait.await == 0
+}
+
+/// MB_ICONQUESTION and MB_YESNO.
+const QUESTION: (&str, &[&str]) = ("dialog-question", &["_Yes", "_No"]);
 
 /// MB_ICONERROR and MB_OK.
 const ERROR: (&str, &[&str]) = ("dialog-error", &["OK"]);

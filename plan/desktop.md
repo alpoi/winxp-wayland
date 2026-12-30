@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `print.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print) and Open With's submenu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -15,10 +15,23 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
-### desktop-open-with
+### desktop-send-to
 
-- **build** Open With and Send To, with their submenus.
-- **build** XP's verbs for a file's type (a text file's Print and Edit).
+- **build** Send To's submenu, on files, folders and shortcuts: Compressed (zipped) Folder, Desktop (create shortcut), Mail Recipient, My Documents and the removable drives.
+- **build** A ZIP file's Extract All..., below a line after its verbs, and its Search and Explore (ours: Open, in the default program).
+
+### open-with-dialog
+
+- **build** XP's Open With dialog, from Open With's Choose Program, and from Open With..., which takes the submenu's place when one program opens the type (ours: both grayed).
+- **build** What XP shows on opening a file whose type nobody knows.
+- **check** The menu of a type XP knows but has no program for (a `.dll`): its first item is Open With..., in bold (ours: Open).
+
+### photo-printing
+
+- **build** The Photo Printing Wizard, which XP's Print opens on pictures (ours: prints them at once).
+
+### desktop-run-as
+
 - **build** Run as and Pin to Start menu, for a program's shortcut (ours: grayed).
 
 ### desktop-undo
@@ -108,6 +121,11 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
   - The location takes `~`, where XP's takes `%VARIABLES%`.
   - Its place is always XP's first (22,29), where XP's goes 22px right and 29 down for each window opened.
   - XP shows the caret at the end of the selected text (13px high), GTK none.
+- **Files' verbs:**
+  - Print is on text, pictures and PDF, what `lp` prints. XP has it on web pages, documents and fonts too, through their programs: a desktop entry can't say how its program prints.
+  - Media files have no Queue-It-Up, Add to Playlist, Copy to CD or Device or Record, and web pages no Open in Same Window: no such verb reaches every player or browser here.
+  - Edit opens pictures in the first program for them that isn't a viewer by its categories, and is grayed without one; XP always has Paint.
+  - Print's question about installing a printer has the title Print, over the desktop; XP's is Notepad's, over its window. Yes opens CUPS' own pages.
 - **Browse For Folder:**
   - My Network Places isn't in the tree: what's on the network has no path here, and XP can't choose it either.
   - My Computer's first drive is the whole file system, "Local Disk (/)". A shortcut to it is My Computer's, which opens the same.

@@ -1,0 +1,9 @@
+# A text file's menu: Open, Print, Edit and Open With in one group.
+include desktop-types
+both click 40 260 right
+sleep 1
+both move 500 300
+sleep 0.5
+diff menu 40 260 121 235
+undo both key esc
+undo sleep 0.3

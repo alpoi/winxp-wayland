@@ -8,7 +8,7 @@ Works: both panes, All Programs, My Recent Documents, keyboard and mnemonics, mo
 
 ### start-recent
 
-Needs: `desktop-open-with`
+Needs: `desktop-send-to`
 
 - **build** The items' right-click menus.
 - **fix** XP's shell records a document it opens; ours leaves that to the program, so opening one from My Recent Documents moves it up only if the program records it (GTK programs do).

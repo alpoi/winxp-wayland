@@ -27,6 +27,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 
 use crate::all_programs::{SHOW_DELAY, Selection};
+use crate::message_box;
 
 /// The glyphs XP draws beside a window menu's items, from its Marlett font.
 #[derive(Clone, Copy)]
@@ -123,6 +124,8 @@ pub struct Item {
     pub glyph: Option<Glyph>,
     /// A 16px icon before the label, as in Explorer's owner-drawn items.
     pub icon: Option<gio::Icon>,
+    /// The room after the label of an item with an icon: 31px in New, 15 in Open With.
+    pub icon_room: i32,
     pub enabled: bool,
     /// Drawn in bold: what double-clicking would do.
     pub default: bool,
@@ -143,6 +146,7 @@ impl Item {
             accel: None,
             glyph: None,
             icon: None,
+            icon_room: 31,
             enabled,
             default: false,
             checked: false,
@@ -283,6 +287,9 @@ fn show(parent: &gtk::Widget, menu: Rc<Menu>) {
         None => glib::Propagation::Proceed,
     });
     popover.add_controller(keys);
+    // A menu's keys and buttons don't reach its window, which follows them for message boxes.
+    // Added last, this sees the keys before the menu takes them.
+    message_box::follow_input(&popover);
     popover.popup();
 }
 
@@ -335,9 +342,6 @@ fn build(
     let accels = entries
         .iter()
         .any(|e| matches!(e, Entry::Item(Item { accel: Some(_), .. })));
-    let icons = entries
-        .iter()
-        .any(|e| matches!(e, Entry::Item(Item { icon: Some(_), .. })));
     let labels = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let selection = Rc::new(Selection::default());
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -355,6 +359,8 @@ fn build(
             let index = rows.len();
             // Check marks and arrows sit 2px lower in the taller items with glyphs.
             let dy = if item.glyph.is_some() { 2 } else { 0 };
+            // Explorer draws the items with icons itself; others beside them are plain.
+            let icons = item.icon.is_some();
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             if icons {
                 let image = gtk::Image::builder()
@@ -396,7 +402,11 @@ fn build(
             }
             row.append(&gutter);
             let (text, mnemonic) = parse_label(&item.label);
-            let label = gtk::Label::builder().label(text).xalign(0.0).build();
+            let label = gtk::Label::builder()
+                .label(text)
+                .xalign(0.0)
+                .hexpand(true)
+                .build();
             if let Some((start, end)) = mnemonic.filter(|_| icons || underline) {
                 let attrs = pango::AttrList::new();
                 let mut underline = pango::AttrInt::new_underline(pango::Underline::Low);
@@ -405,7 +415,9 @@ fn build(
                 attrs.insert(underline);
                 label.set_attributes(Some(&attrs));
             }
-            labels.add_widget(&label);
+            if !icons {
+                labels.add_widget(&label);
+            }
             row.append(&label);
             if accels {
                 label.set_margin_end(23);
@@ -426,7 +438,7 @@ fn build(
                 row.append(&accel);
             } else {
                 let end = gtk::DrawingArea::builder()
-                    .content_width(if icons { 31 } else { 21 })
+                    .content_width(if icons { item.icon_room } else { 21 })
                     .build();
                 if item.submenu.is_some() {
                     end.set_draw_func(move |area, cr, _, _| fill(area, cr, ARROW, dy));
@@ -472,6 +484,7 @@ fn build(
             let submenu = item.submenu.map(|entries| {
                 let submenu = build(entries, Some(&root), me.clone(), underline);
                 submenu.popover.set_parent(&button);
+                message_box::follow_input(&submenu.popover);
                 let weak = me.clone();
                 submenu.popover.connect_closed(move |_| {
                     if let Some(me) = weak.upgrade()

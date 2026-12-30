@@ -1,0 +1,19 @@
+# Print on a text file with no printer: Notepad's question about installing one, which ours asks
+# itself, over the desktop, with Print for its title. The focused button's dots differ (gtk-fixes).
+include desktop-types
+both click 40 260 right
+sleep 1
+both key p
+sleep 2
+both move 500 500
+sleep 0.5
+diff client 182 279 444 94
+undo both key esc
+undo sleep 0.5
+undo both key n
+undo sleep 1
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'taskkill /f /im notepad.exe'
+undo xp key ret
+undo sleep 1.5

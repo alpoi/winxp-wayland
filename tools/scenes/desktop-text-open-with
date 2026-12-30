@@ -1,0 +1,13 @@
+# Open With on a text file: its programs with their icons, the default first, then Choose Program
+# (grayed in ours until it works, so left out). The icons are the programs' own.
+include desktop-types
+both click 40 260 right
+sleep 1
+both move 80 322
+sleep 1
+diff names 184 314 106 38
+diff frame 155 308 136 7
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3

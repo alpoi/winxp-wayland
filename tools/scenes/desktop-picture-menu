@@ -1,0 +1,9 @@
+# A picture's menu, over the taskbar: Preview, Edit and Print, then Open With after a line.
+include desktop-types
+both click 40 341 right
+sleep 1
+both move 500 300
+sleep 0.5
+diff menu 40 341 121 238
+undo both key esc
+undo sleep 0.3

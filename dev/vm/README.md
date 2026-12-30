@@ -49,6 +49,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `gtk-test`, `qt-test` | GTK (3 or 4) and Qt windows laid out as XP's: Notepad, its Find dialog, and the controls `xp.sh probe controls` opens |
 | `tray-test` | XP's three tray icons as StatusNotifierItems, with XP's menus |
 | `xembed-test` | a tray icon through the X11 tray (`winxp-xembed`) |
+| `sh /mnt/winxp/dev/vm/types-test.sh` | files of three types on the desktop, and programs that open them named as XP's, which log what they're given |
 | `sh /mnt/winxp/dev/vm/recent-test.sh` | recent documents, as `xp.sh probe recent` |
 
 `ctl run` discards their output. To read it: `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'`.
@@ -108,7 +109,7 @@ recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
 
 ## Troubleshooting
 
-- **A command typed in XP's Run box runs cut short.** It takes 259 characters: split it, or type it in a command prompt.
+- **A command typed in XP's Run box runs cut short.** It takes 259 characters: split it, or type it in a command prompt. Never risk it with `reg delete`: cut off, it names a key further up.
 - **XP's Win+R does nothing after restarting its Explorer.** The new one started too soon: wait 5 s between, as the scene `desktop-keys` does.
 - **Session logs.** `dev/vm/ssh.sh journalctl -b` for the system, `dev/vm/ssh.sh journalctl --user -b` for the session.
 - **Shared folders fail to mount.** NixOS VMs share folders with virtiofsd, which runs as your user on the host. Check its errors in `run.sh`'s output.
