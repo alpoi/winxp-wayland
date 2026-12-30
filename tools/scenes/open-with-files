@@ -1,0 +1,23 @@
+# Not a scene of its own: desktop-types' files, then d.xyz and e.dll, which no program opens. Our
+# VM's Open With has the programs that XP's has, and no more.
+include desktop-types
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'cd /d %USERPROFILE%\Desktop & (echo hello>d.xyz) & (echo hello>e.dll) & exit'
+xp key ret
+vm run sh /mnt/winxp/dev/vm/types-test.sh unknown
+sleep 1.5
+both click 600 300
+both key f5
+sleep 1
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type cmd
+undo xp key ret
+undo sleep 1.5
+undo xp type 'cd /d %USERPROFILE%\Desktop & del d.xyz e.dll & exit'
+undo xp key ret
+undo sleep 1

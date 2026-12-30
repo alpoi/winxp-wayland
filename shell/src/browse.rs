@@ -50,12 +50,12 @@ const AROUND_EDIT: i32 = 13;
 const EDIT_LEFT: i32 = 3;
 const EDIT_MIN_WIDTH: i32 = 38;
 /// How long what's typed is one search.
-const SEARCH_TIME: Duration = Duration::from_secs(1);
+pub const SEARCH_TIME: Duration = Duration::from_secs(1);
 
-const HIGHLIGHT: u32 = 0x31_6a_c5;
-const FACE: u32 = 0xec_e9_d8;
+pub const HIGHLIGHT: u32 = 0x31_6a_c5;
+pub const FACE: u32 = 0xec_e9_d8;
 const HOT: u32 = 0x00_00_80;
-const WHITE: u32 = 0xff_ff_ff;
+pub const WHITE: u32 = 0xff_ff_ff;
 
 const DESKTOP: usize = 0;
 
@@ -400,7 +400,7 @@ fn grip(window: &gtk::ApplicationWindow) -> gtk::DrawingArea {
     grip
 }
 
-fn set_color(cr: &cairo::Context, rgb: u32) {
+pub fn set_color(cr: &cairo::Context, rgb: u32) {
     let part = |shift: u32| f64::from(rgb >> shift & 0xff) / 255.0;
     cr.set_source_rgb(part(16), part(8), part(0));
 }
@@ -463,7 +463,7 @@ fn computer() -> Vec<Listed> {
 
 /// The first of `names` that begins with `typed`, whatever its case, from the `from`th on and
 /// round.
-fn search(names: &[&str], from: usize, typed: &str) -> Option<usize> {
+pub fn search(names: &[&str], from: usize, typed: &str) -> Option<usize> {
     let typed = typed.to_lowercase();
     (from..names.len())
         .chain(0..from)
@@ -472,7 +472,7 @@ fn search(names: &[&str], from: usize, typed: &str) -> Option<usize> {
 
 /// The row at the top once the rows `from` to `to` have been brought into a view of `page` rows,
 /// `from` above all.
-fn scrolled_to(top: i32, page: i32, from: i32, to: i32) -> i32 {
+pub fn scrolled_to(top: i32, page: i32, from: i32, to: i32) -> i32 {
     top.max(to - page + 1).min(from)
 }
 
@@ -1356,7 +1356,7 @@ impl Browse {
     }
 }
 
-const COMMAND: gdk::ModifierType = gdk::ModifierType::CONTROL_MASK
+pub const COMMAND: gdk::ModifierType = gdk::ModifierType::CONTROL_MASK
     .union(gdk::ModifierType::ALT_MASK)
     .union(gdk::ModifierType::SUPER_MASK);
 

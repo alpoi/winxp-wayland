@@ -1,0 +1,16 @@
+# Open With for a text file, from Choose Program. The programs' icons are their own.
+include open-with-files
+both click 40 260 right
+sleep 1
+both move 80 322
+sleep 1
+both click 200 369
+sleep 1.2
+both move 640 540
+sleep 0.3
+diff top 205 78 390 82
+diff list 229 158 338 210
+diff under 205 368 390 150
+diff title 202 49 340 29
+undo both key esc
+undo sleep 0.5

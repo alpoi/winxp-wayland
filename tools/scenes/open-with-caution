@@ -1,0 +1,10 @@
+# A file of one of the system's types opened: Caution.
+include open-with-files
+both click 120 20 --double
+sleep 1.2
+both move 640 540
+sleep 0.3
+diff client 193 221 413 154
+diff title 190 192 380 29
+undo both key esc
+undo sleep 0.5

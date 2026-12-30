@@ -99,6 +99,7 @@ fn widget(out: &mut String, frame: &Frame, w: &gtk::Widget, depth: usize, note: 
         for line in items
             .into_iter()
             .chain(crate::browse::tree_items(w, origin))
+            .chain(crate::open_with::tree_items(w, origin))
         {
             let _ = writeln!(out, "{indent}  {line}");
         }

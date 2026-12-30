@@ -1,0 +1,9 @@
+# The menu of a file of one of the system's types: Open With... alone at its top.
+include open-with-files
+both click 120 20 right
+sleep 0.8
+both move 500 300
+sleep 0.4
+diff menu 120 20 121 178
+undo both key esc
+undo sleep 0.3

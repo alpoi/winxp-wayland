@@ -3,7 +3,9 @@
 # each type (tools/scenes/desktop-types).
 #
 #   types-test.sh          make a.txt, b.bmp and c.wav, and the programs
-#   types-test.sh undo     delete them
+#   types-test.sh unknown  and d.xyz and e.dll, which no program opens, with XP's programs alone
+#                          in Open With (tools/scenes/open-with-files)
+#   types-test.sh undo     delete them all, and what was chosen in Open With
 #
 # Run it in the test VM's session: dev/vm/ctl run sh /mnt/winxp/dev/vm/types-test.sh
 # The programs only write what they were asked to open to /tmp/types-test.log.
@@ -16,7 +18,14 @@ log=/tmp/types-test.log
 cache="$apps/mimeinfo.cache"
 
 if [ "${1:-}" = undo ]; then
-  rm -f "$desktop/a.txt" "$desktop/b.bmp" "$desktop/c.wav" "$apps"/types-test-*.desktop "$cache" "$log"
+  rm -f "$desktop/a.txt" "$desktop/b.bmp" "$desktop/c.wav" "$desktop/d.xyz" "$desktop/e.dll" \
+    "$apps"/types-test-*.desktop "$apps"/thunar*.desktop "$cache" "$log" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+  mime="${XDG_DATA_HOME:-$HOME/.local/share}/mime"
+  if [ -e "$mime/packages/winxp-extension-xyz.xml" ]; then
+    rm "$mime/packages/winxp-extension-xyz.xml"
+    update-mime-database "$mime"
+  fi
   exit
 fi
 
@@ -48,3 +57,12 @@ END
 echo hello > "$desktop/a.txt"
 printf 'BM' > "$desktop/b.bmp"
 printf 'RIFF\0\0\0\0WAVE' > "$desktop/c.wav"
+
+if [ "${1:-}" = unknown ]; then
+  app ie 'Internet Explorer' text-html 'Network;WebBrowser;'
+  for hidden in thunar thunar-bulk-rename; do
+    printf '[Desktop Entry]\nType=Application\nName=Thunar\nExec=thunar\nNoDisplay=true\n' > "$apps/$hidden.desktop"
+  done
+  printf '\0\1\2' > "$desktop/d.xyz"
+  printf 'MZ' > "$desktop/e.dll"
+fi

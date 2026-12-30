@@ -18,7 +18,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 
-use crate::dialogs::{static_gicon, static_icon};
+use crate::desktop::themed;
+use crate::dialogs::static_gicon;
 use crate::spawn;
 
 thread_local! {
@@ -179,6 +180,12 @@ fn wrap(context: &pango::Context, text: &str, most: i32) -> (String, i32) {
     (lines.join("\n"), width)
 }
 
+/// What a static control one line high shows of `text`: the first line it's broken into.
+pub fn first_line(context: &pango::Context, text: &str, most: i32) -> String {
+    let (lines, _) = wrap(context, text, most);
+    lines.lines().next().unwrap_or_default().to_owned()
+}
+
 /// How wide `text` is in `font`, or in the shell's own.
 fn text_width(context: &pango::Context, text: &str, font: Option<&str>) -> i32 {
     let layout = pango::Layout::new(context);
@@ -266,7 +273,14 @@ fn message(
     let title_width = text_width(&context, title, Some("Trebuchet MS Bold 13px"));
     let layout = layout(width, lines, title_width, buttons.len() as i32, area);
     show(
-        &window, owner, title, icon, &text, buttons, layout, answered,
+        &window,
+        owner,
+        title,
+        &themed(icon),
+        &text,
+        buttons,
+        layout,
+        answered,
     );
 }
 
@@ -329,7 +343,7 @@ pub async fn ask_zip_replace(owner: Option<&gtk::Window>, name: &str) -> Answer 
         &window,
         owner,
         "Confirm File Replace",
-        "winxp-zip-replace",
+        &themed("winxp-zip-replace"),
         "",
         SEVERAL.0,
         layout,
@@ -363,7 +377,7 @@ pub async fn ask_extract_replace(owner: &gtk::Window, name: &str) -> Answer {
         &window,
         Some(owner),
         "Confirm File Replace",
-        "winxp-zip-warning",
+        &themed("winxp-zip-warning"),
         &wrap(&dialog_context(&window), &text, layout.text.2).0,
         &["_Yes", "Yes _To All", "_No", "Cancel"],
         layout,
@@ -419,7 +433,7 @@ pub async fn ask_password(owner: &gtk::Window, name: &str) -> Password {
         &window,
         Some(owner),
         "Password needed",
-        "winxp-zip-password",
+        &themed("winxp-zip-password"),
         &wrap(&dialog_context(&window), &text, layout.text.2).0,
         &["OK", "S_kip File", "Cancel"],
         layout,
@@ -435,6 +449,105 @@ pub async fn ask_password(owner: &gtk::Window, name: &str) -> Password {
         1 => Password::Skip,
         _ => Password::Cancel,
     }
+}
+
+/// What to do about a file nothing is known to open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unknown {
+    Web,
+    List,
+    Cancel,
+}
+
+/// shell32's question about the file `name`, whose type no program opens. As in XP,
+/// it holds up nothing.
+pub async fn ask_unknown(name: &str) -> Unknown {
+    let window = gtk::Window::new();
+    let context = window.pango_context();
+    let web =
+        gtk::CheckButton::with_mnemonic("Use the _Web service to find the appropriate program");
+    let list = gtk::CheckButton::with_mnemonic("_Select the program from a list");
+    list.set_group(Some(&web));
+    web.set_active(true);
+    for choice in [&web, &list] {
+        choice.set_size_request(291, 16);
+    }
+    let about = "To open this file, Windows needs to know what program created it.  Windows can \
+                 go online to look it up automatically, or you can manually select from a list of \
+                 programs on your computer.";
+    let layout = Layout {
+        id: "winxp-confirm-unknown",
+        width: 419,
+        height: 237,
+        icon: (11, 11),
+        text: (54, 11, 312),
+        buttons: vec![(234, 197), (317, 197)],
+        button_width: 75,
+        more: vec![
+            (static_text("File:"), (54, 37)),
+            (static_text(&first_line(&context, name, 312)), (90, 37)),
+            (static_text(&wrap(&context, about, 386).0), (14, 63)),
+            (static_text("What do you want to do?"), (14, 117)),
+            (web.clone().upcast(), (14, 140)),
+            (list.clone().upcast(), (14, 161)),
+        ],
+        closes: true,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        None,
+        "Windows",
+        &themed("winxp-shortcut-gone"),
+        "Windows cannot open this file:",
+        &["OK", "Cancel"],
+        layout,
+        answered,
+    );
+    gtk::prelude::GtkWindowExt::set_focus(&window, Some(&web));
+    match wait.await {
+        0 if list.is_active() => Unknown::List,
+        0 => Unknown::Web,
+        _ => Unknown::Cancel,
+    }
+}
+
+/// shell32's warning before a file of the system's is opened, of the type called `kind`, with its
+/// `icon`: whether to go on. It holds up nothing either.
+pub async fn caution(icon: &gio::Icon, kind: &str, extension: &str) -> bool {
+    let window = gtk::Window::new();
+    let context = window.pango_context();
+    let lines = |text: &str| wrap(&context, text, 338).0;
+    let what = "These files are used by the operating system and by various programs. Editing or \
+                modifying them could damage your system.";
+    let how = "If you still want to open the file, click Open With, otherwise, click Cancel.";
+    let layout = Layout {
+        id: "winxp-confirm-centred",
+        width: 413,
+        height: 154,
+        icon: (11, 11),
+        text: (57, 11, 338),
+        buttons: vec![(236, 120), (321, 120)],
+        button_width: 80,
+        more: vec![
+            (static_text(&lines(what)), (57, 49)),
+            (static_text(&lines(how)), (57, 85)),
+        ],
+        closes: true,
+    };
+    let text = format!("You are attempting to open a file of type '{kind}' (.{extension})");
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        None,
+        "Caution",
+        icon,
+        &lines(&text),
+        &["_Open With...", "Cancel"],
+        layout,
+        answered,
+    );
+    wait.await == 0
 }
 
 /// A MessageBox with OK and `icon`, one of "dialog-warning" and "dialog-information", as a
@@ -757,7 +870,7 @@ pub async fn ask(owner: &gtk::Window, question: Question<'_>, several: bool) -> 
         &window,
         Some(owner),
         question.title(),
-        question.icon(),
+        &themed(question.icon()),
         &text,
         buttons,
         layout,
@@ -848,7 +961,7 @@ fn show(
     window: &gtk::Window,
     owner: Option<&gtk::Window>,
     title: &str,
-    icon: &str,
+    icon: &gio::Icon,
     text: &str,
     buttons: &[&str],
     layout: Layout,
@@ -864,7 +977,7 @@ fn show(
     };
     // user32 shows its icons at their size; shell32's templates stretch theirs by a row.
     let stretched = layout.id.starts_with("winxp-confirm");
-    put(&static_icon(icon, stretched), layout.icon);
+    put(&static_gicon(icon, false, stretched), layout.icon);
     let label = gtk::Label::builder()
         .label(text)
         .xalign(0.0)

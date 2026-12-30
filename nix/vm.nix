@@ -108,6 +108,7 @@ in
     config.programs.winxp-wayland.package.labwc
     libcanberra-gtk3
     dconf
+    shared-mime-info
     xdg-user-dirs
   ];
 

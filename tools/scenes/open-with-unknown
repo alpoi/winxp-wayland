@@ -1,0 +1,10 @@
+# A file opened whose type no program opens: Windows cannot open this file.
+include open-with-files
+both click 40 505 --double
+sleep 1.2
+both move 640 540
+sleep 0.3
+diff client 190 179 419 237
+diff title 187 150 340 29
+undo both key esc
+undo sleep 0.5

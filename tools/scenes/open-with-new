@@ -1,0 +1,17 @@
+# Open With for a type nobody knows, from "Select the program from a list". The programs' icons are
+# their own.
+include open-with-files
+both click 40 505 --double
+sleep 1.2
+both click 210 348
+sleep 0.3
+both click 460 387
+sleep 1.2
+both move 640 540
+sleep 0.3
+diff top 205 78 390 82
+diff list 229 158 338 161
+diff under 205 319 390 199
+diff title 202 49 340 29
+undo both key esc
+undo sleep 0.5

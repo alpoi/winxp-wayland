@@ -40,6 +40,7 @@ use crate::file_ops::{self, Job};
 use crate::file_types::{self, Verb};
 use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
+use crate::open_with;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::print;
@@ -1633,11 +1634,16 @@ fn type_entries(area: &gtk::DrawingArea, s: &State, i: usize) -> Vec<Entry> {
     let kind =
         file(&s.items[i]).map_or("application/octet-stream".into(), |f| file_types::kind(&f));
     let verbs = file_types::verbs(&kind);
+    let guarded = file(&s.items[i]).is_some_and(|f| file_types::guarded(&f).is_some());
     let all = s.selected.iter().map(|&j| s.items[j].opening()).collect();
     let mut entries = vec![Entry::Item(MenuItem {
         default: true,
-        ..entry(verbs.open, all)
+        ..entry(if guarded { "Open Wit_h..." } else { verbs.open }, all)
     })];
+    // XP offers nothing else for one of the system's.
+    if guarded {
+        return entries;
+    }
     entries.extend(verbs.others.iter().map(|verb| {
         Entry::Item(match verb {
             Verb::Edit => entry(
@@ -1667,8 +1673,18 @@ fn type_entries(area: &gtk::DrawingArea, s: &State, i: usize) -> Vec<Entry> {
     if verbs.apart && !programs.is_empty() {
         entries.push(Entry::Separator);
     }
-    // Choosing another program is still to come.
-    let choose = |label| Entry::Item(MenuItem::new(label, false, || {}));
+    let chosen: Vec<_> = (s.selected.iter().filter(|&&j| j != i))
+        .filter_map(|&j| file(&s.items[j]))
+        .collect();
+    let first = file(&s.items[i]);
+    let choose = |label| {
+        let files: Vec<_> = first.iter().chain(&chosen).cloned().collect();
+        let area = area.clone();
+        Entry::Item(MenuItem::new(label, !files.is_empty(), move || {
+            let window = area.root().and_downcast::<gtk::Window>();
+            open_with::choose(window.as_ref(), files.clone());
+        }))
+    };
     match programs.len() {
         // XP's Open asks, for a type nobody knows. A ZIP file's it knows itself.
         0 if zip.is_none() => {}
@@ -2960,7 +2976,10 @@ fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
                 continue;
             }
             match open {
-                Open::Uri(uri) => crate::launch_uri(&uri),
+                Open::Uri(uri) => {
+                    let window = area.root().and_downcast::<gtk::Window>();
+                    open_with::open(window.as_ref(), &uri);
+                }
                 Open::App(app) => crate::usage::launch(&app),
                 Open::With(app, file) => crate::usage::open_with(&app, &[file]),
                 Open::Print(file) => prints.push(file),

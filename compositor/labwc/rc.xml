@@ -144,6 +144,14 @@
     <windowRule identifier="winxp-browse" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />
     </windowRule>
+    <!-- What opening a type nobody knows asks (shell/src/message_box.rs), which has a taskbar button,
+         and Open With (shell/src/open_with.rs), which hasn't. -->
+    <windowRule identifier="winxp-confirm-unknown">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
+    <windowRule identifier="winxp-open-with" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

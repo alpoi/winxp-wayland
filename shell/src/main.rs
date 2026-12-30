@@ -27,6 +27,7 @@ mod luna;
 mod mail;
 mod message_box;
 mod notifications;
+mod open_with;
 mod own_names;
 mod popup_menu;
 mod print;
@@ -194,10 +195,9 @@ fn load_css() {
     luna::load_css(&display);
 }
 
+/// Open `uri` in its default program, asking which if a file has none.
 pub fn launch_uri(uri: &str) {
-    if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>) {
-        log!("cannot open {uri}: {e}");
-    }
+    open_with::open(None, uri);
 }
 
 pub fn spawn(command: &str) {

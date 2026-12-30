@@ -18,6 +18,7 @@
   labwc,
   libcanberra-gtk3,
   fontconfig,
+  shared-mime-info,
   xdg-user-dirs,
 }:
 
@@ -77,6 +78,7 @@ stdenv.mkDerivation {
           libcanberra-gtk3
           fontconfig
           dconf
+          shared-mime-info
           xdg-user-dirs
         ]
       }:$out/bin

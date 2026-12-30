@@ -795,6 +795,27 @@ popover.group-menu > contents {
   background: #FFFFFF;
 }
 
+/* Open With (open_with.rs): its list's edge, its group box's blue label, and its link. */
+.open-with .programs {
+  padding: 1px;
+  background: #FFFFFF;
+  border: 1px solid #7F9DB9;
+}
+.open-with .group-box > label {
+  color: #0046D5;
+}
+.open-with entry {
+  padding: 2px 5px 6px;
+}
+.open-with link {
+  color: #000080;
+  text-decoration: underline;
+}
+/* The GTK theme's labels are a pixel right of XP's (plan/gtk.md). */
+.open-with checkbutton > label, .message-box checkbutton > label {
+  margin-left: -1px;
+}
+
 /* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */
 .file-progress .track {
   background: #FFFFFF;

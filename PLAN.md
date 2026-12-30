@@ -8,20 +8,19 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [open-with-dialog](plan/desktop.md#open-with-dialog): Choose Program, and opening a type nobody knows
-2. [desktop-run-as](plan/desktop.md#desktop-run-as): Run as and Pin to Start menu
-3. [photo-printing](plan/desktop.md#photo-printing): Print on pictures
-4. [send-pictures](plan/desktop.md#send-pictures): Mail Recipient on pictures and folders, and Send To's own folder
-5. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
-6. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
-7. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
-8. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
-9. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-10. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-11. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-12. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-13. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-14. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [desktop-run-as](plan/desktop.md#desktop-run-as): Run as and Pin to Start menu
+2. [photo-printing](plan/desktop.md#photo-printing): Print on pictures
+3. [send-pictures](plan/desktop.md#send-pictures): Mail Recipient on pictures and folders, and Send To's own folder
+4. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
+5. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
+6. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
+7. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
+8. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+10. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+11. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+12. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+13. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

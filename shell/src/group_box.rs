@@ -233,10 +233,25 @@ glib::wrapper! {
 }
 
 impl GroupBox {
+    /// On a tab's page.
     pub fn new(title: &str) -> Self {
+        Self::with_label(gtk::Label::new(Some(title)))
+    }
+
+    /// On a dialog, whose plain colour is behind its label, which has an access key.
+    pub fn on_dialog(title: &str) -> Self {
+        let widget = Self::with_label(gtk::Label::with_mnemonic(title));
+        let _ = widget.imp().page.set(None);
+        widget
+    }
+
+    pub fn label(&self) -> &gtk::Label {
+        self.imp().label.get().expect("set when it was made")
+    }
+
+    fn with_label(label: gtk::Label) -> Self {
         let widget: Self = glib::Object::new();
         widget.add_css_class("group-box");
-        let label = gtk::Label::new(Some(title));
         label.set_parent(&widget);
         let imp = widget.imp();
         let _ = imp.label.set(label);
