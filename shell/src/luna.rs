@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
@@ -51,6 +52,11 @@ pub fn animation(job: &str, width: i32, height: i32) -> Vec<gdk::Texture> {
 /// The Create Shortcut wizard's picture, from appwiz.cpl.
 pub fn shortcut_wizard() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("shortcut-wizard.png")).ok()
+}
+
+/// A tree view's buttons ([TreeView.Glyph]), from the Qt style's bitmaps: the plus above the minus.
+pub fn tree_button() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("qt/tree-button.png")).ok()
 }
 
 /// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.

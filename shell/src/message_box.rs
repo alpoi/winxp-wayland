@@ -706,34 +706,8 @@ fn show(
     });
     window.add_controller(keys);
 
-    // Modal to its owner alone, not to the taskbar: a grab holds within a window group.
     if let Some(owner) = owner {
-        let group = gtk::WindowGroup::new();
-        group.add_window(owner);
-        group.add_window(window);
-        window.set_modal(true);
-        // Pressing the owner, disabled in XP, leaves XP's box active: labwc gives the keyboard
-        // to what's pressed, so take it back.
-        let handler = owner.connect_is_active_notify({
-            let window = window.downgrade();
-            move |owner| {
-                if let Some(window) = window
-                    .upgrade()
-                    .filter(|w| owner.is_active() && w.is_mapped())
-                {
-                    window.present();
-                }
-            }
-        });
-        let handler = Cell::new(Some(handler));
-        window.connect_unmap({
-            let owner = owner.downgrade();
-            move |_| {
-                if let (Some(owner), Some(handler)) = (owner.upgrade(), handler.take()) {
-                    owner.disconnect(handler);
-                }
-            }
-        });
+        modal_to(window, owner);
     }
     window.set_child(Some(&fixed));
     // GTK hides them again as any key is let go: Enter's, that opened the box, too.
@@ -750,6 +724,36 @@ fn show(
     {
         toplevel.set_application_id(layout.id);
     }
+}
+
+/// Make `window` modal to its owner alone, not to the taskbar: a grab holds within a window group.
+pub fn modal_to(window: &gtk::Window, owner: &gtk::Window) {
+    let group = gtk::WindowGroup::new();
+    group.add_window(owner);
+    group.add_window(window);
+    window.set_modal(true);
+    // Pressing the owner, disabled in XP, leaves XP's box active: labwc gives the keyboard
+    // to what's pressed, so take it back.
+    let handler = owner.connect_is_active_notify({
+        let window = window.downgrade();
+        move |owner| {
+            if let Some(window) = window
+                .upgrade()
+                .filter(|w| owner.is_active() && w.is_mapped())
+            {
+                window.present();
+            }
+        }
+    });
+    let handler = Cell::new(Some(handler));
+    window.connect_unmap({
+        let owner = owner.downgrade();
+        move |_| {
+            if let (Some(owner), Some(handler)) = (owner.upgrade(), handler.take()) {
+                owner.disconnect(handler);
+            }
+        }
+    });
 }
 
 #[cfg(test)]

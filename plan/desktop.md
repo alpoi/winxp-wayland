@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -13,12 +13,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
-
-### browse-for-folder
-
-The Create Shortcut wizard's Browse opens GTK's file dialog, which chooses no folders.
-
-- **build** XP's Browse For Folder: a tree of the desktop's places, folders and files, Make New Folder, and a grip to size it by.
 
 ### desktop-shortcut-rare
 
@@ -44,6 +38,7 @@ The Create Shortcut wizard's Browse opens GTK's file dialog, which chooses no fo
 - **check** The menu for other mixed selections.
 - **check** How XP draws a disabled owner-drawn item.
 - **check** Where XP's menu goes when taller than the screen.
+- **build** The menu of an item in Browse For Folder's tree (ours: none): XP's for a folder has Open, Explore, Open, Search, Send To, Cut, Copy, Delete, Rename and Properties.
 
 ### desktop-drag
 
@@ -72,6 +67,7 @@ The Create Shortcut wizard's Browse opens GTK's file dialog, which chooses no fo
 
 - **build** The desktop icons' info tips.
 - **build** My Recent Documents' (the file's type, size and date).
+- **build** Browse For Folder's: the whole name of a row that's cut off, over it.
 
 ### desktop-file-types
 
@@ -113,6 +109,13 @@ The Create Shortcut wizard's Browse opens GTK's file dialog, which chooses no fo
   - The location takes `~`, where XP's takes `%VARIABLES%`.
   - Its place is always XP's first (22,29), where XP's goes 22px right and 29 down for each window opened.
   - XP shows the caret at the end of the selected text (13px high), GTK none.
+- **Browse For Folder:**
+  - My Network Places isn't in the tree: what's on the network has no path here, and XP can't choose it either.
+  - My Computer's first drive is the whole file system, "Local Disk (/)". A shortcut to it is My Computer's, which opens the same.
+  - `*` opens one level, where XP opens all: under `/` that would never end.
+  - XP shows the caret beside the selected name of a new folder, GTK none.
+  - Left larger than its first size, it opens at that size for a moment.
+  - Cancel's translucent edges (XP blends them twice, as Turn Off's), and by 1 level the icons and the other buttons' edges; the scroll bar's thumb, by 5 at most.
 - A cut icon fades when files are cut in another program only once the desktop has the keyboard focus, and stays faded until then once they're pasted: Wayland tells only the focused program of the clipboard's changes.
 - **The progress dialog:**
   - The time left can be 5 or 10 seconds off XP's, and moves on after a question where XP's stayed: XP's way of averaging the speed isn't known, only that it follows it slowly.

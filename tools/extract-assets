@@ -70,6 +70,9 @@ ICONS=(
   "25=system-run"
   # The desktop's: the Recycle Bin, empty and full, and a folder.
   "32=user-trash" "33=user-trash-full" "4=folder"
+  # Browse For Folder's: the desktop, the folder selected, and My Computer's drives.
+  "35=user-desktop" "5=folder-open" "9=drive-harddisk" "8=drive-removable-media" "7=media-floppy"
+  "12=media-optical"
   # The New submenu's Shortcut: the link overlay alone.
   "30=emblem-symbolic-link"
   # File types, by the names GIO gives their content types: the icons XP shows on its desktop

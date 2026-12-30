@@ -1,0 +1,6 @@
+# A character no file name can have, typed in a new folder's name: XP leaves it out, and says so.
+# In XP the folder comes after My Network Places, a row lower.
+include browse-new-folder
+both type 'a:'
+sleep 0.8
+diff balloon 322 318 270 44 --at 322,301

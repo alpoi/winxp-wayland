@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::browse::Location;
 use crate::desktop::{self, documents_dir};
 use crate::dialogs;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
@@ -299,6 +300,30 @@ pub fn locate(text: &str) -> Result<(Source, String), String> {
         return Ok(program_source(first, arguments));
     }
     Err(first.to_string_lossy().into_owned())
+}
+
+/// Where Browse For Folder opens for a location typed in the wizard.
+pub fn browsed(text: &str) -> Location {
+    let text = text.trim();
+    let path = from_home(text.trim_matches('"'));
+    if text.is_empty() {
+        Location::None
+    } else if path.is_absolute() && path.exists() {
+        // Without a slash at its end.
+        Location::File(gio::File::for_path(path))
+    } else {
+        Location::Missing
+    }
+}
+
+/// A path as XP's Browse writes it in the wizard: quoted if it has spaces.
+pub fn quoted(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if path.contains(' ') {
+        format!("\"{path}\"")
+    } else {
+        path.into_owned()
+    }
 }
 
 /// A path as typed, `~` being the home folder.

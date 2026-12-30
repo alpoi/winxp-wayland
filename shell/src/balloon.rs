@@ -158,12 +158,18 @@ pub struct Balloon {
     label: gtk::Label,
     drawn: Rc<RefCell<Option<cairo::ImageSurface>>>,
     timer: RefCell<Option<glib::SourceId>>,
+    covers: bool,
 }
 
 impl Balloon {
-    /// A balloon over `parent`, a surface that covers the screen. A click on it hides it, then
-    /// runs `clicked`.
-    pub fn new(parent: &impl IsA<gtk::Widget>, clicked: impl Fn() + 'static) -> Rc<Balloon> {
+    /// A balloon over `parent`. If that `covers` the screen, the balloon goes to the side of its
+    /// point where there's room; where a window is, only the compositor knows. A click on it
+    /// hides it, then runs `clicked`.
+    pub fn new(
+        parent: &impl IsA<gtk::Widget>,
+        covers: bool,
+        clicked: impl Fn() + 'static,
+    ) -> Rc<Balloon> {
         let mut tabs = pango::TabArray::new(1, true);
         tabs.set_tab(0, pango::TabAlign::Left, TAB);
         let label = gtk::Label::builder()
@@ -204,6 +210,7 @@ impl Balloon {
             label,
             drawn,
             timer: RefCell::default(),
+            covers,
         });
         let click = gtk::GestureClick::new();
         click.connect_pressed({
@@ -234,8 +241,8 @@ impl Balloon {
         };
         let h = body + STEM_ROWS;
         let side = Side {
-            up: at.1 + h > parent.height(),
-            left: at.0 - STEM_X + w + 1 > parent.width(),
+            up: self.covers && at.1 + h > parent.height(),
+            left: self.covers && at.0 - STEM_X + w + 1 > parent.width(),
         };
         let shape = Shape::new(w, body, side);
         match shape.draw() {
@@ -277,6 +284,13 @@ impl Balloon {
             timer.remove();
             self.popover.popdown();
         }
+    }
+}
+
+impl Drop for Balloon {
+    fn drop(&mut self) {
+        self.hide();
+        self.popover.unparent();
     }
 }
 

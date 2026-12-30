@@ -1,0 +1,6 @@
+# The pointer on My Documents' icon, and My Computer selected still.
+include browse-open
+both move 290 247
+sleep 0.4
+diff label 301 232 90 17
+diff selected 260 249 200 17

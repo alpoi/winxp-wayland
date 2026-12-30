@@ -1,0 +1,18 @@
+# Make New Folder at My Computer, which is no place for one.
+# It opens its own, with no location, never one other scenes have opened: a row elsewhere would
+# have the folder made there.
+include shortcut-wizard-open
+both click 260 145
+both key end shift-home delete
+sleep 0.3
+both click 418 145
+sleep 1
+both click 308 419
+sleep 0.5
+both move 700 540
+sleep 1
+diff box 209 279 389 94
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5

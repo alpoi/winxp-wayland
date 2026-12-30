@@ -121,6 +121,10 @@
     <windowRule identifier="winxp-shortcut-wizard" skipTaskbar="yes">
       <action name="MoveTo" x="21" y="28" />
     </windowRule>
+    <!-- Browse For Folder (shell/src/browse.rs). -->
+    <windowRule identifier="winxp-browse" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

@@ -1,0 +1,29 @@
+# Make New Folder with a file selected: a folder beside it, its name to be typed over. In XP it
+# comes after My Network Places, a row lower.
+# It opens its own, with no location, never one other scenes have opened: a row elsewhere would
+# have the folder made there.
+include shortcut-wizard-open
+both click 260 145
+both key end shift-home delete
+sleep 0.3
+both click 418 145
+sleep 1
+vm click 330 274
+xp click 330 291
+sleep 0.4
+both click 308 419
+sleep 0.5
+both move 700 500
+sleep 1
+diff box 278 281 100 19 --at 278,264
+diff buttons 241 394 318 48
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.5
+undo vm run sh -c 'rmdir "$HOME/Desktop/New Folder"'
+undo xp key meta_l-r
+undo sleep 0.7
+undo xp type 'cmd /c rmdir "%userprofile%\Desktop\New Folder"'
+undo xp key ret
+undo sleep 0.8

@@ -1,0 +1,8 @@
+# Up from My Computer, then Tab to a button: the focus, and the selection without it.
+include browse-open
+both key up
+sleep 0.3
+both key tab
+sleep 0.4
+diff tree 258 213 284 53
+diff buttons 241 394 318 48

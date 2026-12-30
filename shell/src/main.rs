@@ -8,6 +8,7 @@ mod log;
 
 mod all_programs;
 mod balloon;
+mod browse;
 mod clock;
 mod columns;
 mod desktop;

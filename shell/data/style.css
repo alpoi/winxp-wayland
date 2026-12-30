@@ -720,6 +720,26 @@ popover.group-menu > contents {
   background: linear-gradient(#ACA899 50%, #FFFFFF 50%);
 }
 
+/* Browse For Folder (browse.rs): its tree's sunken edge (GTK draws the later ones over the earlier), and the box over a new folder's name. */
+.browse .tree {
+  padding: 2px;
+  background: #ECE9D8;
+  box-shadow:
+    inset 2px 2px #716F64,
+    inset -2px -2px #F1EFE2,
+    inset 1px 1px #ACA899,
+    inset -1px -1px #FFFFFF;
+}
+.browse entry.name {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 4px;
+  border: 1px solid #000000;
+  border-image: none;
+  border-radius: 0;
+  background: #FFFFFF;
+}
+
 /* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */
 .file-progress .track {
   background: #FFFFFF;

@@ -1,0 +1,11 @@
+# Not a scene of its own: Browse For Folder from the Create Shortcut wizard's Browse, which the
+# browse scenes include, with something in our My Documents as in XP's. XP's tree has My Network
+# Places too, so rows from the fourth on differ.
+vm run sh -c 'mkdir -p "$HOME/Documents/My Music/a" "$HOME/Documents/My Pictures/a"'
+undo vm run sh -c 'cd "$HOME/Documents" && rmdir "My Music/a" "My Music" "My Pictures/a" "My Pictures"'
+include shortcut-wizard-open
+both click 418 145
+sleep 1
+both move 700 500
+undo both key esc
+undo sleep 0.5

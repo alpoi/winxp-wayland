@@ -95,7 +95,11 @@ fn widget(out: &mut String, frame: &Frame, w: &gtk::Widget, depth: usize, note: 
     out.push('\n');
     if let Some(b) = w.compute_bounds(frame.native) {
         let origin = (frame.x + b.x() as f64, frame.y + b.y() as f64);
-        for line in crate::desktop::tree_items(w, origin) {
+        let items = crate::desktop::tree_items(w, origin);
+        for line in items
+            .into_iter()
+            .chain(crate::browse::tree_items(w, origin))
+        {
             let _ = writeln!(out, "{indent}  {line}");
         }
     }

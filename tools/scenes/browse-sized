@@ -1,0 +1,11 @@
+# Sized by its grip, larger. Both keep the size, so it's made smaller than its first again.
+include browse-open
+both drag 555 438 655 498
+both move 700 540
+sleep 0.6
+diff text 241 154 418 58
+diff blank 258 330 386 126
+diff buttons 241 454 418 48
+undo both move 650 494
+undo both drag 655 498 300 200
+undo sleep 0.5

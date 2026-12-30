@@ -14,7 +14,7 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::shortcut::{self, Source, Taken};
-use crate::{dialogs, luna, message_box};
+use crate::{browse, dialogs, luna, message_box};
 
 const LOCATION_TITLE: &str = "Create Shortcut";
 const NAME_TITLE: &str = "Select a Title for the Program";
@@ -318,18 +318,13 @@ impl Wizard {
         message_box::warning(self.window.upcast_ref(), &title, why, move || this.select());
     }
 
-    /// GTK's dialog, until there's XP's Browse For Folder.
+    /// Choose the location in Browse For Folder, which opens at the one that's typed.
     fn browse(self: &Rc<Self>) {
-        let dialog = gtk::FileDialog::builder()
-            .title("Browse For Folder")
-            .accept_label("OK")
-            .build();
         let this = self.clone();
-        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |file| {
-            if let Some(path) = file.ok().and_then(|file| file.path()) {
-                this.location.set_text(&path.to_string_lossy());
-                this.select();
-            }
+        let location = shortcut::browsed(&self.location.text());
+        browse::open(self.window.upcast_ref(), location, move |path| {
+            this.location.set_text(&shortcut::quoted(path));
+            this.select();
         });
     }
 }

@@ -51,17 +51,17 @@ const DRAG_ALPHA: f64 = 170.0 / 255.0;
 const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
 
 /// What a file's name can't hold, and what XP says of it, in a balloon as they're typed.
-const REFUSED: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
-const REFUSED_WHY: &str =
+pub const REFUSED: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+pub const REFUSED_WHY: &str =
     "A file name cannot contain any of the following characters:\n\t\\ / : * ? \" < > |";
 /// How long the balloon stays.
-const REFUSED_TIME: Duration = Duration::from_secs(10);
+pub const REFUSED_TIME: Duration = Duration::from_secs(10);
 
 /// The Recycle Bin's key, as `own_names`'.
 const RECYCLE_BIN: &str = "/Recycle Bin";
 
 /// What's read of the desktop folder's files.
-const LISTED: &str = "standard::*,time::modified,time::modified-usec";
+pub const LISTED: &str = "standard::*,time::modified,time::modified-usec";
 const TRASH: &str = "trash:///";
 
 /// Where files dropped or pasted on an icon go.
@@ -677,7 +677,7 @@ fn rename_box(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) -> RenameBox 
     edit.set_top_margin(1);
     edit.set_bottom_margin(1);
     edit.set_visible(false);
-    let balloon = Balloon::new(area, {
+    let balloon = Balloon::new(area, true, {
         let area = area.downgrade();
         move || {
             if let Some(area) = area.upgrade() {
@@ -860,18 +860,45 @@ fn end_rename(area: &gtk::DrawingArea, edit: &RenameBox, state: &Rc<RefCell<Stat
     });
 }
 
-/// Rename an icon's file to `text`, less spaces at either end and dots at its end; to nothing,
-/// or to the name it has, it stays as it is. It keeps its cell. The desktop's watch sees the new
-/// name. If it can't have the name, XP's message box: its title, and why.
+/// Rename an icon's file to `text`, as `renamed` does. It keeps its cell. The desktop's watch
+/// sees the new name.
 fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static str, String)> {
+    let Some(i) = state.items.iter().position(|it| it.key == key) else {
+        return Ok(());
+    };
+    let item = &state.items[i];
+    let Some(file) = &item.file else {
+        return Ok(());
+    };
+    let entry = item.shortcut == Some(Shortcut::Entry);
+    if let Some((file, name)) = renamed(file, &item.name, entry, text)? {
+        let new_key = file
+            .basename()
+            .map_or(name, |b| b.to_string_lossy().into_owned());
+        if let Some(cell) = state.cells.remove(key) {
+            state.cells.insert(new_key.clone(), cell);
+            save_cells(&state.cells);
+        }
+        state.items[i].key = new_key;
+        state.items[i].file = Some(file);
+    }
+    Ok(())
+}
+
+/// Rename `file`, which shows as `shown` and may be a desktop entry, to `text`, less spaces at
+/// either end and dots at its end; to nothing, or to the name it has, it stays as it is. Gives
+/// the file and its name if it has a new one, or if it can't have it, XP's message box: its
+/// title, and why.
+pub fn renamed(
+    file: &gio::File,
+    shown: &str,
+    entry: bool,
+    text: &str,
+) -> Result<Option<(gio::File, String)>, (&'static str, String)> {
     const TITLE: &str = "Error Renaming File or Folder";
     // Unchanged, it may be one XP couldn't have.
-    if state
-        .items
-        .iter()
-        .any(|it| it.key == key && it.name == text)
-    {
-        return Ok(());
+    if shown == text {
+        return Ok(None);
     }
     let name = text.replace(['\r', '\n'], "");
     let name = name.trim_start_matches(' ');
@@ -880,17 +907,9 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static
         return Err(("Rename", "You must type a file name.".to_owned()));
     }
     let name = name.trim_end_matches([' ', '.']);
-    let Some(i) = state.items.iter().position(|it| it.key == key) else {
-        return Ok(());
-    };
-    let item = &state.items[i];
-    let Some(file) = item
-        .file
-        .clone()
-        .filter(|_| !name.is_empty() && name != item.name)
-    else {
-        return Ok(());
-    };
+    if name.is_empty() || name == shown {
+        return Ok(None);
+    }
     if name.contains('/') {
         // Typed, it's refused: this was in a launcher's own name.
         return Err((
@@ -899,42 +918,25 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static
                 .to_owned(),
         ));
     }
-    let renamed = match item.shortcut {
-        Some(Shortcut::Entry) => rename_entry(&file, name),
-        _ => file.set_display_name(name, gio::Cancellable::NONE),
+    let renamed = if entry {
+        rename_entry(file, name)
+    } else {
+        file.set_display_name(name, gio::Cancellable::NONE)
     };
-    match renamed {
-        Ok(renamed) => {
-            let new_key = renamed
-                .basename()
-                .map_or_else(|| name.to_owned(), |b| b.to_string_lossy().into_owned());
-            if let Some(cell) = state.cells.remove(key) {
-                state.cells.insert(new_key.clone(), cell);
-                save_cells(&state.cells);
+    renamed.map(|file| Some((file, name.to_owned()))).map_err(|e| {
+        log!("cannot rename {}: {e}", file.uri());
+        let why = match e.kind::<gio::IOErrorEnum>() {
+            Some(gio::IOErrorEnum::Exists) => {
+                "A file with the name you specified already exists. Specify a different file name."
             }
-            state.items[i].key = new_key;
-            state.items[i].file = Some(renamed);
-            Ok(())
-        }
-        Err(e) => {
-            log!("cannot rename {}: {e}", file.uri());
-            let why = match e.kind::<gio::IOErrorEnum>() {
-                Some(gio::IOErrorEnum::Exists) => {
-                    "A file with the name you specified already exists. Specify a different file \
-                     name."
-                }
-                Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
-                    "Access is denied.\n\nMake sure the disk is not full or write-protected\nand \
-                     that the file is not currently in use."
-                }
-                _ => e.message(),
-            };
-            Err((
-                TITLE,
-                format!("Cannot rename {}: {why}", state.items[i].name),
-            ))
-        }
-    }
+            Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
+                "Access is denied.\n\nMake sure the disk is not full or write-protected\nand \
+                 that the file is not currently in use."
+            }
+            _ => e.message(),
+        };
+        (TITLE, format!("Cannot rename {shown}: {why}"))
+    })
 }
 
 /// Rename a desktop entry as XP renames a shortcut: its file to `NAME.desktop`, and the name in
@@ -1139,7 +1141,7 @@ fn new_menu(
             "_Folder".into(),
             themed("folder"),
             Box::new(|| {
-                let file = new_file("New Folder", "");
+                let file = new_file(&desktop_dir(), "New Folder", "");
                 file.make_directory(None::<&gio::Cancellable>)
                     .map_err(|e| log!("cannot make {}: {e}", file.uri()))
                     .ok()
@@ -1175,7 +1177,7 @@ fn new_menu(
             label,
             icon,
             Box::new(move || {
-                let file = new_file(&stem, &ext);
+                let file = new_file(&desktop_dir(), &stem, &ext);
                 template
                     .copy(
                         &file,
@@ -1216,10 +1218,9 @@ fn templates() -> Vec<(gio::File, gio::FileInfo)> {
     files
 }
 
-/// A file in the desktop folder named `stem` and `ext` that isn't there yet, numbered as XP
+/// A file in the folder `dir` named `stem` and `ext` that isn't there yet, numbered as XP
 /// numbers them: "New Folder", "New Folder (2)", "New Folder (3)" ...
-fn new_file(stem: &str, ext: &str) -> gio::File {
-    let dir = desktop_dir();
+pub fn new_file(dir: &gio::File, stem: &str, ext: &str) -> gio::File {
     let name = |n: u32| match n {
         1 => format!("{stem}{ext}"),
         n => format!("{stem} ({n}){ext}"),
@@ -1272,7 +1273,7 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
     let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let file = new_file("New Shortcut", "");
+    let file = new_file(&desktop_dir(), "New Shortcut", "");
     if let Err(e) = file.create(gio::FileCreateFlags::NONE, gio::Cancellable::NONE) {
         log!("cannot make {}: {e}", file.uri());
         return;
@@ -1527,7 +1528,7 @@ pub fn documents_dir() -> gio::File {
     )
 }
 
-fn desktop_dir() -> gio::File {
+pub fn desktop_dir() -> gio::File {
     let path = glib::user_special_dir(glib::UserDirectory::Desktop)
         .unwrap_or_else(|| glib::home_dir().join("Desktop"));
     gio::File::for_path(path)
@@ -1583,9 +1584,9 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
     state.pixbufs = state
         .items
         .iter()
-        .map(|i| pixbuf(&theme, &i.icon))
+        .map(|i| pixbuf(&theme, &i.icon, ICON_SIZE))
         .collect();
-    state.arrow = pixbuf(&theme, &themed("emblem-symbolic-link"));
+    state.arrow = pixbuf(&theme, &themed("emblem-symbolic-link"), ICON_SIZE);
     let layout = area.create_pango_layout(None);
     state.placed = state
         .items
@@ -1760,6 +1761,43 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
     })
 }
 
+/// How a file shows in Browse For Folder's tree (browse.rs): as its icon on the desktop.
+pub struct Listed {
+    pub name: String,
+    pub icon: gio::Icon,
+    pub folder: bool,
+    pub shortcut: bool,
+    pub file: gio::File,
+    /// The folder it opens, itself or by a link.
+    pub dir: Option<gio::File>,
+}
+
+impl Listed {
+    /// What `info` (`LISTED`) says of `file`, unless it's hidden.
+    pub fn new(file: &gio::File, info: &gio::FileInfo) -> Option<Listed> {
+        if info.is_hidden() || info.is_backup() {
+            return None;
+        }
+        let item = file_item(file, info)?;
+        Some(Listed {
+            name: item.name,
+            icon: item.icon,
+            folder: item.folder,
+            shortcut: item.shortcut.is_some(),
+            file: file.clone(),
+            dir: match item.target {
+                Some(Target::Folder(dir)) => Some(dir),
+                _ => None,
+            },
+        })
+    }
+
+    /// The desktop's order: folders first, each by name.
+    pub fn cmp(&self, other: &Listed) -> Ordering {
+        (other.folder.cmp(&self.folder)).then_with(|| logical_cmp(&self.name, &other.name))
+    }
+}
+
 pub fn themed(name: &str) -> gio::Icon {
     gio::ThemedIcon::new(name).upcast()
 }
@@ -1780,22 +1818,22 @@ pub fn file_icon(icon: gio::Icon) -> gio::Icon {
     gio::ThemedIcon::from_names(&names).upcast()
 }
 
-/// The icon at 32x32 from the icon theme, in its own colours.
-fn pixbuf(theme: &gtk::IconTheme, icon: &gio::Icon) -> Option<Pixbuf> {
+/// The icon at `size` from the icon theme, in its own colours.
+pub fn pixbuf(theme: &gtk::IconTheme, icon: &gio::Icon, size: i32) -> Option<Pixbuf> {
     let paintable = theme.lookup_by_gicon(
         icon,
-        ICON_SIZE,
+        size,
         1,
         gtk::TextDirection::None,
         gtk::IconLookupFlags::empty(),
     );
     let file = paintable.file()?;
     let loaded = match file.path() {
-        Some(path) => Pixbuf::from_file_at_size(path, ICON_SIZE, ICON_SIZE),
+        Some(path) => Pixbuf::from_file_at_size(path, size, size),
         None => {
             let uri = file.uri();
             let path = uri.strip_prefix("resource://").unwrap_or(&uri);
-            Pixbuf::from_resource_at_scale(path, ICON_SIZE, ICON_SIZE, true)
+            Pixbuf::from_resource_at_scale(path, size, size, true)
         }
     };
     loaded

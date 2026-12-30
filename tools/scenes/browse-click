@@ -1,0 +1,8 @@
+# My Documents clicked, with the pointer on it: open, focused and underlined, and My Computer
+# with it closed.
+include browse-open
+both click 360 240
+sleep 0.8
+diff tree 258 213 90 35
+diff label 370 230 20 20
+diff buttons 241 394 318 48

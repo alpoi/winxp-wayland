@@ -744,6 +744,58 @@ static void listview_items(HWND w, struct remote *r) {
     }
 }
 
+/* A tree view's items that aren't inside a collapsed one, indented by their depth: each its
+ * label's rect, if it's in view, or "-". */
+static void treeview_items(HWND w, struct remote *r) {
+    HTREEITEM it = (HTREEITEM)send(w, TVM_GETNEXTITEM, TVGN_ROOT, 0), up, next;
+    TVITEMW in;
+    RECT rc, client;
+    int i, depth = 0;
+    say(L"indent %d item height %d style %08x\n", (int)send(w, TVM_GETINDENT, 0, 0),
+        (int)send(w, TVM_GETITEMHEIGHT, 0, 0), (UINT)GetWindowLongW(w, GWL_STYLE));
+    GetClientRect(w, &client);
+    while (it) {
+        for (i = 0; i < depth; i++) say(L"  ");
+        /* The item goes where the rect comes back. */
+        remote_put(r, 0, &it, sizeof it);
+        if (send(w, TVM_GETITEMRECT, TRUE, (LPARAM)r->mem) > 0) {
+            remote_get(r, 0, &rc, sizeof rc);
+            if (rc.top < client.bottom && rc.bottom > 0) item_rect(w, &rc);
+            else say(L"-");
+        } else {
+            say(L"-");
+        }
+        memset(&in, 0, sizeof in);
+        in.mask = TVIF_HANDLE | TVIF_TEXT | TVIF_STATE | TVIF_IMAGE | TVIF_CHILDREN;
+        in.hItem = it;
+        in.stateMask = ~0u;
+        in.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
+        in.cchTextMax = 1024;
+        remote_put(r, 0, &in, sizeof in);
+        if (send(w, TVM_GETITEMW, 0, (LPARAM)r->mem) > 0) {
+            remote_get(r, 0, &in, sizeof in);
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+            text[1023] = 0;
+            say(L" image=%d", in.iImage);
+            if (in.cChildren) say(in.state & TVIS_EXPANDED ? L" expanded" : L" collapsed");
+            if (in.state & TVIS_SELECTED) say(L" selected");
+            if (in.state & TVIS_CUT) say(L" cut");
+            if (in.state & TVIS_OVERLAYMASK) say(L" overlay=%d", (in.state >> 8) & 15);
+            say(L" \"%s\"", text);
+        }
+        say(L"\n");
+        next = in.state & TVIS_EXPANDED
+                   ? (HTREEITEM)send(w, TVM_GETNEXTITEM, TVGN_CHILD, (LPARAM)it)
+                   : NULL;
+        if (next) depth++;
+        for (up = it; !next && up; depth -= !next) {
+            next = (HTREEITEM)send(w, TVM_GETNEXTITEM, TVGN_NEXT, (LPARAM)up);
+            if (!next) up = (HTREEITEM)send(w, TVM_GETNEXTITEM, TVGN_PARENT, (LPARAM)up);
+        }
+        it = next;
+    }
+}
+
 static void tab_items(HWND w, struct remote *r) {
     int i, n = (int)send(w, TCM_GETITEMCOUNT, 0, 0);
     int sel = (int)send(w, TCM_GETCURSEL, 0, 0), focus = (int)send(w, TCM_GETCURFOCUS, 0, 0);
@@ -952,9 +1004,9 @@ static void cmd_items(int argc, WCHAR **argv) {
         return;
     }
     if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32") &&
-        lstrcmpW(cls, L"SysTabControl32")) {
-        say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32 and menus "
-            L"(#32768), not %s\n",
+        lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"SysTreeView32")) {
+        say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32, SysTreeView32 "
+            L"and menus (#32768), not %s\n",
             cls);
         return;
     }
@@ -964,6 +1016,7 @@ static void cmd_items(int argc, WCHAR **argv) {
     }
     if (cls[0] == L'T') toolbar_items(w, &r);
     else if (!lstrcmpW(cls, L"SysTabControl32")) tab_items(w, &r);
+    else if (!lstrcmpW(cls, L"SysTreeView32")) treeview_items(w, &r);
     else listview_items(w, &r);
     remote_close(&r);
 }

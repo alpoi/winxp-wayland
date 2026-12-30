@@ -1,0 +1,8 @@
+# Browse For Folder as it opens with no location typed: at My Computer, which can't be chosen.
+include browse-open
+diff caption 241 128 260 24
+diff text 241 154 318 58
+diff edges 254 209 292 6
+diff tree 258 213 284 53
+diff blank 258 300 284 93
+diff buttons 241 394 318 48
