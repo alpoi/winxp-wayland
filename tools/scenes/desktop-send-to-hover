@@ -1,0 +1,13 @@
+# Send To on a text file, its first target under the pointer.
+include desktop-types
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1.5
+both move 230 351
+sleep 0.4
+diff names 155 337 190 91
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3

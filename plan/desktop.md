@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `print.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `print.rs`, `zip_folder.rs`, `mail.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print) and Open With's submenu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print) and Open With's submenu, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -15,10 +15,10 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 
-### desktop-send-to
+### zip-files
 
-- **build** Send To's submenu, on files, folders and shortcuts: Compressed (zipped) Folder, Desktop (create shortcut), Mail Recipient, My Documents and the removable drives.
 - **build** A ZIP file's Extract All..., below a line after its verbs, and its Search and Explore (ours: Open, in the default program).
+- **build** The Extraction Wizard, which Extract All... opens.
 
 ### open-with-dialog
 
@@ -29,6 +29,12 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 ### photo-printing
 
 - **build** The Photo Printing Wizard, which XP's Print opens on pictures (ours: prints them at once).
+
+### send-pictures
+
+- **build** "Send Pictures via E-Mail", which Send To's Mail Recipient opens on pictures, to make them smaller (ours: attaches them as they are).
+- **check** Mail Recipient on a folder (ours: disabled, or with files selected too, only those are attached): XP's words for what can't be sent are "The current document type can not be sent as mail. Would you like to send a Shortcut instead?". Stopped by Outlook Express having no account in the XP VM, so its account wizard comes first.
+- **build** Send To's own folder, whose shortcuts the submenu lists (ours: XP's own four and the drives).
 
 ### desktop-run-as
 
@@ -126,6 +132,13 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
   - Media files have no Queue-It-Up, Add to Playlist, Copy to CD or Device or Record, and web pages no Open in Same Window: no such verb reaches every player or browser here.
   - Edit opens pictures in the first program for them that isn't a viewer by its categories, and is grayed without one; XP always has Paint.
   - Print's question about installing a printer has the title Print, over the desktop; XP's is Notepad's, over its window. Yes opens CUPS' own pages.
+- **Send To:**
+  - XP lists its floppy drive with no disk in it; ours a drive once there's something in it to copy to, by its label.
+  - Without a mail program, Mail Recipient says so in Internet Explorer's words: XP always has Outlook Express. With one, the message is begun through the desktop portal, which knows how each program takes attachments.
+  - While a question or an error of the Compressed (zipped) Folders is open, XP's "Compressing..." still comes up after a second and takes the keyboard from it; ours waits.
+  - Cancel stops at once; XP grays the button and goes on to the end of the file it's at. With several files sent, XP's bar is empty while it copies the ZIP file again for the next; ours is written once.
+  - A file that can't be read leaves an empty ZIP file behind in XP, none in ours.
+  - A shortcut goes into the ZIP file as a symbolic link, XP's as its `.lnk`. Names can have any characters, where XP refuses those outside its code page.
 - **Browse For Folder:**
   - My Network Places isn't in the tree: what's on the network has no path here, and XP can't choose it either.
   - My Computer's first drive is the whole file system, "Local Disk (/)". A shortcut to it is My Computer's, which opens the same.

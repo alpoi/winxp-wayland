@@ -2,6 +2,8 @@
 //! its place in the 375x137 client area (dev/vm/xp.sh probe windows). labwc puts the window
 //! where XP does, 30,33 from the desktop's corner (compositor/labwc/rc.xml).
 //!
+//! The Compressed (zipped) Folders' is the same dialog, zipfldr's own, with only the file's name.
+//!
 //! It appears once the job has run for a second, counting the question that came before it, and
 //! goes with the job. It counts bytes for a copy, and files for the rest. A question pauses it.
 
@@ -54,6 +56,12 @@ struct At {
 }
 
 impl Progress {
+    /// Begin a job of `total`, or the next: zipfldr fills the bar for each of the files sent.
+    pub fn begin(&self, total: u64) {
+        self.done.store(0, Relaxed);
+        self.total.store(total, Relaxed);
+    }
+
     /// Say which file the job has come to, and the folder it goes to, if any.
     pub fn come_to(&self, file: &gio::File, to: Option<&gio::File>) {
         let at = At {
@@ -79,6 +87,8 @@ pub enum Kind {
     /// The Recycle Bin's items, for good.
     Empty,
     Delete,
+    /// Into a ZIP file.
+    Compress,
 }
 
 impl Kind {
@@ -87,6 +97,7 @@ impl Kind {
             Kind::Move => "Moving...",
             Kind::Copy => "Copying...",
             Kind::Recycle | Kind::Empty | Kind::Delete => "Deleting...",
+            Kind::Compress => "Compressing...",
         }
     }
 
@@ -97,6 +108,7 @@ impl Kind {
             Kind::Recycle => "recycle",
             Kind::Empty => "empty",
             Kind::Delete => "delete",
+            Kind::Compress => "compress",
         }
     }
 }
@@ -148,11 +160,17 @@ impl Dialog {
     /// Run `question`, a box over the window it's given: the dialog, which takes no clicks and
     /// stands still meanwhile, or without one the desktop.
     pub async fn over<T>(&self, question: impl AsyncFnOnce(&gtk::Window) -> T) -> T {
+        self.over_own(async |window| question(window.unwrap_or(&self.0.owner)).await)
+            .await
+    }
+
+    /// `over`, for a box that holds up nothing without the dialog: it's given None.
+    pub async fn over_own<T>(&self, question: impl AsyncFnOnce(Option<&gtk::Window>) -> T) -> T {
         self.0.paused.set(true);
         // It names the file that's asked about.
         self.0.update();
         let window = self.0.parts.get().map(|p| p.window.clone());
-        let answer = question(window.as_ref().unwrap_or(&self.0.owner)).await;
+        let answer = question(window.as_ref()).await;
         self.0.paused.set(false);
         self.0.returned.set(window.is_some());
         if let Some(parts) = self.0.parts.get() {
@@ -210,6 +228,7 @@ impl Inner {
             let shorten = |text: &str, width| shorten(&parts.name, text, width);
             parts.name.set_text(&shorten(&at.name, 354));
             parts.folders.set_text(&match &at.to {
+                _ if matches!(self.kind, Kind::Compress) => String::new(),
                 Some(to) => format!(
                     "From '{}' to '{}'",
                     shorten(&at.from, 118),
@@ -225,7 +244,8 @@ impl Inner {
         for (i, block) in parts.blocks.iter().enumerate() {
             block.set_visible((i as u64) < filled);
         }
-        if parts.shown.get().elapsed() >= ESTIMATE {
+        // Compressing, it doesn't say how long is left.
+        if !matches!(self.kind, Kind::Compress) && parts.shown.get().elapsed() >= ESTIMATE {
             parts.shown.set(Instant::now());
             if let Some(text) = parts.estimate.borrow_mut().left(done, total) {
                 parts.left.set_text(&text);
@@ -337,7 +357,10 @@ impl Inner {
             .surface()
             .and_downcast::<gdk4_wayland::WaylandToplevel>()
         {
-            toplevel.set_application_id("winxp-file-progress");
+            toplevel.set_application_id(match self.kind {
+                Kind::Compress => "winxp-zip-progress",
+                _ => "winxp-file-progress",
+            });
         }
         Parts {
             window,

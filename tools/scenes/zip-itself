@@ -1,0 +1,14 @@
+# a.zip sent to itself: a warning. XP's Compressing... comes up beside it after a
+# second and takes the keyboard, so its button isn't compared.
+include zip-made
+both click 40 503 right
+sleep 1
+both key n
+sleep 1
+both key ret
+sleep 1
+both move 500 500
+sleep 0.5
+diff text 237 279 332 56
+undo both click 402 350
+undo sleep 0.5

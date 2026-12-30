@@ -37,6 +37,7 @@ use crate::desktop_icon::{
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
 use crate::file_types::{self, Verb};
+use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry, Item as MenuItem};
@@ -45,6 +46,7 @@ use crate::recycle_bin;
 use crate::rename_box::RenameBox;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
 use crate::shortcut_wizard;
+use crate::zip_folder;
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
@@ -181,6 +183,8 @@ struct State {
     click_rename: Option<usize>,
     rename_timer: Option<glib::SourceId>,
     _monitors: Vec<gio::FileMonitor>,
+    /// Kept, as a new one knows the drives only after a while.
+    _drives: Option<gio::VolumeMonitor>,
 }
 
 /// An icon being renamed, by its key, and the rename box's rectangle, now and as it opened.
@@ -1320,7 +1324,7 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
 /// XP does, and Paste on what takes files while the clipboard holds some. A shortcut's has the
-/// items of what it leads to above a file's. Open, a type's verbs and Open With, Explore, Cut, Copy, Paste, Create Shortcut,
+/// items of what it leads to above a file's. Open, a type's verbs and Open With, Explore, Cut, Copy, Paste, Create Shortcut, Send To,
 /// Delete (to the Recycle Bin), Rename and Empty Recycle Bin work; the rest are still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
@@ -1395,7 +1399,7 @@ fn icon_menu(
         });
     let create = item("Create _Shortcut", true, {
         let (area, state) = (area.clone(), state.clone());
-        Box::new(move || create_shortcuts(&area, &mut state.borrow_mut()))
+        Box::new(move || create_shortcuts(&area, &mut state.borrow_mut(), true))
     });
     let empty_bin = || {
         let area = area.clone();
@@ -1468,7 +1472,7 @@ fn icon_menu(
             }
             entries.push(Entry::Separator);
             entries.extend([
-                Entry::Item(MenuItem::submenu("Se_nd To", false, Vec::new())),
+                Entry::Item(MenuItem::submenu("Se_nd To", true, send_to(area, state, s))),
                 Entry::Separator,
                 to_clipboard("Cu_t", true),
                 to_clipboard("_Copy", false),
@@ -1479,6 +1483,124 @@ fn icon_menu(
     }
     entries.extend([Entry::Separator, off("P_roperties")]);
     entries
+}
+
+/// Send To's submenu, for the selected icons' files: a ZIP file, the desktop, a mail message, My
+/// Documents, then the drives that can be taken out. XP makes the first four by name.
+fn send_to(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, s: &State) -> Vec<Entry> {
+    let files: Vec<gio::File> = in_order(s)
+        .into_iter()
+        .filter_map(|i| s.items[i].file.clone())
+        .collect();
+    let entry = |label: &str, icon: gio::Icon, enabled, action: Box<dyn Fn()>| {
+        Entry::Item(MenuItem {
+            icon: Some(icon),
+            icon_room: 25,
+            tall: true,
+            ..MenuItem::new(label.replace('_', "__"), enabled, action)
+        })
+    };
+    let window = {
+        let area = area.clone();
+        move || area.root().and_downcast::<gtk::Window>()
+    };
+    let zip = {
+        let (window, files) = (window.clone(), files.clone());
+        move || {
+            if let Some(window) = window() {
+                let files = files.clone();
+                glib::spawn_future_local(async move { zip_folder::send(&window, &files).await });
+            }
+        }
+    };
+    let link = {
+        let (area, state) = (area.clone(), state.clone());
+        move || create_shortcuts(&area, &mut state.borrow_mut(), false)
+    };
+    // Folders can't be attached.
+    let attached: Vec<gio::File> = files
+        .iter()
+        .filter(|f| {
+            f.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
+                == gio::FileType::Regular
+        })
+        .cloned()
+        .collect();
+    let mails = !attached.is_empty();
+    let mail = move || {
+        if let Some(window) = window() {
+            let files = attached.clone();
+            glib::spawn_future_local(async move { mail::send(&window, &files).await });
+        }
+    };
+    let documents = {
+        let (area, files) = (area.clone(), files.clone());
+        move || run_job(&area, files.clone(), Job::Copy(documents_dir()))
+    };
+    let recipient = gio::ThemedIcon::from_names(&["winxp-mail-recipient", "mail-message-new"]);
+    let mut entries = vec![
+        entry(
+            "Compressed (zipped) Folder",
+            themed("application-zip"),
+            true,
+            Box::new(zip),
+        ),
+        entry(
+            "Desktop (create shortcut)",
+            themed("user-desktop"),
+            true,
+            Box::new(link),
+        ),
+        entry("Mail Recipient", recipient.upcast(), mails, Box::new(mail)),
+        entry(
+            &own_names::name(MY_DOCUMENTS),
+            themed("folder-documents"),
+            true,
+            Box::new(documents),
+        ),
+    ];
+    entries.extend(removable_drives().into_iter().map(|volume| {
+        let (area, files) = (area.clone(), files.clone());
+        let (name, icon) = (volume.name(), file_icon(volume.icon()));
+        let send = move || send_to_drive(&area, &volume, files.clone());
+        entry(&name, icon, true, Box::new(send))
+    }));
+    entries
+}
+
+/// The drives whose disks can be taken out, but for optical ones, which can't be copied to.
+fn removable_drives() -> Vec<gio::Volume> {
+    let optical = |volume: &gio::Volume| {
+        volume
+            .identifier(gio::VOLUME_IDENTIFIER_KIND_UNIX_DEVICE)
+            .is_some_and(|device| device.starts_with("/dev/sr"))
+    };
+    let mut volumes = gio::VolumeMonitor::get().volumes();
+    volumes.retain(|v| v.drive().is_some_and(|d| d.is_removable()) && !optical(v));
+    volumes
+}
+
+/// Copy `files` to the drive `volume`, mounted first if it isn't.
+fn send_to_drive(area: &gtk::DrawingArea, volume: &gio::Volume, files: Vec<gio::File>) {
+    let (area, volume) = (area.clone(), volume.clone());
+    glib::spawn_future_local(async move {
+        let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        if volume.get_mount().is_none() {
+            let ask = gtk::MountOperation::new(Some(&window));
+            let mounted = volume.mount_future(gio::MountMountFlags::NONE, Some(&ask));
+            if let Err(e) = mounted.await {
+                log!("cannot mount {}: {e}", volume.name());
+                let title = "Error Copying File or Folder";
+                message_box::file_error_shown(&window, title, &file_ops::why(&e)).await;
+                return;
+            }
+        }
+        if let Some(mount) = volume.get_mount() {
+            run_job(&area, files, Job::Copy(mount.default_location()));
+        }
+    });
 }
 
 /// The top of the menu of the selected icons, from file `i`, the one clicked: Open and its type's
@@ -1637,6 +1759,13 @@ fn watch(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         }
     }
     state.borrow_mut()._monitors = monitors;
+    // Starting it takes a while too: not while the session starts.
+    let state = Rc::downgrade(state);
+    glib::timeout_add_local_once(Duration::from_secs(2), move || {
+        if let Some(state) = state.upgrade() {
+            state.borrow_mut()._drives = Some(gio::VolumeMonitor::get());
+        }
+    });
 }
 
 /// The folder My Documents shows.
@@ -2682,8 +2811,9 @@ fn make_shortcuts(
 }
 
 /// XP's Create Shortcut: shortcuts to the selected icons beside them, in the first free cells in
-/// turn. They're selected, unless one is to an icon of XP's own: then the selection stays.
-fn create_shortcuts(area: &gtk::DrawingArea, state: &mut State) {
+/// turn. They're selected if `select`, unless one is to an icon of XP's own: then the selection
+/// stays, as when Send To's Desktop makes them.
+fn create_shortcuts(area: &gtk::DrawingArea, state: &mut State, select: bool) {
     let sources = sources(state);
     let own = state
         .selected
@@ -2701,7 +2831,7 @@ fn create_shortcuts(area: &gtk::DrawingArea, state: &mut State) {
         }
     }
     reload(area, state);
-    if !own {
+    if select && !own {
         select_named(state, made.iter().map(|(_, name)| name));
     }
     area.queue_draw();

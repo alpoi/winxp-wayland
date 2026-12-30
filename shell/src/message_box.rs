@@ -282,6 +282,62 @@ pub fn file_error(
     spawn("canberra-gtk-play -i dialog-error");
 }
 
+/// A box of the Compressed (zipped) Folders, until it's closed: `file_error`, or with
+/// MB_ICONWARNING. Without an owner it holds up nothing.
+pub async fn zip_error_shown(owner: Option<&gtk::Window>, title: &str, text: &str, warning: bool) {
+    let (closed, wait) = answer_later();
+    if warning {
+        let warning = ("dialog-warning", &["OK"][..]);
+        message(owner, title, text, true, warning, closed);
+        spawn("canberra-gtk-play -i dialog-warning");
+    } else {
+        file_error(owner, title, text, move || closed(0));
+    }
+    wait.await;
+}
+
+/// The Compressed (zipped) Folders' question, zipfldr's own dialog: whether to replace the file
+/// `name` in the ZIP file.
+pub async fn ask_zip_replace(owner: Option<&gtk::Window>, name: &str) -> Answer {
+    let window = gtk::Window::new();
+    window.add_css_class("zip-replace");
+    let line = |text: &str, y| {
+        let label = gtk::Label::builder()
+            .label(text)
+            .ellipsize(pango::EllipsizeMode::End)
+            .build();
+        label.set_size_request(306, -1);
+        (label.upcast(), (50, y))
+    };
+    let layout = Layout {
+        id: "winxp-zip-replace",
+        width: 366,
+        height: 133,
+        icon: (15, 16),
+        text: (50, 16, 306),
+        buttons: vec![(11, 99), (99, 99), (188, 99), (278, 99)],
+        button_width: 78,
+        more: vec![
+            line("This folder already contains a file named :", 16),
+            line(&format!("\"{name}\""), 42),
+            line("Would you like to replace the existing file?", 72),
+        ],
+        closes: true,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        owner,
+        "Confirm File Replace",
+        "winxp-zip-replace",
+        "",
+        SEVERAL.0,
+        layout,
+        answered,
+    );
+    SEVERAL.1[wait.await]
+}
+
 /// What went wrong, as shell32 says it with MB_ICONINFORMATION, until it's closed.
 pub async fn information_shown(owner: &gtk::Window, title: &str, text: &str) {
     let (closed, wait) = answer_later();
@@ -562,6 +618,12 @@ pub enum Answer {
     Cancel,
 }
 
+/// The buttons of a question about one of several files, and what they answer.
+const SEVERAL: (&[&str], &[Answer]) = (
+    &["_Yes", "Yes to _All", "_No", "Cancel"],
+    &[Answer::Yes, Answer::YesToAll, Answer::No, Answer::Cancel],
+);
+
 /// Ask shell32's question, without a sound: Yes or No, or for one of `several` files, and
 /// always for a folder to be replaced, also Yes to All or Cancel. `owner` takes no clicks until
 /// it's answered.
@@ -575,10 +637,7 @@ pub async fn ask(owner: &gtk::Window, question: Question<'_>, several: bool) -> 
         _ => several,
     };
     let (buttons, answers): (&[&str], &[Answer]) = if several {
-        (
-            &["_Yes", "Yes to _All", "_No", "Cancel"],
-            &[Answer::Yes, Answer::YesToAll, Answer::No, Answer::Cancel],
-        )
+        SEVERAL
     } else {
         (&["_Yes", "_No"], &[Answer::Yes, Answer::No])
     };

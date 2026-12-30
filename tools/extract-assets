@@ -98,6 +98,10 @@ ICONS=(
   "161@C0C0C0=winxp-delete" "146=winxp-replace" "148=winxp-move"
   # And about a shortcut whose file is gone.
   "134=winxp-shortcut-gone"
+  # And about replacing a file in a ZIP file.
+  "145=winxp-zip-replace"
+  # Send To's Mail Recipient.
+  "sendmail.dll:2001=winxp-mail-recipient"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
   # The notification area's, under the names tray icons ask for: Volume (one icon whatever the
@@ -655,12 +659,15 @@ else
   else
     echo "  missing shortcut-wizard.png"
   fi
-  # The progress dialog of copying, moving and deleting files (shell/src/file_progress.rs): its
+  # The progress dialog of copying, moving, deleting and zipping files (shell/src/file_progress.rs): its
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
   shell32="$(find_file shell32.dll)"
-  for piece in "160 move" "161 copy" "162 recycle" "163 empty" "164 delete"; do
-    read -r name out <<< "$piece"
-    if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" avi "$shell32" "$name" "$LUNA_DIR/file-$out.png" >/dev/null 2>&1; then
+  zipfldr="$(find_file zipfldr.dll)"
+  for piece in "$shell32|160 move" "$shell32|161 copy" "$shell32|162 recycle" "$shell32|163 empty" "$shell32|164 delete" \
+    "$zipfldr|161 compress"; do
+    read -r name out <<< "${piece##*|}"
+    pe="${piece%|*}"
+    if [[ -n "$pe" ]] && python3 -I "$REPO/tools/pe-bitmap.py" avi "$pe" "$name" "$LUNA_DIR/file-$out.png" >/dev/null 2>&1; then
       echo "  ok      file-$out.png"
     else
       echo "  missing file-$out.png"

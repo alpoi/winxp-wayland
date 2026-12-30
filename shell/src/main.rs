@@ -23,6 +23,7 @@ mod group_box;
 mod group_menu;
 mod idle;
 mod luna;
+mod mail;
 mod message_box;
 mod notifications;
 mod own_names;
@@ -47,6 +48,7 @@ mod tray_icons;
 mod tree;
 mod truncated;
 mod usage;
+mod zip_folder;
 
 use std::cell::OnceCell;
 use std::rc::Rc;

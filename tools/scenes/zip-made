@@ -1,0 +1,20 @@
+# Send To's Compressed (zipped) Folder on a.txt makes a.zip in the first free cell, a staying
+# selected. (Ours shows its extension: desktop-file-types.)
+include desktop-types
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1
+both click 230 351
+sleep 2
+both move 500 300
+sleep 0.5
+diff file 0 230 75 48
+diff zip 15 480 50 42
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c del "%USERPROFILE%\Desktop\a.zip"'
+undo xp key ret
+undo sleep 1.5
+undo vm run rm -f /home/winxp/Desktop/a.zip
+undo sleep 1

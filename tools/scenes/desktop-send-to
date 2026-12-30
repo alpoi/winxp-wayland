@@ -1,0 +1,12 @@
+# Send To on a text file: its four targets and their icons. XP also lists its floppy drive, below
+# them: our VM has no removable drive.
+include desktop-types
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1.5
+diff names 155 337 190 91
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3

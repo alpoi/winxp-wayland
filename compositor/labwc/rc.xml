@@ -116,6 +116,16 @@
     <windowRule identifier="winxp-file-progress" skipTaskbar="yes">
       <action name="MoveTo" x="29" y="32" />
     </windowRule>
+    <!-- The Compressed (zipped) Folders' (shell/src/zip_folder.rs): theirs have taskbar buttons. The
+         last rule that matches decides. -->
+    <windowRule identifier="winxp-zip-progress">
+      <action name="MoveTo" x="29" y="32" />
+    </windowRule>
+    <windowRule identifier="winxp-zip-replace">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
+    <windowRule identifier="winxp-message-box*" title="Compressed (zipped) Folders Error" skipTaskbar="no" />
+    <windowRule identifier="winxp-message-box*" title="Unable to move or copy folder" skipTaskbar="no" />
     <!-- The Create Shortcut wizard (shell/src/shortcut_wizard.rs), its client area at 25,58, where
          XP puts the first window it cascades. -->
     <windowRule identifier="winxp-shortcut-wizard" skipTaskbar="yes">

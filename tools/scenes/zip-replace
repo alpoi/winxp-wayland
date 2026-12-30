@@ -1,0 +1,13 @@
+# Sent to a.zip again, a.txt is there already: zipfldr's own question.
+include zip-made
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1
+both click 230 351
+sleep 1.5
+both move 500 500
+sleep 0.5
+diff client 217 231 366 133
+undo both key esc
+undo sleep 0.5

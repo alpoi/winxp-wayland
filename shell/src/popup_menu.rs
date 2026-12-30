@@ -124,8 +124,11 @@ pub struct Item {
     pub glyph: Option<Glyph>,
     /// A 16px icon before the label, as in Explorer's owner-drawn items.
     pub icon: Option<gio::Icon>,
-    /// The room after the label of an item with an icon: 31px in New, 15 in Open With.
+    /// The room after the label of an item with an icon: 31px in New, 15 in Open With, 25 in Send
+    /// To.
     pub icon_room: i32,
+    /// Whether an item with an icon is 22px tall, its icon 3px down, as Send To's.
+    pub tall: bool,
     pub enabled: bool,
     /// Drawn in bold: what double-clicking would do.
     pub default: bool,
@@ -147,6 +150,7 @@ impl Item {
             glyph: None,
             icon: None,
             icon_room: 31,
+            tall: false,
             enabled,
             default: false,
             checked: false,
@@ -369,7 +373,7 @@ fn build(
                     .height_request(16)
                     .margin_start(6)
                     .margin_end(6)
-                    .margin_top(1)
+                    .margin_top(if item.tall { 3 } else { 1 })
                     .valign(gtk::Align::Start)
                     .build();
                 if let Some(icon) = &item.icon {
@@ -452,6 +456,9 @@ fn build(
             }
             if icons {
                 classes.push("icon");
+            }
+            if item.tall {
+                classes.push("tall");
             }
             if !item.enabled {
                 classes.push("disabled");
