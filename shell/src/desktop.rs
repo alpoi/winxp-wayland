@@ -109,12 +109,27 @@ impl Item {
     fn renames(&self) -> bool {
         self.file.is_some() || own_names::renames(&self.key)
     }
+
+    fn opening(&self) -> Opening {
+        Opening {
+            open: self.open.clone(),
+            shortcut: self.file.clone().filter(|_| self.shortcut.is_some()),
+        }
+    }
 }
 
 #[derive(Clone)]
 enum Open {
     Uri(String),
     App(gio_unix::DesktopAppInfo),
+}
+
+/// What opening an icon takes.
+#[derive(Clone)]
+struct Opening {
+    open: Open,
+    /// The shortcut's file, if it's one.
+    shortcut: Option<gio::File>,
 }
 
 #[derive(Default)]
@@ -411,7 +426,7 @@ pub fn build(app: &gtk::Application) {
             if n == 2
                 && let Some(i) = hit
             {
-                open(&s.items[i]);
+                open(&area, vec![s.items[i].opening()]);
             }
         }
     });
@@ -479,9 +494,8 @@ pub fn build(app: &gtk::Application) {
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::Return | gdk::Key::KP_Enter => {
-                    for &i in &s.selected {
-                        open(&s.items[i]);
-                    }
+                    let selected = s.selected.iter();
+                    open(&area, selected.map(|&i| s.items[i].opening()).collect());
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::Delete | gdk::Key::KP_Delete => {
@@ -1313,17 +1327,20 @@ fn icon_menu(
     let item =
         |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
     let off = |label| item(label, false, Box::new(|| {}));
-    let opens: Vec<Open> = s
-        .selected
-        .iter()
-        .map(|&j| s.items[j].open.clone())
-        .collect();
+    let opens = |icons: Vec<Opening>| {
+        let area = area.clone();
+        move || open(&area, icons.clone())
+    };
+    let explore = item(
+        "E_xplore",
+        true,
+        Box::new(opens(vec![s.items[i].opening()])),
+    );
+    let selected = s.selected.iter().map(|&j| s.items[j].opening()).collect();
     let open = Entry::Item(MenuItem {
         default: true,
-        ..MenuItem::new("_Open", true, move || opens.iter().for_each(launch))
+        ..MenuItem::new("_Open", true, opens(selected))
     });
-    let this = s.items[i].open.clone();
-    let explore = item("E_xplore", true, Box::new(move || launch(&this)));
     let delete = item(
         "_Delete",
         s.items[i].file.is_some(),
@@ -1686,6 +1703,10 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
                 (Open::Uri(uri), Target::Trash, Some(RECYCLE_BIN), icon)
             }
             DesktopEntry::Link { uri, .. } => (Open::Uri(uri), Target::Nowhere, None, icon),
+            // Opening it says so.
+            DesktopEntry::Gone { .. } => {
+                (Open::Uri(file.uri().into()), Target::Nowhere, None, icon)
+            }
         };
         return Some(Item {
             key,
@@ -1721,7 +1742,12 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
                             .ok()
                     })
                     .and_then(|info| info.icon())
-                    .or_else(|| info.icon())?,
+                    // Gone, it keeps the icon of its type, which only its name tells.
+                    .or_else(|| {
+                        let target = info.symlink_target()?;
+                        let (kind, _) = gio::content_type_guess(target.file_name(), None::<&[u8]>);
+                        Some(gio::content_type_get_icon(&kind))
+                    })?,
             ),
         };
         let target = match &to {
@@ -1759,6 +1785,18 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
         target: folder.then(|| Target::Folder(file.clone())),
         info: Some(info.clone()),
     })
+}
+
+/// How a file shows: its name, its icon, and whether the shortcuts' arrow is over it.
+pub fn shown(file: &gio::File, info: &gio::FileInfo) -> (String, gio::Icon, bool) {
+    match file_item(file, info) {
+        Some(item) => (item.name, item.icon, item.shortcut.is_some()),
+        None => (
+            info.display_name().into(),
+            themed("application-x-generic"),
+            false,
+        ),
+    }
 }
 
 /// How a file shows in Browse For Folder's tree (browse.rs): as its icon on the desktop.
@@ -2463,29 +2501,41 @@ fn select_named<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) 
     found
 }
 
+/// With Auto Arrange on, new icons come after the others in the order they were made, not by name.
+fn put_last<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) {
+    for (n, name) in names.enumerate() {
+        // Past any cell of the grid; arranging gives it its own.
+        state.cells.insert(name.clone(), (i32::MAX, n as i32));
+    }
+}
+
 /// New icons pasted from the menu opened at `at`, each by the cell of what it's of, if that's on
 /// the desktop too, and its file's name: XP puts the first as if its icon's top-left corner were
 /// at `at`, pushing other icons on, the others as far from it as what they're of were from one
-/// another (no further than the edge), and selects them.
+/// another (no further than the edge), and selects them. From a folder's window without places,
+/// such as its Details, XP puts each a cell right and down from the one before.
 fn place_pasted(
     area: &gtk::DrawingArea,
     state: &mut State,
     pasted: &[(Option<Cell>, String)],
     at: (f64, f64),
 ) {
+    if state.auto_arrange {
+        put_last(state, pasted.iter().map(|(_, name)| name));
+    }
     reload(area, state);
     let icons = select_named(state, pasted.iter().map(|(_, name)| name));
     if let (Some(grid), false) = (state.grid, state.auto_arrange) {
         let to = grid.snap(at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
         let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-        let from: Vec<Cell> = icons
+        let from: Option<Vec<Cell>> = icons
             .iter()
             .map(|&i| {
                 let key = &state.items[i].key;
-                let origin = pasted.iter().find(|(_, name)| name == key);
-                origin.and_then(|(cell, _)| *cell).unwrap_or(cells[i])
+                pasted.iter().find(|(_, name)| name == key)?.0
             })
             .collect();
+        let from = from.unwrap_or_else(|| (0..icons.len() as i32).map(|n| (n, n)).collect());
         let places: Vec<(usize, Cell)> = icons
             .iter()
             .zip(&from)
@@ -2544,8 +2594,10 @@ fn make_shortcuts(
         let elsewhere = !dir.equal(&desktop);
         glib::spawn_future_local(async move {
             if !elsewhere {
-                let title = "Error Creating Shortcut";
-                message_box::file_error_shown(&window, title, &file_ops::why(&error)).await;
+                // Whatever the reason.
+                const FAILED: &str =
+                    "Windows could not create the shortcut. Check to see if the disk is full.";
+                message_box::information_shown(&window, "Shortcut", FAILED).await;
             } else if message_box::yes(&window, "Shortcut", NOT_HERE).await {
                 // The desktop's watch sees them come.
                 make_shortcuts(&area, &rest, &desktop, naming);
@@ -2565,7 +2617,9 @@ fn create_shortcuts(area: &gtk::DrawingArea, state: &mut State) {
         .iter()
         .any(|&i| state.items[i].file.is_none());
     let made = make_shortcuts(area, &sources, &desktop_dir(), Naming::ShortcutTo);
-    if let (Some(grid), false) = (state.grid, state.auto_arrange) {
+    if state.auto_arrange {
+        put_last(state, made.iter().map(|(_, name)| name));
+    } else if let Some(grid) = state.grid {
         for (_, name) in &made {
             let taken: Vec<Cell> = state.cells.values().copied().collect();
             if let Some(cell) = grid.first_free(&taken, usize::MAX) {
@@ -2607,7 +2661,7 @@ fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         .connect_changed(move |clipboard| {
             let (clipboard, area, state) = (clipboard.clone(), area.clone(), state.clone());
             glib::spawn_future_local(async move {
-                let cut = match file_clipboard::read(&clipboard).await {
+                let cut = match file_clipboard::read_now(&clipboard).await {
                     Some(clip) if clip.cut => clip.files.iter().map(|f| f.uri().into()).collect(),
                     _ => BTreeSet::new(),
                 };
@@ -2667,15 +2721,28 @@ fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
     });
 }
 
-fn open(item: &Item) {
-    launch(&item.open);
-}
-
-fn launch(open: &Open) {
-    match open {
-        Open::Uri(uri) => crate::launch_uri(uri),
-        Open::App(app) => crate::usage::launch(app),
-    }
+/// Open icons in turn. XP asks whether to delete a shortcut to what's gone: for good, not to
+/// the Recycle Bin.
+fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
+    let area = area.clone();
+    glib::spawn_future_local(async move {
+        for Opening { open, shortcut } in icons {
+            if let Some((file, name)) = shortcut.and_then(|f| shortcut::gone(&f).map(|n| (f, n))) {
+                let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+                    return;
+                };
+                let question = Question::ShortcutGone { name: &name };
+                if message_box::ask(&window, question, false).await == Answer::Yes {
+                    file_ops::run(&window, vec![file], Job::Delete, Instant::now()).await;
+                }
+                continue;
+            }
+            match open {
+                Open::Uri(uri) => crate::launch_uri(&uri),
+                Open::App(app) => crate::usage::launch(&app),
+            }
+        }
+    });
 }
 
 /// For `winxp-shell --tree`: the icons in `widget`, if it is the desktop's, as XP's list view

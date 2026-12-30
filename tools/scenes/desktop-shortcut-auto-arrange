@@ -1,0 +1,37 @@
+# Create Shortcut with Auto Arrange on, New Folder and Wxyz selected, the focus on Wxyz: their
+# shortcuts come last, Wxyz's first, though by name it would be after New Folder's.
+include desktop
+both click 600 300 right
+sleep 1
+both click 650 311
+sleep 1
+both click 500 405
+sleep 1.5
+both click 120 20
+sleep 1
+both click 120 100 --ctrl
+sleep 0.5
+# Files on the clipboard, so that the menu has Paste on both.
+both key ctrl-c
+sleep 0.5
+both click 120 100 right
+sleep 1
+both click 160 249
+sleep 1.5
+both move 500 300
+sleep 1
+diff icons 0 0 240 570
+undo xp key meta_l-r
+undo sleep 2
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Shortcut to Wxyz.lnk" "Shortcut to New Folder.lnk"'
+undo xp key ret
+undo sleep 2
+undo vm run rm -f '/home/winxp/Desktop/Shortcut to Wxyz' '/home/winxp/Desktop/Shortcut to New Folder'
+undo sleep 1
+undo both click 600 300 right
+undo sleep 1
+undo both click 650 311
+undo sleep 1
+undo both click 500 405
+undo sleep 1
+include desktop-keys

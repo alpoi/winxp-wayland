@@ -1,0 +1,13 @@
+# z dropped on Wxyz, which holds one: Confirm File Replace, its icons with the shortcuts' arrow.
+# Their sizes and dates differ.
+include shortcut-gone-files
+xp drag 680 97 40 100
+vm drag 680 97 40 20
+sleep 1
+both move 400 540
+sleep 0.3
+diff text 252 199 333 36
+diff icon-old 267 263 32 33
+diff icon-new 267 328 32 33
+undo both key esc
+undo sleep 0.5

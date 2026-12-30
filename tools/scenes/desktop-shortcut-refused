@@ -1,0 +1,27 @@
+# Create Shortcut in the Recycle Bin's menu, where nothing can be written on the desktop. Undone,
+# XP's user has full control again, as its profile's folders give.
+include message-box-files
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c echo y| cacls "%USERPROFILE%\Desktop" /e /d %USERNAME%'
+xp key ret
+vm run chmod a-w /home/winxp/Desktop
+sleep 1.5
+xp click 40 20 right
+vm click 200 182 right
+sleep 1
+xp click 80 91
+vm click 240 253
+sleep 1.2
+both move 400 540
+sleep 0.3
+diff client 201 279 404 94
+diff title 198 250 370 29
+undo both click 403 350
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cacls "%USERPROFILE%\Desktop" /e /r %USERNAME% & echo y| cacls "%USERPROFILE%\Desktop" /e /g %USERNAME%:F'
+undo xp key ret
+undo vm run chmod u+w /home/winxp/Desktop
+undo sleep 1.5

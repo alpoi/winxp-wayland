@@ -273,6 +273,16 @@ pub fn file_error(
     spawn("canberra-gtk-play -i dialog-error");
 }
 
+/// What went wrong, as shell32 says it with MB_ICONINFORMATION, until it's closed.
+pub async fn information_shown(owner: &gtk::Window, title: &str, text: &str) {
+    let (closed, wait) = answer_later();
+    let information = ("dialog-information", &["OK"][..]);
+    message(Some(owner), title, text, true, information, closed);
+    // XP's SystemAsterisk.
+    spawn("canberra-gtk-play -i dialog-information");
+    wait.await;
+}
+
 /// `file_error`, until it's closed.
 pub async fn file_error_shown(owner: &gtk::Window, title: &str, text: &str) {
     let (closed, wait) = answer_later();
@@ -320,10 +330,12 @@ pub enum Deleted<'a> {
 /// How a file shows in the question about replacing it: its icon, and its size and date.
 pub struct Details {
     pub icon: gio::Icon,
+    /// Whether the arrow shows over it.
+    pub shortcut: bool,
     pub text: String,
 }
 
-/// shell32's questions while it moves, copies and deletes files.
+/// shell32's questions while it moves, copies and deletes files, and opens shortcuts.
 pub enum Question<'a> {
     /// Its dialogs 1011 to 1013. `bin` is the Recycle Bin's icon as it is now, None to delete
     /// for good.
@@ -342,6 +354,8 @@ pub enum Question<'a> {
     },
     /// Dialog 1015.
     ReplaceFolder { name: &'a str },
+    /// Whether to delete a shortcut to `name`, which isn't there.
+    ShortcutGone { name: &'a str },
 }
 
 impl Question<'_> {
@@ -355,6 +369,7 @@ impl Question<'_> {
             Question::Move { .. } => "Confirm File Move",
             Question::ReplaceFile { .. } => "Confirm File Replace",
             Question::ReplaceFolder { .. } => "Confirm Folder Replace",
+            Question::ShortcutGone { .. } => "Problem with Shortcut",
         }
     }
 
@@ -363,6 +378,7 @@ impl Question<'_> {
             Question::Delete { bin, .. } => bin.unwrap_or("winxp-delete"),
             Question::Move { .. } => "winxp-move",
             Question::ReplaceFile { .. } | Question::ReplaceFolder { .. } => "winxp-replace",
+            Question::ShortcutGone { .. } => "winxp-shortcut-gone",
         }
     }
 
@@ -421,6 +437,11 @@ impl Question<'_> {
                  copying, they will be replaced.  Do you still want to move or copy the folder?",
                 short(name)
             ),
+            Question::ShortcutGone { name } => format!(
+                "The item '{name}' that this shortcut refers to has been changed or moved, so \
+                 this shortcut will no longer work properly.\n\nDo you want to delete this \
+                 shortcut?"
+            ),
         }
     }
 
@@ -455,6 +476,19 @@ impl Question<'_> {
             Question::ReplaceFolder { .. } => {
                 ("winxp-confirm-centred", (413, 138), (62, 16, 333), 62, 104)
             }
+            Question::ShortcutGone { .. } => {
+                return Layout {
+                    id: "winxp-confirm-centred",
+                    width: 371,
+                    height: 135,
+                    icon: (11, 11),
+                    text: (53, 11, 308),
+                    buttons: vec![(203, 101), (285, 101)],
+                    button_width: 75,
+                    more: Vec::new(),
+                    closes: true,
+                };
+            }
         };
         let columns: &[i32] = if several {
             &[0, 87, 174, 261]
@@ -467,7 +501,7 @@ impl Question<'_> {
             Question::ReplaceFile { old, new, .. } => {
                 let details = |details: &Details, y| {
                     [
-                        (static_gicon(&details.icon, true), (77, y)),
+                        (static_gicon(&details.icon, details.shortcut, true), (77, y)),
                         (static_text(&details.text), (119, y + 3)),
                     ]
                 };

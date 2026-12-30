@@ -18,7 +18,6 @@ use gtk::{gio, glib};
 
 use crate::file_progress::{Dialog, Kind, PER_FILE, Progress};
 use crate::message_box::{self, Answer, Deleted, Details, Question};
-use crate::shortcut::Entry;
 use crate::{clock, desktop};
 
 /// What to do with files, and the folder they go to.
@@ -144,31 +143,27 @@ struct Found {
 async fn look(file: &gio::File) -> Result<Found, glib::Error> {
     let info = file
         .query_info_future(
-            "standard::name,standard::display-name,standard::type,standard::icon,standard::size,\
-             time::modified,access::can-write",
+            "standard::*,time::modified,access::can-write",
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             glib::Priority::DEFAULT,
         )
         .await?;
     let folder = info.file_type() == gio::FileType::Directory;
-    let entry = Entry::read(file, &info);
-    let icon = match &entry {
-        Some(entry) => entry.icon(),
-        None => desktop::file_icon(info.icon().unwrap_or_else(|| desktop::themed("unknown"))),
-    };
+    let (name, icon, shortcut) = desktop::shown(file, &info);
     let size = if folder { 0 } else { info.size().max(0) };
     let modified = info
         .modification_date_time()
         .and_then(|utc| utc.to_local().ok())
         .map(|at| format!("\nmodified: {}", clock::long_date_and_time(&at)));
     Ok(Found {
-        name: entry.map_or_else(|| info.display_name().into(), |entry| entry.name()),
+        name,
         folder,
         read_only: info.file_type() == gio::FileType::Regular
             && info.has_attribute("access::can-write")
             && !info.boolean("access::can-write"),
         details: Details {
             icon,
+            shortcut,
             text: size_text(size as u64) + &modified.unwrap_or_default(),
         },
     })

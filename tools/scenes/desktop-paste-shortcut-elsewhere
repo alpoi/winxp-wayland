@@ -1,0 +1,36 @@
+# Paste Shortcut from the desktop's menu, of three folders copied in another program's window that
+# gives them no places: Explorer's Details in XP, Thunar in ours. Each goes a cell right and down
+# from the one before.
+include message-box-files
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE% & mkdir k\k1 k\k2 k\k3 & start explorer %USERPROFILE%\k'
+xp key ret
+vm run sh -c 'mkdir -p ~/k/k1 ~/k/k2 ~/k/k3; exec thunar ~/k'
+sleep 3
+xp key alt-v
+sleep 0.5
+xp key d
+sleep 1
+vm click 480 400
+both key ctrl-a
+sleep 0.5
+both key ctrl-c
+sleep 0.5
+xp key alt-f4
+vm click 661 45
+sleep 1
+both click 408 252 right
+sleep 1
+both click 458 323
+sleep 1.5
+both move 700 300
+sleep 0.5
+diff icons 400 243 240 243
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del "Shortcut to k1.lnk" "Shortcut to k2.lnk" "Shortcut to k3.lnk" & rd /s /q ..\k'
+undo xp key ret
+undo vm kill ^thunar
+undo vm run sh -c 'cd ~/Desktop; rm -f "Shortcut to k1" "Shortcut to k2" "Shortcut to k3"; rmdir ~/k/k1 ~/k/k2 ~/k/k3 ~/k'
+undo sleep 1

@@ -1,0 +1,26 @@
+# Not a scene of its own: message-box-files' a, b and Wxyz, and z, a shortcut to a text file that's
+# gone, at 680,97, for the shortcut-gone scenes. Wxyz holds another. XP's leads to a drive that
+# isn't there: elsewhere it would offer a file like it, by its size, date and type.
+include message-box-files
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & echo set l=CreateObject("WScript.Shell").CreateShortcut("z.lnk"):l.TargetPath="Q:\Qzxgone.txt":l.Save>%TEMP%\z.vbs'
+xp key ret
+sleep 1
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & cscript %TEMP%\z.vbs & copy z.lnk Wxyz & del %TEMP%\z.vbs'
+xp key ret
+vm run sh -c 'ln -s /nowhere/Qzxgone.txt ~/Desktop/z; ln -s /nowhere/Qzxgone.txt ~/Desktop/Wxyz/z'
+sleep 2
+xp drag 40 340 680 97
+vm drag 40 260 680 97
+sleep 0.5
+both click 600 300
+sleep 0.5
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del z.lnk Wxyz\z.lnk'
+undo xp key ret
+undo vm run sh -c 'cd ~/Desktop; rm -f z Wxyz/z'
+undo sleep 1

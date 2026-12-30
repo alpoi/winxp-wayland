@@ -1,0 +1,11 @@
+# A shortcut opened whose file is gone: Problem with Shortcut. The shortcut has its file's icon.
+include shortcut-gone-files
+both click 680 97 --double
+sleep 1.2
+both move 400 540
+sleep 0.3
+diff client 214 230 371 135
+diff title 211 201 340 29
+diff icon 640 81 80 81
+undo both key esc
+undo sleep 0.5

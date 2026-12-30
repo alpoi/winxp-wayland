@@ -167,26 +167,32 @@ fn browsed(entry: &gtk::Entry, file: &gio::File) {
 /// so XP stretches the icon (`stretched`, see `one_row_taller`). Without XP's
 /// icons, the theme's, unstretched.
 pub fn static_icon(name: &str, stretched: bool) -> gtk::Widget {
-    static_gicon(&gio::ThemedIcon::new(name).upcast(), stretched)
+    static_gicon(&gio::ThemedIcon::new(name).upcast(), false, stretched)
 }
 
-/// `static_icon`, for an icon that isn't only a name.
-pub fn static_gicon(icon: &gio::Icon, stretched: bool) -> gtk::Widget {
+/// `static_icon`, for an icon that isn't only a name, a `shortcut`'s with the arrow over it.
+pub fn static_gicon(icon: &gio::Icon, shortcut: bool, stretched: bool) -> gtk::Widget {
     let display = gdk::Display::default().expect("display");
-    let texture = gtk::IconTheme::for_display(&display)
-        .lookup_by_gicon(
-            icon,
-            32,
-            1,
-            gtk::TextDirection::None,
-            gtk::IconLookupFlags::empty(),
-        )
-        .file()
-        .and_then(|file| gdk::Texture::from_file(&file).ok())
-        .filter(|t| stretched && t.width() == 32 && t.height() == 32);
-    match texture {
+    let theme = gtk::IconTheme::for_display(&display);
+    let texture = |icon: &gio::Icon| {
+        theme
+            .lookup_by_gicon(
+                icon,
+                32,
+                1,
+                gtk::TextDirection::None,
+                gtk::IconLookupFlags::empty(),
+            )
+            .file()
+            .and_then(|file| gdk::Texture::from_file(&file).ok())
+            .filter(|t| stretched && t.width() == 32 && t.height() == 32)
+    };
+    let arrow = shortcut
+        .then(|| texture(&gio::ThemedIcon::new("emblem-symbolic-link").upcast()))
+        .flatten();
+    match texture(icon) {
         Some(texture) => {
-            let picture = gtk::Picture::for_paintable(&one_row_taller(&texture));
+            let picture = gtk::Picture::for_paintable(&one_row_taller(&texture, arrow.as_ref()));
             picture.set_can_shrink(false);
             picture.upcast()
         }
@@ -198,14 +204,26 @@ pub fn static_gicon(icon: &gio::Icon, stretched: bool) -> gtk::Widget {
     }
 }
 
-/// The icon a row taller, as XP stretches it: an icon with an alpha channel has row 16 twice,
-/// one without (shell32's old ones), its last row. Done here, as a GPU's nearest-neighbour
-/// sampling may pick the row before.
-fn one_row_taller(texture: &gdk::Texture) -> gdk::Texture {
-    let mut downloader = gdk::TextureDownloader::new(texture);
+/// The icon a row taller, as XP stretches it, with the `arrow` (of its size) over it: an icon
+/// with an alpha channel has row 16 twice, one without (shell32's old ones), its last row. Done
+/// here, as a GPU's nearest-neighbour sampling may pick the row before.
+fn one_row_taller(texture: &gdk::Texture, arrow: Option<&gdk::Texture>) -> gdk::Texture {
     let format = gdk::MemoryFormat::R8g8b8a8;
-    downloader.set_format(format);
-    let (bytes, stride) = downloader.download_bytes();
+    let pixels = |texture: &gdk::Texture| {
+        let mut downloader = gdk::TextureDownloader::new(texture);
+        downloader.set_format(format);
+        let (bytes, stride) = downloader.download_bytes();
+        (bytes.to_vec(), stride)
+    };
+    let (mut bytes, stride) = pixels(texture);
+    if let Some((arrow, _)) = arrow.map(pixels).filter(|(_, s)| *s == stride) {
+        // The arrow has no translucent pixels.
+        for (under, over) in bytes.chunks_mut(4).zip(arrow.chunks(4)) {
+            if over[3] == 255 {
+                under.copy_from_slice(over);
+            }
+        }
+    }
     let height = texture.height() as usize;
     let blended = bytes.chunks(4).any(|p| !matches!(p.last(), Some(0 | 255)));
     let row = if blended { 16 } else { height - 1 };

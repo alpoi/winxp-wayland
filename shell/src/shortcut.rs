@@ -32,6 +32,12 @@ pub enum Entry {
         icon: gio::Icon,
         uri: String,
     },
+    /// A program's launcher, the program gone: its name in `program`.
+    Gone {
+        name: String,
+        icon: gio::Icon,
+        program: String,
+    },
 }
 
 impl Entry {
@@ -48,8 +54,23 @@ impl Entry {
         }
         let entry = glib::KeyFile::new();
         entry.load_from_file(&path, glib::KeyFileFlags::NONE).ok()?;
-        if entry.string(GROUP, "Type").ok()? != "Link" {
-            return None;
+        match entry.string(GROUP, "Type").ok()?.as_str() {
+            "Link" => {}
+            "Application" => {
+                let program = missing_program(&entry)?;
+                let icon = entry.string(GROUP, "Icon").ok();
+                let names: Vec<&str> = icon
+                    .as_deref()
+                    .into_iter()
+                    .chain(["application-x-executable"])
+                    .collect();
+                return Some(Entry::Gone {
+                    name: entry.locale_string(GROUP, "Name", None).ok()?.into(),
+                    icon: gio::ThemedIcon::from_names(&names).upcast(),
+                    program,
+                });
+            }
+            _ => return None,
         }
         Some(Entry::Link {
             name: entry.locale_string(GROUP, "Name", None).ok()?.into(),
@@ -65,7 +86,7 @@ impl Entry {
     pub fn name(&self) -> String {
         match self {
             Entry::Program(app) => app.name().into(),
-            Entry::Link { name, .. } => name.clone(),
+            Entry::Link { name, .. } | Entry::Gone { name, .. } => name.clone(),
         }
     }
 
@@ -74,8 +95,41 @@ impl Entry {
             Entry::Program(app) => app
                 .icon()
                 .unwrap_or_else(|| desktop::themed("application-x-executable")),
-            Entry::Link { icon, .. } => icon.clone(),
+            Entry::Link { icon, .. } | Entry::Gone { icon, .. } => icon.clone(),
         }
+    }
+}
+
+/// The program of a launcher that GIO refuses, if that's because it isn't there: TryExec's, or
+/// Exec's.
+fn missing_program(entry: &glib::KeyFile) -> Option<String> {
+    let command = entry.string(GROUP, "Exec").ok()?;
+    let exec = glib::shell_parse_argv(&command).ok()?.into_iter().next()?;
+    let tried = entry
+        .string(GROUP, "TryExec")
+        .ok()
+        .map(|t| t.as_str().into());
+    let program = tried
+        .into_iter()
+        .chain([exec])
+        .find(|program| glib::find_program_in_path(program).is_none())?;
+    let name = Path::new(&program).file_name()?;
+    Some(name.to_string_lossy().into_owned())
+}
+
+/// The name of what a shortcut leads to, if that's no longer there.
+pub fn gone(shortcut: &gio::File) -> Option<String> {
+    let info = shortcut.query_info("standard::*", NOFOLLOW, NONE).ok()?;
+    if info.is_symlink() {
+        if shortcut.path()?.try_exists().ok()? {
+            return None;
+        }
+        let target = info.symlink_target()?;
+        return Some(target.file_name()?.to_string_lossy().into_owned());
+    }
+    match Entry::read(shortcut, &info)? {
+        Entry::Gone { program, .. } => Some(program),
+        _ => None,
     }
 }
 
@@ -614,6 +668,26 @@ mod tests {
         assert_eq!(key, "Notepad (2).desktop");
         let copy = fs::read_to_string(s.0.join(key)).unwrap();
         assert!(copy.contains("Name=Notepad (2)") && !copy.contains("Name[de]"));
+    }
+
+    #[test]
+    fn missing_targets_are_named() {
+        let s = Scratch::new("shortcut-gone");
+        let gone = |name: &str| super::gone(&gio::File::for_path(s.0.join(name)));
+        fs::write(s.0.join("there"), "").unwrap();
+        std::os::unix::fs::symlink(s.0.join("there"), s.0.join("whole")).unwrap();
+        std::os::unix::fs::symlink(s.0.join("no/a.txt"), s.0.join("broken")).unwrap();
+        assert_eq!(gone("there"), None);
+        assert_eq!(gone("whole"), None);
+        assert_eq!(gone("broken").as_deref(), Some("a.txt"));
+        let launcher = |name: &str, exec: &str| {
+            let text = format!("[Desktop Entry]\nType=Application\nName=N\nExec={exec}\n");
+            fs::write(s.0.join(name), text).unwrap();
+        };
+        launcher("a.desktop", "true %U");
+        launcher("b.desktop", "/nowhere/winxp-no-such %U");
+        assert_eq!(gone("a.desktop"), None);
+        assert_eq!(gone("b.desktop").as_deref(), Some("winxp-no-such"));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -13,16 +13,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** The menu's Delete with Shift held (ours: to the Recycle Bin).
 - **check** Cancelling while a file is being replaced (ours: the old one stays).
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
-
-### desktop-shortcut-rare
-
-- **check** Opening a shortcut whose file is gone (ours: nothing happens; XP has "Missing Shortcut" and "Problem with Shortcut" dialogs), and its icon (ours: the unknown file's).
-- **check** Dropping or pasting files on a program's shortcut (ours: opens them with it), and dropping XP's own icons on one (ours: nothing).
-- **check** Which icon the question about replacing a shortcut shows (ours: the unknown file's, without the arrow).
-- **check** The Recycle Bin's shortcut once the bin holds something (ours: the full bin's icon).
-- **check** What XP says when a shortcut can't be made on the desktop itself (ours: a box "Error Creating Shortcut" with the reason).
-- **check** Where Create Shortcut and Paste Shortcut put several with Auto Arrange on (ours: last, by name), and several pasted from another folder (ours: as far from each other as the free cells they'd take).
-- **check** Where Arrange Icons By's Type and Size put shortcuts (ours: by the type "Shortcut", and the link's own size).
 
 ### desktop-item-menus
 
@@ -83,6 +73,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Which icon the arrow keys go to when none is in the same column or row that way (ours stays).
 - **check** Shift+arrows (ours: the range as Shift+click's), Ctrl+Space and Ctrl+A. Ctrl+arrows is checked: the focus alone moves (scene `desktop-menu-key-first`).
 - **check** Which icon has the focus before any is clicked (ours: none).
+- **check** Enter on several icons, some of them shortcuts whose files are gone (ours: opens them in turn, by their places in the list, waiting for each question's answer).
 
 ### desktop-arrange
 
@@ -92,17 +83,21 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Auto Arrange: where a file added to the folder by another program goes (ours: last, as New's).
 - **check** Whether XP keeps Auto Arrange and the column across Explorer's restarts (ours does).
 - **check** Which column the menu marks before any is chosen (ours: Name).
+- **fix** An icon dropped on the last cell while another is there. XP moves icons back from it: b on c gave b the last cell and c the one before; then a folder on b left b there, and took the one before, c going back one more. Ours: the one pushed out goes to the first free cell. (Pasting does push back as XP does.)
 
 ## Accepted
 
-- **Rounding:** the icons' shadow, by 1 level in about half its pixels (XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it); a selected icon's tint, by 1; a cut icon, by 1 in most of its opaque pixels, 2 at most (XP's blend: colour premultiplied twice, at half opacity; no integer rounding of it fits exactly); the menus' drop shadow, by 1 or 2 in most of its pixels.
+- **Rounding:** a shortcut's icons in the question about replacing it, by 1 in under half their pixels, 2 at most; the icons' shadow, by 1 level in about half its pixels (XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it); a selected icon's tint, by 1; a cut icon, by 1 in most of its opaque pixels, 2 at most (XP's blend: colour premultiplied twice, at half opacity; no integer rounding of it fits exactly); the menus' drop shadow, by 1 or 2 in most of its pixels.
 - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
 - XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands. Selecting icons with Ctrl, Shift or the rubber band, it likewise leaves that row below the highlight, and leaves it out below an icon Ctrl+V pastes (scene `desktop-paste-key`).
 - A drag starts 4px to the left or above, XP's at 5 (GTK's threshold, `drag-threshold` in the session's dconf, is the same both ways), and not within 100ms of the press (GTK's `MIN_TIME_TO_DND`).
 - XP's drag image doesn't follow a 1px move; ours follows every move.
 - A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
-- A shortcut is a symbolic link, or a program's launcher copied: one whose file is moved leads nowhere, where XP looks for the file. Its number goes before the extension ("t (2).txt"), XP's after the whole name: programs know a link's type by its extension.
+- A shortcut is a symbolic link, or a program's launcher copied: one whose file is moved or renamed leads nowhere, where XP finds the file on the same drive, or offers one like it ("Nearest match based on size, date, and type", with Fix it, Delete it and Cancel): a link knows only its file's path. So one to a folder that's gone shows the unknown file's icon, XP's the folder's. Its number goes before the extension ("t (2).txt"), XP's after the whole name: programs know a link's type by its extension.
+- Arrange Icons By's Size and the question about replacing a shortcut go by the link's own size, a few dozen bytes, where XP's `.lnk` files have a few hundred.
+- What's pasted from another program's window goes diagonally down, as from XP's Details view; from its other views, XP keeps the places the icons had in the window, which no clipboard here tells.
+- The Recycle Bin's shortcut once kept the empty bin's icon in XP while the bin was full, even after Explorer restarted; otherwise it follows the bin, as ours does.
 - **The Create Shortcut wizard:**
   - A shortcut can't have the name of a file or folder beside it, which XP's `.lnk` lets it: ours says so. Nor can its name start with a dot, which would hide it.
   - Arguments after a document are dropped: a symbolic link has none.

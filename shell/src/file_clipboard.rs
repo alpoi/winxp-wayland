@@ -2,6 +2,8 @@
 //! GNOME's `x-special/gnome-copied-files` ("cut" or "copy", then a URI a line), which says
 //! which. file_ops.rs pastes them.
 
+use std::time::Duration;
+
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
@@ -33,7 +35,22 @@ pub fn has_files(clipboard: &gdk::Clipboard) -> bool {
     formats.contain_mime_type(COPIED) || formats.contain_mime_type(URI_LIST)
 }
 
+/// The clipboard's files. As a menu closes, the keyboard comes back to the desktop, and with it
+/// another program's clipboard anew: until then it reads as empty, so it's read again.
 pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
+    const TRIES: u32 = 10;
+    const PAUSE: Duration = Duration::from_millis(50);
+    for _ in 0..TRIES {
+        if let Some(files) = read_now(clipboard).await {
+            return Some(files);
+        }
+        glib::timeout_future(PAUSE).await;
+    }
+    None
+}
+
+/// The clipboard's files as they are now.
+pub async fn read_now(clipboard: &gdk::Clipboard) -> Option<Files> {
     if !has_files(clipboard) {
         return None;
     }
@@ -55,11 +72,11 @@ pub async fn read(clipboard: &gdk::Clipboard) -> Option<Files> {
     let text = String::from_utf8_lossy(&bytes);
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let cut = mime == COPIED && lines.next() == Some("cut");
-    let files = lines
+    let files: Vec<gio::File> = lines
         .filter(|l| !l.starts_with('#'))
         .map(gio::File::for_uri)
         .collect();
-    Some(Files { cut, files })
+    (!files.is_empty()).then_some(Files { cut, files })
 }
 
 /// Empty the clipboard, as XP does once cut files are pasted.

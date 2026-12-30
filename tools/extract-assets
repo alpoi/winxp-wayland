@@ -36,7 +36,7 @@ SOUNDS=(
   "desktop-logout=Windows XP Logoff Sound.wav"
   "dialog-error=Windows XP Critical Stop.wav"
   "dialog-warning=Windows XP Exclamation.wav"
-  "dialog-information=Windows XP Ding.wav"
+  "dialog-information=Windows XP Error.wav"
   "bell=Windows XP Default.wav"
   "message-new-instant=Windows XP Balloon.wav"
   "device-added=Windows XP Hardware Insert.wav"
@@ -70,6 +70,8 @@ ICONS=(
   "25=system-run"
   # The desktop's: the Recycle Bin, empty and full, and a folder.
   "32=user-trash" "33=user-trash-full" "4=folder"
+  # A program without an icon of its own.
+  "3=application-x-executable"
   # Browse For Folder's: the desktop, the folder selected, and My Computer's drives.
   "35=user-desktop" "5=folder-open" "9=drive-harddisk" "8=drive-removable-media" "7=media-floppy"
   "12=media-optical"
@@ -93,6 +95,8 @@ ICONS=(
   # shell32's questions': deleting for good (its light grey is the dialog's face in XP),
   # replacing, and moving a read-only file.
   "161@C0C0C0=winxp-delete" "146=winxp-replace" "148=winxp-move"
+  # And about a shortcut whose file is gone.
+  "134=winxp-shortcut-gone"
   # A folder of programs, not a folder of files.
   "20=winxp-program-group"
   # The notification area's, under the names tray icons ask for: Volume (one icon whatever the

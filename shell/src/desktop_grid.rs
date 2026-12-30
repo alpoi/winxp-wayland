@@ -149,7 +149,8 @@ pub fn drop_several(grid: Grid, cells: &mut [Cell], moved: &[usize], dragged: us
 }
 
 /// Put new icons in their cells, each pushing others on as one dropped does, those past an edge
-/// at it. Until its turn, one takes no cell.
+/// at it. Where no cell is free after it, it pushes them back instead. Until its turn, one takes
+/// no cell.
 pub fn paste_several(grid: Grid, cells: &mut [Cell], places: &[(usize, Cell)]) {
     for &(i, _) in places {
         cells[i] = (-1, -1);
@@ -158,7 +159,27 @@ pub fn paste_several(grid: Grid, cells: &mut [Cell], places: &[(usize, Cell)]) {
         let last = grid.cell(grid.cols * grid.rows - 1);
         cells[i] = grid.first_free(cells, i).unwrap_or(last);
         let to = (col.clamp(0, grid.cols - 1), row.clamp(0, grid.rows - 1));
-        drop(grid, cells, i, to);
+        let mut after = grid.index(to)..grid.cols * grid.rows;
+        if after.any(|n| !(0..cells.len()).any(|j| j != i && cells[j] == grid.cell(n))) {
+            drop(grid, cells, i, to);
+        } else {
+            push_back(grid, cells, i, to);
+        }
+    }
+}
+
+/// Put icon `new` in the cell `to`, moving the one there to the cell before, and so on until a
+/// free cell takes the last.
+fn push_back(grid: Grid, cells: &mut [Cell], new: usize, to: Cell) {
+    let mut carried = new;
+    for index in (0..=grid.index(to)).rev() {
+        let cell = grid.cell(index);
+        let next = (0..cells.len()).find(|&j| j != carried && j != new && cells[j] == cell);
+        cells[carried] = cell;
+        match next {
+            Some(j) => carried = j,
+            None => return,
+        }
     }
 }
 
@@ -309,6 +330,16 @@ mod tests {
         let mut cells = [(1, 1), (5, 5), (0, 0), (0, 1)];
         paste_several(GRID, &mut cells, &[(2, (7, 1)), (3, (11, 5))]);
         assert_eq!(cells, [(1, 1), (5, 5), (7, 1), (9, 5)]);
+        // Seven from a window without places, the menu at (5, 3), and at (5, 1).
+        for (top, rows) in [(3, [3, 4, 5, 6, 4, 5, 6]), (1, [1, 2, 3, 4, 4, 5, 6])] {
+            let mut cells = [(0, 0); 7];
+            let places: Vec<(usize, Cell)> =
+                (0..7).map(|n| (n as usize, (5 + n, top + n))).collect();
+            paste_several(GRID, &mut cells, &places);
+            let cols = [5, 6, 7, 8, 9, 9, 9];
+            let xps: Vec<Cell> = cols.into_iter().zip(rows).collect();
+            assert_eq!(cells, xps[..]);
+        }
     }
 
     #[test]

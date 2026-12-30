@@ -108,6 +108,8 @@ recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
 
 ## Troubleshooting
 
+- **A command typed in XP's Run box runs cut short.** It takes 259 characters: split it, or type it in a command prompt.
+- **XP's Win+R does nothing after restarting its Explorer.** The new one started too soon: wait 5 s between, as the scene `desktop-keys` does.
 - **Session logs.** `dev/vm/ssh.sh journalctl -b` for the system, `dev/vm/ssh.sh journalctl --user -b` for the session.
 - **Shared folders fail to mount.** NixOS VMs share folders with virtiofsd, which runs as your user on the host. Check its errors in `run.sh`'s output.
 - **No sound.** Check that the host has `/mnt/wslg/PulseServer`, and that `pactl info` in the guest shows a sink.

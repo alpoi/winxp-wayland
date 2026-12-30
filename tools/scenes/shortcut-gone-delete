@@ -1,0 +1,10 @@
+# Yes to Problem with Shortcut: the shortcut is deleted, without another question.
+include shortcut-gone-files
+both click 680 97 --double
+sleep 1.2
+both click 455 342
+sleep 1.2
+both move 400 540
+sleep 0.3
+diff dialog 250 201 338 167
+diff icon 640 81 80 81
