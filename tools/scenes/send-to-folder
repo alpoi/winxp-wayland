@@ -1,0 +1,44 @@
+# Send To with targets of the user's own in its folder: shortcuts to a program, to a folder and to
+# what's gone, and a folder, whose submenu opens; a plain file isn't listed. XP lists its floppy
+# drive below them. mail-test.sh makes
+# ours, whose program has another icon.
+include mail-files
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 2
+xp type 'md C:\st & md C:\st\in & cd /d %USERPROFILE%\SendTo & md Cfolder & echo x>zfile.txt'
+xp key ret
+xp type '>C:\st\m.vbs echo Set s=CreateObject("WScript.Shell"):Sub m(n,t):Set l=s.CreateShortcut(n):l.TargetPath=t:l.Save:End Sub'
+xp key ret
+xp type '>>C:\st\m.vbs echo m "Beta pad.lnk","C:\WINDOWS\notepad.exe":m "Delta.lnk","C:\st\in":m "nope.lnk","C:\st\none.exe"'
+xp key ret
+xp type 'cscript //nologo C:\st\m.vbs & exit'
+xp key ret
+sleep 2
+both click 600 300
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 1.5
+both move 230 351
+both move 230 373
+sleep 1.5
+diff names 181 337 164 179
+diff icons 158 362 23 154
+diff empty 342 357 112 30
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type cmd
+undo xp key ret
+undo sleep 1.5
+undo xp type 'cd /d %USERPROFILE%\SendTo & del "Beta pad.lnk" Delta.lnk nope.lnk zfile.txt & rd Cfolder & del C:\st\m.vbs & rd C:\st\in & rd C:\st & exit'
+undo xp key ret
+undo sleep 1

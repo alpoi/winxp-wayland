@@ -1,0 +1,17 @@
+# Send Pictures via E-Mail, its link focused with Tab.
+include mail-files
+both click 40 503 right
+sleep 0.8
+both move 80 354
+sleep 1
+both move 230 351
+xp click 230 409
+vm click 230 475
+sleep 2.5
+both key tab
+both move 700 400
+sleep 0.4
+diff link 44 206 140 28
+diff client 36 91 377 151
+undo both key esc
+undo sleep 1

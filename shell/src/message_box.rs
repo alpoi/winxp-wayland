@@ -608,7 +608,7 @@ pub async fn file_error_shown(owner: &gtk::Window, title: &str, text: &str) {
 }
 
 /// A callback, and a future of what it's called with.
-fn answer_later<T: 'static>() -> (impl FnOnce(T) + 'static, impl Future<Output = T>) {
+pub fn answer_later<T: 'static>() -> (impl FnOnce(T) + 'static, impl Future<Output = T>) {
     let slot = Rc::new(RefCell::new((None::<T>, None::<Waker>)));
     let set = {
         let slot = slot.clone();
@@ -1111,9 +1111,20 @@ fn show(
     }
 }
 
+/// Keep `window` over `owner`, which takes no input meanwhile.
+pub fn over(window: &gtk::Window, owner: &gtk::Window) {
+    window.set_transient_for(Some(owner));
+    modal_to(window, owner);
+}
+
 /// Make `window` modal to its owner alone, not to the taskbar: a grab holds within a window group.
+/// It can have several owners.
 pub fn modal_to(window: &gtk::Window, owner: &gtk::Window) {
-    let group = gtk::WindowGroup::new();
+    let group = if window.has_group() {
+        window.group()
+    } else {
+        gtk::WindowGroup::new()
+    };
     group.add_window(owner);
     group.add_window(window);
     window.set_modal(true);

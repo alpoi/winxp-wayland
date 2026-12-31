@@ -259,8 +259,13 @@ fn one_row_taller(texture: &gdk::Texture, arrow: Option<&gdk::Texture>) -> gdk::
 
 /// Run what the Run dialog was given: a URI or an existing file or folder opens in its
 /// program, anything else is a command line. If it can't, the title and text of XP's error.
+/// "sendto" is Send To's folder, which XP finds in the user's.
 fn run(command: &str) -> Result<(), (String, String)> {
     let unquoted = command.trim_matches('"');
+    if unquoted.eq_ignore_ascii_case("sendto") {
+        launch_uri(&crate::desktop::send_to_dir().uri());
+        return Ok(());
+    }
     let path = match unquoted.strip_prefix('~') {
         Some(rest) => glib::home_dir().join(rest.trim_start_matches('/')),
         None => PathBuf::from(unquoted),
@@ -385,8 +390,9 @@ pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) {
 }
 
 /// Show a dialog's focus from the start, or once a key moves it, and from then on, as XP does.
-/// GTK hides it from the start, and again at a click.
+/// GTK shows it from the start, and hides it at a click.
 pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) {
+    window.set_focus_visible(shown);
     let shown = Cell::new(shown);
     let keep = move |window: &gtk::ApplicationWindow| {
         if window.gets_focus_visible() {
@@ -397,6 +403,21 @@ pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) {
     };
     keep(window);
     window.connect_focus_visible_notify(keep);
+}
+
+/// Have Enter press `button` on a check box or radio button too, where GTK's would choose it.
+pub fn enter_presses(choice: &gtk::CheckButton, button: &gtk::Button) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let button = button.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| match button.upgrade() {
+        Some(button) if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) => {
+            button.emit_clicked();
+            glib::Propagation::Stop
+        }
+        _ => glib::Propagation::Proceed,
+    });
+    choice.add_controller(keys);
 }
 
 pub fn close_on_escape(window: &gtk::ApplicationWindow) {

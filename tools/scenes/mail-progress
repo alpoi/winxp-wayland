@@ -1,0 +1,19 @@
+# Send Mail, the dialog over it dragged aside. The path is each VM's own.
+include mail-files
+both click 40 503 right
+sleep 0.8
+both move 80 354
+sleep 1
+both move 230 351
+xp click 230 409
+vm click 230 475
+sleep 2.5
+both drag 250 78 600 378
+sleep 0.8
+both move 700 520
+sleep 0.4
+diff animation 44 62 272 60
+diff heading 44 122 354 16
+diff bar 40 160 364 36
+undo both key esc
+undo sleep 1

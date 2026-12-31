@@ -40,6 +40,7 @@ mod recent;
 mod recycle_bin;
 mod rename_box;
 mod run_as;
+mod send_pictures;
 mod shortcut;
 mod shortcut_wizard;
 mod start_menu;

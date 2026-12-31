@@ -121,6 +121,14 @@
     <windowRule identifier="winxp-zip-progress">
       <action name="MoveTo" x="29" y="32" />
     </windowRule>
+    <!-- Send To's Mail Recipient's (shell/src/mail.rs), and what it asks about pictures
+         (shell/src/send_pictures.rs), its client area at 36,91. -->
+    <windowRule identifier="winxp-mail-progress">
+      <action name="MoveTo" x="29" y="32" />
+    </windowRule>
+    <windowRule identifier="winxp-send-pictures" skipTaskbar="yes">
+      <action name="MoveTo" x="32" y="61" />
+    </windowRule>
     <windowRule identifier="winxp-zip-replace">
       <action name="AutoPlace" policy="center" />
     </windowRule>

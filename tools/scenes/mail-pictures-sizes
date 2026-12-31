@@ -1,0 +1,18 @@
+# Send Pictures via E-Mail with its sizes, once "Show more options..." is clicked, and Keep chosen.
+include mail-files
+both click 40 503 right
+sleep 0.8
+both move 80 354
+sleep 1
+both move 230 351
+xp click 230 409
+vm click 230 475
+sleep 2.5
+both click 96 219
+sleep 0.6
+both click 148 184
+both move 700 400
+sleep 0.4
+diff client 36 91 377 250
+undo both key esc
+undo sleep 1

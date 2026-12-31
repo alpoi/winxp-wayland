@@ -6,8 +6,9 @@
  * with a line holding only ".". dev/vm/README.md lists the commands; dev/vm/xp.sh itself also
  * sends "ping" (is it running?) and "quit" (before loading a newer one).
  *
- * It is freestanding: no C runtime, only kernel32, user32, gdi32, uxtheme and comctl32, so it
- * imports nothing XP lacks. Its manifest (probe.rc) asks for comctl32 6, the themed controls.
+ * It is freestanding: no C runtime, only kernel32, user32, gdi32, uxtheme, comctl32, shell32 and
+ * advapi32, so it imports nothing XP lacks. Its manifest (probe.rc) asks for comctl32 6, the
+ * themed controls.
  * Copyright (C) 2026 winxp-wayland contributors. GPL-3.0-or-later.
  */
 #define WIN32_LEAN_AND_MEAN
@@ -943,6 +944,52 @@ static void cmd_recent(int argc, WCHAR **argv) {
     say(L"added %d\n", argc - 2);
 }
 
+/* The user's mail program, for Send To's Mail Recipient: "on" makes it xpmail.dll (mail.c), from
+ * our CD, "log" prints what it was given and empties the log, "off" puts everything back. XP's
+ * own choice, for all users, stays as it is: the user's goes before it. */
+static void cmd_mail(int argc, WCHAR **argv) {
+    static const WCHAR clients[] = L"Software\\Clients\\Mail";
+    static const WCHAR ours[] = L"Software\\Clients\\Mail\\xpmail";
+    static const WCHAR log[] = L"C:\\xpmail.log";
+    const WCHAR *what = argc > 1 ? argv[1] : L"";
+    HKEY key;
+    if (!lstrcmpW(what, L"on")) {
+        WCHAR dll[MAX_PATH], was[64] = L"";
+        LONG size = sizeof was, n = GetModuleFileNameW(NULL, dll, MAX_PATH);
+        if (!RegQueryValueW(HKEY_CURRENT_USER, clients, was, &size) && was[0] &&
+            lstrcmpW(was, L"xpmail")) {
+            say(L"error: the user has a mail program already: %s\n", was);
+            return;
+        }
+        while (n && dll[n - 1] != L'\\') n--;
+        lstrcpyW(dll + n, L"xpmail.dll");
+        if (RegCreateKeyW(HKEY_LOCAL_MACHINE, ours, &key)) {
+            say(L"error: cannot register it\n");
+            return;
+        }
+        RegSetValueExW(key, L"DLLPath", 0, REG_SZ, (BYTE *)dll, (lstrlenW(dll) + 1) * 2);
+        RegCloseKey(key);
+        RegSetValueW(HKEY_CURRENT_USER, clients, REG_SZ, L"xpmail", 0);
+        say(L"on\n");
+    } else if (!lstrcmpW(what, L"off")) {
+        RegDeleteKeyW(HKEY_LOCAL_MACHINE, ours);
+        if (!RegOpenKeyExW(HKEY_CURRENT_USER, clients, 0, KEY_SET_VALUE, &key)) {
+            RegDeleteValueW(key, NULL);
+            RegCloseKey(key);
+        }
+        DeleteFileW(log);
+        say(L"off\n");
+    } else if (!lstrcmpW(what, L"log")) {
+        HANDLE f = CreateFileW(log, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+        char buf[512];
+        DWORD n;
+        if (f == INVALID_HANDLE_VALUE) return;
+        while (ReadFile(f, buf, sizeof buf, &n, NULL) && n) put(buf, n);
+        CloseHandle(f);
+        DeleteFileW(log);
+    } else say(L"error: usage: mail on | log | off\n");
+}
+
 /* A message box, in a thread of its own as it blocks: "message FLAGS "TITLE" TEXT", FLAGS as
  * MessageBox takes them (0x24: Yes and No, the question mark) and "\n" in TEXT a new line.
  * Close it with the keyboard, or "message close". */
@@ -1602,6 +1649,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);
     else if (!lstrcmpW(argv[0], L"move")) cmd_move(argc, argv);
     else if (!lstrcmpW(argv[0], L"recent")) cmd_recent(argc, argv);
+    else if (!lstrcmpW(argv[0], L"mail")) cmd_mail(argc, argv);
     else if (!lstrcmpW(argv[0], L"message")) cmd_message(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"quit")) {
         say(L"bye\n.\n");

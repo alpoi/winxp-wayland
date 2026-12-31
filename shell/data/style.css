@@ -525,6 +525,10 @@ popover.xp-menu > contents {
 .xp-menu button.icon.selected:not(.disabled) {
   color: #000;
 }
+/* The system draws the arrow, in its own colour. */
+.xp-menu button.icon.selected:not(.disabled) .arrow {
+  color: #fff;
+}
 .xp-menu button.icon label {
   margin-bottom: 0;
 }
@@ -831,7 +835,8 @@ popover.group-menu > contents {
 .open-with entry {
   padding: 2px 5px 6px;
 }
-.open-with link {
+.open-with link,
+.send-pictures link {
   color: #000080;
   text-decoration: underline;
 }
@@ -906,6 +911,14 @@ popover.group-menu > contents {
 .run-as widget > label:disabled {
   color: #ACA899;
   text-shadow: 1px 1px #FFFFFF;
+}
+
+/* Send Pictures via E-Mail (send_pictures.rs), in "MS Shell Dlg": Microsoft Sans Serif. */
+.send-pictures label {
+  font-family: "Microsoft Sans Serif";
+}
+.send-pictures .thumbnail {
+  background: #FFFFFF;
 }
 
 /* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */

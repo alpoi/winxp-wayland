@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 
 use crate::{dialogs, message_box, usage, user_box};
 
@@ -186,17 +186,7 @@ pub fn open(owner: Option<&gtk::Window>, app: &gio_unix::DesktopAppInfo) {
     });
     // Enter presses OK on these too, where GTK's would choose them.
     for choice in [&current, &protect, &other] {
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let ok = ok.downgrade();
-        keys.connect_key_pressed(move |_, key, _, _| match ok.upgrade() {
-            Some(ok) if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) => {
-                ok.emit_clicked();
-                glib::Propagation::Stop
-            }
-            _ => glib::Propagation::Proceed,
-        });
-        choice.add_controller(keys);
+        dialogs::enter_presses(choice, &ok);
     }
     cancel.connect_clicked({
         let window = window.downgrade();

@@ -127,7 +127,7 @@ pub struct Item {
     /// The room after the label of an item with an icon: 31px in New, 15 in Open With, 25 in Send
     /// To.
     pub icon_room: i32,
-    /// Whether an item with an icon is 22px tall, its icon 3px down, as Send To's.
+    /// Whether it's 22px tall, its icon 3px down, as Send To's, with an icon or room for one.
     pub tall: bool,
     pub enabled: bool,
     /// Drawn in bold: what double-clicking would do.
@@ -364,7 +364,7 @@ fn build(
             // Check marks and arrows sit 2px lower in the taller items with glyphs.
             let dy = if item.glyph.is_some() { 2 } else { 0 };
             // Explorer draws the items with icons itself; others beside them are plain.
-            let icons = item.icon.is_some();
+            let icons = item.icon.is_some() || item.tall;
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             if icons {
                 let image = gtk::Image::builder()
@@ -445,7 +445,13 @@ fn build(
                     .content_width(if icons { item.icon_room } else { 21 })
                     .build();
                 if item.submenu.is_some() {
-                    end.set_draw_func(move |area, cr, _, _| fill(area, cr, ARROW, dy));
+                    end.add_css_class("arrow");
+                    let dy = if item.tall { 2 } else { dy };
+                    // As far from the end in the wider room of an item with an icon.
+                    end.set_draw_func(move |area, cr, width, _| {
+                        cr.translate(f64::from(width - 21), 0.0);
+                        fill(area, cr, ARROW, dy);
+                    });
                 }
                 row.append(&end);
             }

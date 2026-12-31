@@ -51,6 +51,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `xembed-test` | a tray icon through the X11 tray (`winxp-xembed`) |
 | `sh /mnt/winxp/dev/vm/types-test.sh` | files of three types on the desktop, and programs that open them named as XP's, which log what they're given |
 | `sh /mnt/winxp/dev/vm/photos-test.sh` | two pictures on the desktop, and a printer that prints to nowhere, with XP's paper and margins |
+| `sh /mnt/winxp/dev/vm/mail-test.sh` | a mail program that logs what it's given, as `xp.sh probe mail`, and targets in Send To's folder |
 | `sh /mnt/winxp/dev/vm/programs-test.sh` | six programs used as XP's most used, for the Start menu, or more pinned than fit |
 | `sh /mnt/winxp/dev/vm/recent-test.sh` | recent documents, as `xp.sh probe recent` |
 
@@ -102,6 +103,7 @@ foreground HWND|CLASS     # ask a window (or the backmost of a class) forward: X
 move HWND|CLASS X Y       # put a window (or the frontmost of a class) there: XP cascades new ones
 recent add 'C:\rd\a.txt'  # make files (or folders, ending in \) and add them to My Recent Documents
 recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
+mail on | log | off       # a mail program that logs what Send To hands it (xpmail.dll, mail.c); what it logged; undo
 ```
 
 - `items` also gives a list view's icon and label rects, spacing and colours, and a tab control's display area. Popup menus are windows of class `#32768`.

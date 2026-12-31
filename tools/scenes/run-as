@@ -10,6 +10,7 @@ sleep 1.5
 both move 700 300
 sleep 0.5
 diff frame 208 124 384 80
+diff radio 212 206 90 20
 diff protect 208 228 384 89
 diff other 208 317 384 30
 diff user 208 347 160 25

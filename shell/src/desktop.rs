@@ -118,6 +118,29 @@ impl Item {
         self.file.is_some() || own_names::renames(&self.key)
     }
 
+    /// How Send To's Mail Recipient attaches it: a folder or a link as a shortcut to it.
+    fn sent(&self) -> Option<mail::Sent> {
+        let file = self.file.clone()?;
+        let kind = match (&self.shortcut, &self.open) {
+            (Some(Shortcut::Entry), Open::App(app)) => {
+                let program = app.executable()?;
+                let program = glib::find_program_in_path(&program).unwrap_or(program);
+                mail::Attached::Shortcut(program.to_string_lossy().into_owned())
+            }
+            (Some(Shortcut::Entry), Open::Uri(uri)) => mail::Attached::Shortcut(uri.clone()),
+            (Some(Shortcut::Link), Open::Uri(uri)) => {
+                mail::Attached::Place(gio::File::for_uri(uri).path()?)
+            }
+            _ if self.folder => mail::Attached::Place(file.path()?),
+            _ => mail::Attached::File,
+        };
+        Some(mail::Sent {
+            name: self.name.clone(),
+            file,
+            kind,
+        })
+    }
+
     fn opening(&self) -> Opening {
         Opening {
             open: self.open.clone(),
@@ -1516,20 +1539,11 @@ fn program_entries(
 }
 
 /// Send To's submenu, for the selected icons' files: a ZIP file, the desktop, a mail message, My
-/// Documents, then the drives that can be taken out. XP makes the first four by name.
+/// Documents and what's in Send To's own folder, all by name, then the drives that can be taken
+/// out.
 fn send_to(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, s: &State) -> Vec<Entry> {
-    let files: Vec<gio::File> = in_order(s)
-        .into_iter()
-        .filter_map(|i| s.items[i].file.clone())
-        .collect();
-    let entry = |label: &str, icon: gio::Icon, enabled, action: Box<dyn Fn()>| {
-        Entry::Item(MenuItem {
-            icon: Some(icon),
-            icon_room: 25,
-            tall: true,
-            ..MenuItem::new(label.replace('_', "__"), enabled, action)
-        })
-    };
+    let chosen: Vec<&Item> = in_order(s).into_iter().map(|i| &s.items[i]).collect();
+    let files: Vec<gio::File> = chosen.iter().filter_map(|i| i.file.clone()).collect();
     let window = {
         let area = area.clone();
         move || area.root().and_downcast::<gtk::Window>()
@@ -1547,20 +1561,12 @@ fn send_to(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, s: &State) -> Ve
         let (area, state) = (area.clone(), state.clone());
         move || create_shortcuts(&area, &mut state.borrow_mut(), false)
     };
-    // Folders can't be attached.
-    let attached: Vec<gio::File> = files
-        .iter()
-        .filter(|f| {
-            f.query_file_type(gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE)
-                == gio::FileType::Regular
-        })
-        .cloned()
-        .collect();
-    let mails = !attached.is_empty();
+    let sent: Vec<mail::Sent> = chosen.iter().filter_map(|item| item.sent()).collect();
+    let mails = !sent.is_empty();
     let mail = move || {
         if let Some(window) = window() {
-            let files = attached.clone();
-            glib::spawn_future_local(async move { mail::send(&window, &files).await });
+            let sent = sent.clone();
+            glib::spawn_future_local(async move { mail::send(&window, sent).await });
         }
     };
     let documents = {
@@ -1568,34 +1574,137 @@ fn send_to(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, s: &State) -> Ve
         move || run_job(&area, files.clone(), Job::Copy(documents_dir()))
     };
     let recipient = gio::ThemedIcon::from_names(&["winxp-mail-recipient", "mail-message-new"]);
-    let mut entries = vec![
-        entry(
+    let own = |name: &str, icon: gio::Icon, action: Box<dyn Fn()>| {
+        let item = MenuItem {
+            action,
+            ..target_item(name, Some(icon))
+        };
+        (name.to_owned(), item)
+    };
+    let mut named = send_to_folder(area, &send_to_dir(), &files);
+    let mut mail = own("Mail Recipient", recipient.upcast(), Box::new(mail));
+    mail.1.enabled = mails;
+    named.extend([
+        own(
             "Compressed (zipped) Folder",
             themed("application-zip"),
-            true,
             Box::new(zip),
         ),
-        entry(
+        own(
             "Desktop (create shortcut)",
             themed("user-desktop"),
-            true,
             Box::new(link),
         ),
-        entry("Mail Recipient", recipient.upcast(), mails, Box::new(mail)),
-        entry(
+        mail,
+        own(
             &own_names::name(MY_DOCUMENTS),
             themed("folder-documents"),
-            true,
             Box::new(documents),
         ),
-    ];
-    entries.extend(removable_drives().into_iter().map(|volume| {
+    ]);
+    named.sort_by(|(a, _), (b, _)| logical_cmp(a, b));
+    let drives = removable_drives().into_iter().map(|volume| {
         let (area, files) = (area.clone(), files.clone());
         let (name, icon) = (volume.name(), file_icon(volume.icon()));
-        let send = move || send_to_drive(&area, &volume, files.clone());
-        entry(&name, icon, true, Box::new(send))
-    }));
-    entries
+        MenuItem {
+            action: Box::new(move || send_to_drive(&area, &volume, files.clone())),
+            ..target_item(&name, Some(icon))
+        }
+    });
+    named
+        .into_iter()
+        .map(|(_, item)| item)
+        .chain(drives)
+        .map(Entry::Item)
+        .collect()
+}
+
+/// An item of Send To's, that does nothing yet.
+fn target_item(name: &str, icon: Option<gio::Icon>) -> MenuItem {
+    MenuItem {
+        icon,
+        icon_room: 25,
+        tall: true,
+        ..MenuItem::new(name.replace('_', "__"), true, || {})
+    }
+}
+
+/// Send To's own folder, where the user puts shortcuts to send to. Always there, as XP's.
+pub fn send_to_dir() -> gio::File {
+    let dir = crate::config_path("SendTo");
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        log!("cannot make {}: {e}", dir.display());
+    }
+    gio::File::for_path(dir)
+}
+
+/// What files can be sent to in `dir`, by name: a shortcut to a folder, which gets copies, one to
+/// a program, which opens them, and a folder of more, in a submenu. A shortcut to what's gone is
+/// there too, and says so, as XP's; other files aren't.
+fn send_to_folder(
+    area: &gtk::DrawingArea,
+    dir: &gio::File,
+    files: &[gio::File],
+) -> Vec<(String, MenuItem)> {
+    let entries = dir.enumerate_children(
+        LISTED,
+        gio::FileQueryInfoFlags::NONE,
+        None::<&gio::Cancellable>,
+    );
+    let entries = match entries {
+        Ok(entries) => entries,
+        Err(e) => {
+            log!("cannot read {}: {e}", dir.uri());
+            return Vec::new();
+        }
+    };
+    let mut found: Vec<(String, MenuItem)> = entries
+        .filter_map(Result::ok)
+        .filter(|info| !info.is_hidden() && !info.is_backup())
+        .filter_map(|info| file_item(&dir.child(info.name()), &info))
+        .filter_map(|item| {
+            let (area, files) = (area.clone(), files.to_vec());
+            let plain = target_item(&item.name, Some(item.icon.clone()));
+            let action: Box<dyn Fn()> = match item.target.clone() {
+                Some(Target::Folder(dir)) if item.folder => {
+                    let mut inside: Vec<Entry> = send_to_folder(&area, &dir, &files)
+                        .into_iter()
+                        .map(|(_, item)| Entry::Item(item))
+                        .collect();
+                    if inside.is_empty() {
+                        inside.push(Entry::Item(MenuItem {
+                            enabled: false,
+                            // Its menu is 103px wide in XP.
+                            icon_room: 37,
+                            ..target_item("(Empty)", None)
+                        }));
+                    }
+                    let folder = MenuItem {
+                        submenu: Some(inside),
+                        ..plain
+                    };
+                    return Some((item.name, folder));
+                }
+                Some(Target::Folder(dir)) => {
+                    Box::new(move || run_job(&area, files.clone(), Job::Copy(dir.clone())))
+                }
+                Some(Target::Program(app)) => {
+                    Box::new(move || crate::usage::open_with(&app, &files))
+                }
+                Some(Target::Trash) => {
+                    Box::new(move || run_job(&area, files.clone(), Job::Recycle))
+                }
+                _ => {
+                    item.file.as_ref().and_then(shortcut::gone)?;
+                    let gone = item.opening();
+                    Box::new(move || open(&area, vec![gone.clone()]))
+                }
+            };
+            Some((item.name, MenuItem { action, ..plain }))
+        })
+        .collect();
+    found.sort_by(|(a, _), (b, _)| logical_cmp(a, b));
+    found
 }
 
 /// The drives whose disks can be taken out, but for optical ones, which can't be copied to.

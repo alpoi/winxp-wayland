@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -19,12 +19,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** The Photo Printing Wizard's Picture Selection selects one picture at a time; XP's list selects several with Ctrl, Shift or the rubber band.
 - **check** Cancelling the Photo Printing Wizard's printing partway: what its last page says (ours: that pictures might not have printed correctly), and Esc and Close while it prints (ours: ask as Cancel Printing does). XP had sent all 45 pages before the question could be answered, even with its disk slowed to 20 kB/s.
 - **check** The Photo Printing Wizard's printer list opened with no printer (ours: one blank row), and what its errors look like, but for the one on cancelling Print to File.
-
-### send-pictures
-
-- **build** "Send Pictures via E-Mail", which Send To's Mail Recipient opens on pictures, to make them smaller (ours: attaches them as they are).
-- **check** Mail Recipient on a folder (ours: disabled, or with files selected too, only those are attached): XP's words for what can't be sent are "The current document type can not be sent as mail. Would you like to send a Shortcut instead?". Stopped by Outlook Express having no account in the XP VM, so its account wizard comes first.
-- **build** Send To's own folder, whose shortcuts the submenu lists (ours: XP's own four and the drives).
+- **check** A picture with transparent parts sent smaller by Mail Recipient (ours: on white, as a JPEG).
 
 ### desktop-undo
 
@@ -70,13 +65,13 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ### desktop-file-types
 
-- **ask** File names keep their extensions; XP hides known types'. Hide them as XP?
+- **ask** File names keep their extensions; XP hides known types', in Mail Recipient's message too. Hide them as XP?
 - **fix** New lists `~/Templates`' files (the session makes the folder with `xdg-user-dirs-update`), by name, without their extensions; XP lists its registry's `ShellNew` types (Briefcase, Bitmap Image, Wordpad Document, Rich Text Document, Text Document, Wave Sound, Compressed (zipped) Folder) in its own order. The icons are XP's already.
 - **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
 - **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
 - **fix** A type given a program with Open With's "Always use the selected program" keeps its icon; XP's gets the program's small icon on a blank page.
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
-- **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (Run As makes up for it in `run_as.rs`).
+- **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (`dialogs::enter_presses` makes up for it in Run As and Send Pictures via E-Mail).
 - **check** The menu of a program's own file, XP's `.exe` (ours: any other file's, without Run as and Pin to Start menu).
 - **check** A font file's icon (ours: the unknown file's; XP's is the Fonts folder's).
 
@@ -142,6 +137,11 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **Send To:**
   - XP lists its floppy drive with no disk in it; ours a drive once there's something in it to copy to, by its label.
   - Without a mail program, Mail Recipient says so in Internet Explorer's words: XP always has Outlook Express. With one, the message is begun through the desktop portal, which knows how each program takes attachments.
+  - Its icons, by 1 level (scene `send-to-folder`).
+  - The shortcut attached for a folder or a link is a desktop entry, XP's a `.lnk`.
+  - A GIF made smaller becomes a PNG, without its animation: gdk-pixbuf writes no GIFs. XP's stays a GIF.
+  - Send Pictures via E-Mail (scenes `mail-pictures*`): the picture by up to 8 levels where its colours meet, as XP smooths scaled pictures; 9 pixels of glyphs, FreeType against GDI; the buttons' edges by 1 level, and once Tab is pressed Cancel's and the second radio button's by up to 49, as XP draws them again over themselves.
+  - Alt+P goes to its link; XP's presses OK, the next control.
   - While a question or an error of the Compressed (zipped) Folders is open, XP's "Compressing..." still comes up after a second and takes the keyboard from it; ours waits.
   - Cancel stops at once; XP grays the button and goes on to the end of the file it's at. With several files sent, XP's bar is empty while it copies the ZIP file again for the next; ours is written once.
   - A file that can't be read leaves an empty ZIP file behind in XP, none in ours.

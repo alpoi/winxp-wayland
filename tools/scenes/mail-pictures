@@ -1,0 +1,18 @@
+# Mail Recipient on a picture: Send Pictures via E-Mail, over Send Mail, which appears a second
+# later.
+include mail-files
+both click 40 503 right
+sleep 0.8
+both move 80 354
+sleep 1
+both move 230 351
+xp click 230 409
+vm click 230 475
+sleep 2.5
+both move 700 400
+sleep 0.4
+diff title 33 62 383 29
+diff client 36 91 377 151
+diff behind 30 33 381 29
+undo both key esc
+undo sleep 1

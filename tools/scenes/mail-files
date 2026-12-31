@@ -1,0 +1,8 @@
+# Not a scene of its own: photo-files' pictures, and in XP xpmail.dll as the mail program, in ours
+# mail-test.sh, which also fills Send To's folder with what send-to-folder makes in XP.
+include photo-files
+xp probe mail on
+vm run sh /mnt/winxp/dev/vm/mail-test.sh
+sleep 1
+undo xp probe mail off
+undo vm run sh /mnt/winxp/dev/vm/mail-test.sh undo

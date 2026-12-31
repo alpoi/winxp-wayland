@@ -2,7 +2,9 @@
 //! its place in the 375x137 client area (dev/vm/xp.sh probe windows). labwc puts the window
 //! where XP does, 30,33 from the desktop's corner (compositor/labwc/rc.xml).
 //!
-//! The Compressed (zipped) Folders' is the same dialog, zipfldr's own, with only the file's name.
+//! The Compressed (zipped) Folders' is the same dialog, zipfldr's own, with only the file's name;
+//! Send To's Mail Recipient's says "Preparing to send:" and the file's path, and comes up under Send
+//! Pictures via E-Mail while that asks.
 //!
 //! It appears once the job has run for a second, counting the question that came before it, and
 //! goes with the job. It counts bytes for a copy, and files for the rest. A question pauses it.
@@ -50,6 +52,7 @@ pub struct Progress {
 /// The file it's at, and the names of the folders it's from and goes to.
 #[derive(Clone, Default, PartialEq)]
 struct At {
+    path: String,
     name: String,
     from: String,
     to: Option<String>,
@@ -65,6 +68,7 @@ impl Progress {
     /// Say which file the job has come to, and the folder it goes to, if any.
     pub fn come_to(&self, file: &gio::File, to: Option<&gio::File>) {
         let at = At {
+            path: file.parse_name().into(),
             name: name(file),
             from: file.parent().as_ref().map(name).unwrap_or_default(),
             to: to.map(name),
@@ -89,6 +93,8 @@ pub enum Kind {
     Delete,
     /// Into a ZIP file.
     Compress,
+    /// To a mail program.
+    Mail,
 }
 
 impl Kind {
@@ -98,13 +104,14 @@ impl Kind {
             Kind::Copy => "Copying...",
             Kind::Recycle | Kind::Empty | Kind::Delete => "Deleting...",
             Kind::Compress => "Compressing...",
+            Kind::Mail => "Send Mail",
         }
     }
 
     fn animation(self) -> &'static str {
         match self {
             Kind::Move => "move",
-            Kind::Copy => "copy",
+            Kind::Copy | Kind::Mail => "copy",
             Kind::Recycle => "recycle",
             Kind::Empty => "empty",
             Kind::Delete => "delete",
@@ -126,6 +133,8 @@ struct Inner {
     paused: Cell<bool>,
     /// Whether one has just closed, and gave the dialog the keyboard.
     returned: Cell<bool>,
+    /// A window that stays over it, whenever it appears.
+    above: RefCell<Option<gtk::Window>>,
     timers: RefCell<Vec<glib::SourceId>>,
 }
 
@@ -151,6 +160,7 @@ impl Dialog {
             parts: OnceCell::new(),
             paused: Cell::new(false),
             returned: Cell::new(false),
+            above: RefCell::default(),
             timers: RefCell::default(),
         });
         inner.every(LOOK, Inner::look);
@@ -179,6 +189,29 @@ impl Dialog {
         }
         answer
     }
+
+    /// Put the dialog, once it appears, under `window`, which holds it up until it closes.
+    pub fn stay_under(&self, window: &gtk::Window) {
+        self.0.above.replace(Some(window.clone()));
+        if let Some(parts) = self.0.parts.get() {
+            message_box::over(window, &parts.window);
+        }
+        window.connect_unmap({
+            let this = Rc::downgrade(&self.0);
+            move |_| {
+                if let Some(this) = this.upgrade() {
+                    this.above.take();
+                    match this.parts.get() {
+                        Some(parts) => {
+                            this.returned.set(true);
+                            parts.window.present();
+                        }
+                        None => message_box::give_keyboard(&this.owner),
+                    }
+                }
+            }
+        });
+    }
 }
 
 impl Drop for Dialog {
@@ -188,6 +221,11 @@ impl Drop for Dialog {
 }
 
 impl Inner {
+    /// Whether something is asked over it.
+    fn held(&self) -> bool {
+        self.paused.get() || self.above.borrow().is_some()
+    }
+
     fn every(self: &Rc<Self>, time: Duration, run: fn(&Rc<Self>)) {
         let this: Weak<Self> = Rc::downgrade(self);
         let timer = glib::timeout_add_local(time, move || {
@@ -207,6 +245,10 @@ impl Inner {
                 return;
             }
             let _ = self.parts.set(self.show());
+            if let (Some(above), Some(parts)) = (&*self.above.borrow(), self.parts.get()) {
+                message_box::over(above, &parts.window);
+                above.present();
+            }
         }
         self.returned.set(false);
         self.update();
@@ -226,8 +268,14 @@ impl Inner {
         // Emptying the Recycle Bin, it names no files.
         if !matches!(self.kind, Kind::Empty) && *parts.at.borrow() != at {
             let shorten = |text: &str, width| shorten(&parts.name, text, width);
-            parts.name.set_text(&shorten(&at.name, 354));
+            let mail = matches!(self.kind, Kind::Mail);
+            parts.name.set_text(&if mail {
+                "Preparing to send:".into()
+            } else {
+                shorten(&at.name, 354)
+            });
             parts.folders.set_text(&match &at.to {
+                _ if mail => shorten(&at.path, 354),
                 _ if matches!(self.kind, Kind::Compress) => String::new(),
                 Some(to) => format!(
                     "From '{}' to '{}'",
@@ -244,8 +292,10 @@ impl Inner {
         for (i, block) in parts.blocks.iter().enumerate() {
             block.set_visible((i as u64) < filled);
         }
-        // Compressing, it doesn't say how long is left.
-        if !matches!(self.kind, Kind::Compress) && parts.shown.get().elapsed() >= ESTIMATE {
+        // These don't say how long is left.
+        if !matches!(self.kind, Kind::Compress | Kind::Mail)
+            && parts.shown.get().elapsed() >= ESTIMATE
+        {
             parts.shown.set(Instant::now());
             if let Some(text) = parts.estimate.borrow_mut().left(done, total) {
                 parts.left.set_text(&text);
@@ -272,7 +322,7 @@ impl Inner {
             let this = Rc::downgrade(self);
             let timer = glib::timeout_add_local(FRAME, move || {
                 if let (Some(picture), Some(this)) = (picture.upgrade(), this.upgrade())
-                    && !this.paused.get()
+                    && !this.held()
                 {
                     frame.set((frame.get() + 1) % frames.len());
                     picture.set_paintable(Some(&frames[frame.get()]));
@@ -321,7 +371,7 @@ impl Inner {
             let this = Rc::downgrade(self);
             move |_| {
                 if let Some(this) = this.upgrade()
-                    && !this.paused.get()
+                    && !this.held()
                 {
                     this.cancel();
                 }
@@ -359,6 +409,7 @@ impl Inner {
         {
             toplevel.set_application_id(match self.kind {
                 Kind::Compress => "winxp-zip-progress",
+                Kind::Mail => "winxp-mail-progress",
                 _ => "winxp-file-progress",
             });
         }

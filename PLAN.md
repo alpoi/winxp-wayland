@@ -8,17 +8,16 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [send-pictures](plan/desktop.md#send-pictures): Mail Recipient on pictures and folders, and Send To's own folder
-2. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
-3. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
-4. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
-5. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
-6. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-7. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-8. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-9. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-10. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-11. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
+2. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
+3. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
+4. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
+5. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+6. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+7. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+8. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+9. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+10. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 
