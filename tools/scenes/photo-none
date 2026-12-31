@@ -1,0 +1,12 @@
+# Clear All pressed: nothing to print, so there's no going on.
+include photo-open
+both key ret
+sleep 2
+both key alt-c
+sleep 0.5
+diff pictures 102 198 537 271
+diff buttons 91 470 558 93
+undo both key alt-s
+undo sleep 0.5
+undo both key alt-b
+undo sleep 1

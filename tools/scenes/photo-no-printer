@@ -1,0 +1,13 @@
+# The wizard on one picture, which it doesn't let be chosen, with no printer to go on with.
+include desktop-types
+both click 40 341 right
+sleep 1
+both key p
+sleep 2.5
+xp probe move '#32770' 88 100
+both move 700 300
+both key ret
+sleep 1
+diff page 91 129 558 434
+undo both key esc
+undo sleep 0.5

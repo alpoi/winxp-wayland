@@ -137,6 +137,11 @@
     <windowRule identifier="winxp-extraction-wizard">
       <action name="MoveTo" x="43" y="57" />
     </windowRule>
+    <!-- The Photo Printing Wizard (shell/src/photo_wizard.rs), where XP put its first. It has a
+         taskbar button. -->
+    <windowRule identifier="winxp-photo-wizard">
+      <action name="MoveTo" x="87" y="99" />
+    </windowRule>
     <windowRule identifier="winxp-zip-dialog" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />
     </windowRule>

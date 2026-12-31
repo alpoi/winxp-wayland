@@ -9,13 +9,15 @@ Look-alikes for both GTKs, from XP's colours and metrics; with extracted assets,
 ### gtk-fixes
 
 - **fix** A focused button's dotted rectangle: GTK starts its dots at the corner, XP a pixel later, and XP inverts what's under them where ours are black (scenes `message-box-run`, `browse-key`).
-- **fix** Buttons of an even width (Yes and No, 80px: scenes `message-box-delete`, `open-with-caution`; Cancel, 60px: `copy-progress`) blur a column of the top and bottom edges in the middle, by up to 60 levels: the halves' widths, `calc(50% - 7.5px)`, are whole only at odd ones.
+- **fix** Buttons of an even width (Yes and No, 80px: scenes `message-box-delete`, `open-with-caution`; Cancel, 60px: `copy-progress`; 144px and 152px: `photo-printer`, `photo-printing`) blur a column of the top and bottom edges in the middle, by up to 60 levels: the halves' widths, `calc(50% - 7.5px)`, are whole only at odd ones.
 - **fix** Check boxes' and radios' labels are 1px right of XP's. Open With, its question and Run As make up for it in `shell/data/style.css`: drop those rules then.
 - **fix** A link's underline is a pixel higher than XP's (scene `open-with`).
 - **fix** A focused check box or radio shows no focus: XP's has the dotted rectangle around its label, 15px high (scenes `extract-done`, `open-with-tab`, `run-as-key`).
 - **fix** Progress bars, GTK 4: the track's far edge (4px from a horizontal bar's end, a vertical one's bottom) is flat where XP has a shading gradient along it, by up to 12 levels (its piece is one row). GTK 3 is within 2 (a linear stretch).
 - **fix** Vertical progress bars: XP draws that shading line again just past the last chunk. Unchecked in a horizontal one, hidden there by the chunk rounding (Accepted).
 - **fix** Notebooks: the last tab's bottom row, unselected, by 1 level over 8 pixels at the right of its middle. XP draws the last tab from [Tab.TabItemRightEdge]'s bitmap (its right edge 1px further in, and its middle's last column a level darker in that row), ours from [Tab.TabItem]'s cut short.
+- **fix** A focused drop-down list shows no dotted rectangle; XP's has one around its highlight (scenes `photo-printer`, `photo-no-printer`).
+- **fix** Text that changes or goes in place, as on going back in a wizard, leaves its top row behind and is itself drawn without it (scene `photo-back`, 38 pixels): GTK repaints the text's bounds, which `gsk_get_glyph_string_extents` measures without hinting, but draws it hinted, up to a row higher. It takes a GTK patch.
 - **fix** GTK 3's menu shadow shows 2px above the menu.
 
 ### gtk-states

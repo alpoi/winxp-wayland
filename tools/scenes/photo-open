@@ -1,0 +1,13 @@
+# Not a scene of its own: Print on d.bmp and e.bmp, the Photo Printing Wizard.
+include photo-files
+both click 40 503
+both click 118 18 --ctrl
+both click 40 503 right
+sleep 1
+both key p
+sleep 3
+xp probe move '#32770' 88 100
+both move 700 300
+sleep 0.5
+undo both key esc
+undo sleep 0.5

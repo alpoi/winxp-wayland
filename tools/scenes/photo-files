@@ -1,0 +1,57 @@
+# Not a scene of its own: desktop-types with two pictures more, d.bmp and e.bmp (after c.wav, then
+# at the second column's top), which debug.exe writes in XP, and a printer. photos-test.sh makes the
+# same pictures in our VM.
+include desktop-types
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'cd /d %USERPROFILE%\Desktop & (echo f 100 L a3e 0 & echo e 100 42 4d 9e 9 & echo e 10a 3e & echo e 10e 28 & echo e 112 a0 & echo e 116 78 & echo e 11a 1 0 1 & echo e 136 c0 40 0 0 0 c0 ff & echo f 13e L 4b0 ff & echo rcx & echo 99e & echo n d.bin & echo w) > p.d'
+xp key ret
+xp type '(echo e 102 3e a & echo e 112 78 & echo e 116 a0 & echo f 13e L 500 ff & echo rcx & echo a3e & echo n e.bin & echo w & echo q) >> p.d & (debug < p.d) & ren d.bin d.bmp & ren e.bin e.bmp & del p.d & start /max notepad & exit'
+xp key ret
+sleep 2.5
+xp click 788 10
+sleep 0.5
+xp key meta_l-r
+sleep 1.5
+xp type 'rundll32 printui.dll,PrintUIEntry /if /b "Photo Printer" /f %windir%\inf\ntprint.inf /r "FILE:" /m "HP Color LaserJet 4500"'
+xp key ret
+sleep 10
+xp click 600 300
+xp key f5
+sleep 1.5
+xp click 600 300 right
+sleep 0.8
+xp click 650 311
+sleep 0.8
+xp click 500 311
+sleep 0.8
+vm run sh /mnt/winxp/dev/vm/photos-test.sh
+sleep 2
+vm click 600 300 right
+sleep 0.8
+vm click 650 311
+sleep 0.8
+vm click 500 311
+sleep 0.8
+both click 600 300
+both move 500 300
+sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'rundll32 printui.dll,PrintUIEntry /dl /n "Photo Printer"'
+undo xp key ret
+undo sleep 3
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'rundll32 printui.dll,PrintUIEntry /dd /m "HP Color LaserJet 4500"'
+undo xp key ret
+undo sleep 3
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c del "%USERPROFILE%\Desktop\d.bmp" "%USERPROFILE%\Desktop\e.bmp"'
+undo xp key ret
+undo sleep 1.5
+undo vm run sh /mnt/winxp/dev/vm/photos-test.sh undo

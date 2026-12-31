@@ -55,7 +55,10 @@ audio/vnd.wave=types-test-player.desktop;
 END
 
 echo hello > "$desktop/a.txt"
-printf 'BM' > "$desktop/b.bmp"
+# One blue pixel, for the Photo Printing Wizard.
+printf 'BM\072\0\0\0\0\0\0\0\066\0\0\0\050\0\0\0\001\0\0\0\001\0\0\0\001\0\030\0' > "$desktop/b.bmp"
+head -c 24 /dev/zero >> "$desktop/b.bmp"
+printf '\300\100\0\0' >> "$desktop/b.bmp"
 printf 'RIFF\0\0\0\0WAVE' > "$desktop/c.wav"
 
 if [ "${1:-}" = unknown ]; then

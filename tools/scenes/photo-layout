@@ -1,0 +1,19 @@
+# Its fourth page: the layouts and the first one's preview.
+include photo-open
+both key ret
+sleep 2
+both key alt-n
+sleep 1.5
+both key alt-n
+sleep 3
+diff header 91 129 558 60
+diff layouts 123 209 243 256
+diff preview 390 209 176 256
+diff copies 123 479 242 20
+diff buttons 91 505 558 58
+undo both key alt-b
+undo sleep 1
+undo both key alt-b
+undo sleep 1
+undo both key alt-b
+undo sleep 1

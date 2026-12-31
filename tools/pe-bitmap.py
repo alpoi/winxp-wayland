@@ -16,6 +16,7 @@ Standard library only.
   pe-bitmap.py bmp IN.bmp OUT.png
   pe-bitmap.py avi FILE NAME OUT.png             the frames of animation NAME (an AVI resource),
                                                  stacked, its first pixel's colour transparent
+  pe-bitmap.py raw FILE TYPE NAME OUT            a resource as it is, such as photowiz.dll's GIFs
   pe-bitmap.py text FILE TYPE NAME               print a UTF-16 text resource (luna.msstyles'
                                                  TEXTFILE NORMALBLUE_INI: SizingMargins and so on)
 
@@ -302,6 +303,10 @@ def main(argv):
         return
     if len(argv) == 4 and argv[0] == "text":
         sys.stdout.write(Pe(argv[1]).find(argv[2], argv[3]).decode("utf-16-le").lstrip("\ufeff"))
+        return
+    if len(argv) == 5 and argv[0] == "raw":
+        with open(argv[4], "wb") as f:
+            f.write(Pe(argv[1]).find(argv[2], argv[3]))
         return
     if len(argv) == 4 and argv[0] == "avi":
         width, height, frames = decode_avi(Pe(argv[1]).find("AVI", argv[2]))

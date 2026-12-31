@@ -1,0 +1,9 @@
+# Its second page: which pictures to print, each with a check box.
+include photo-open
+both key ret
+sleep 2
+diff header 91 129 558 60
+diff pictures 102 198 537 271
+diff buttons 91 470 558 93
+undo both key alt-b
+undo sleep 1

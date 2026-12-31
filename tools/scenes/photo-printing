@@ -1,0 +1,35 @@
+# While it prints: XP's printer asks for a file, over the page's top; ours waits for CUPS, which is
+# stopped, so our bar is full and names the page.
+include photo-open
+both key ret
+sleep 1.5
+both key alt-n
+sleep 1
+both key alt-n
+sleep 2
+vm run sudo systemctl kill -s STOP cups
+both key alt-n
+sleep 2
+diff title 91 129 558 28
+diff cancel 144 395 452 40
+diff buttons 91 505 558 58
+undo vm run sudo systemctl kill -s CONT cups
+undo sleep 1.5
+undo xp type 'C:\p3.prn'
+undo xp key ret
+undo sleep 2.5
+undo xp key meta_l-r
+undo sleep 1.2
+undo xp type 'cmd /c del C:\p3.prn'
+undo xp key ret
+undo sleep 1
+undo xp click 300 116
+undo sleep 0.5
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8

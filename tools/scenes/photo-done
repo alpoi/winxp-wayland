@@ -1,0 +1,29 @@
+# Its last page, once it has printed. XP's printer asks for a file.
+include photo-open
+both key ret
+sleep 1.5
+both key alt-n
+sleep 1
+both key alt-n
+sleep 2
+both key alt-n
+sleep 1.5
+xp type 'C:\p1.prn'
+xp key ret
+sleep 2.5
+diff page 91 129 558 434
+undo xp key meta_l-r
+undo sleep 1.2
+undo xp type 'cmd /c del C:\p1.prn'
+undo xp key ret
+undo sleep 1
+undo xp click 300 116
+undo sleep 0.5
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8

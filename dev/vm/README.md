@@ -50,6 +50,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `tray-test` | XP's three tray icons as StatusNotifierItems, with XP's menus |
 | `xembed-test` | a tray icon through the X11 tray (`winxp-xembed`) |
 | `sh /mnt/winxp/dev/vm/types-test.sh` | files of three types on the desktop, and programs that open them named as XP's, which log what they're given |
+| `sh /mnt/winxp/dev/vm/photos-test.sh` | two pictures on the desktop, and a printer that prints to nowhere, with XP's paper and margins |
 | `sh /mnt/winxp/dev/vm/programs-test.sh` | six programs used as XP's most used, for the Start menu, or more pinned than fit |
 | `sh /mnt/winxp/dev/vm/recent-test.sh` | recent documents, as `xp.sh probe recent` |
 

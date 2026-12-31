@@ -59,6 +59,25 @@ pub fn zip_wizard(name: &str) -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join(format!("zip-wizard-{name}.png"))).ok()
 }
 
+/// The Photo Printing Wizard's pictures, from photowiz.dll: its first and last pages' `side`, and
+/// the others' `header`.
+pub fn photo_wizard(name: &str) -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join(format!("photo-wizard-{name}.png"))).ok()
+}
+
+/// Its thumbnail of a layout.
+pub fn photo_layout(name: &str) -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join(format!("photo-layout-{name}.gif"))).ok()
+}
+
+/// A check box ([Button.Checkbox]), not checked and checked, from the Qt style's bitmaps: four
+/// states of each, stacked.
+pub fn check_boxes(size: i32) -> Option<[Pixbuf; 2]> {
+    let strip = Pixbuf::from_file(dir()?.join("qt/check.png")).ok()?;
+    (strip.width() == size && strip.height() >= 5 * size)
+        .then(|| [0, 4].map(|frame| strip.new_subpixbuf(0, frame * size, size, size)))
+}
+
 /// A tree view's buttons ([TreeView.Glyph]), from the Qt style's bitmaps: the plus above the minus.
 pub fn tree_button() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("qt/tree-button.png")).ok()
@@ -164,6 +183,7 @@ fn css(dir: &Path) -> String {
         ("Turn Off dialog", turn_off_css(dir)),
         ("progress dialog", file_progress_css(dir)),
         ("Run As", run_as_css(dir)),
+        ("Photo Printing Wizard", photo_wizard_css(dir)),
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
@@ -315,12 +335,35 @@ fn file_progress_css(dir: &Path) -> Option<String> {
 .file-progress .block {{ background: {} no-repeat; }}
 .extraction-wizard .track {{ background: {} no-repeat; border: none; border-radius: 0; }}
 .extraction-wizard .block {{ background: {} no-repeat; }}
+.photo-wizard .track {{ background: {} no-repeat; border: none; border-radius: 0; }}
+.photo-wizard .block {{ background: {} no-repeat; }}
 ",
         url(dir, "file-track.png")?,
         url(dir, "file-chunk.png")?,
         url(dir, "zip-wizard-track.png")?,
         url(dir, "zip-wizard-chunk.png")?,
+        url(dir, "photo-track.png")?,
+        url(dir, "file-chunk.png")?,
     ))
+}
+
+/// The Photo Printing Wizard's spin box's arrows, fitted by extract-assets.
+fn photo_wizard_css(dir: &Path) -> Option<String> {
+    let mut css = String::new();
+    for arrow in ["up", "down"] {
+        for (state, selector) in [
+            ("normal", ""),
+            ("hot", ":hover"),
+            ("pressed", ":active"),
+            ("disabled", ":disabled"),
+        ] {
+            let bitmap = url(dir, &format!("photo-spin-{arrow}-{state}.png"))?;
+            css += &format!(
+                ".photo-wizard button.spin.{arrow}{selector} {{ background: {bitmap} no-repeat; }}\n"
+            );
+        }
+    }
+    Some(css)
 }
 
 /// The Turn Off dialog (dialogs.rs): msgina's background and flag, drawn unscaled, and each

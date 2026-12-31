@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `zip_folder.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -16,10 +16,9 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Dropping on a folder on another drive (ours: copies). The XP VM has only one drive.
 - **check** The Extraction Wizard's errors, whose texts are zipfldr's but were never seen: a full disk, a damaged file, an unknown compression method (ours: a warning for each file, and on to the next, but for a full disk). Replacing a read-only file, which has a question of its own (ours: the usual one).
 - **check** Cancel while the Extraction Wizard extracts (ours: closes it, leaving out the file it's at), and a path too long for its last page (ours: cut with "...").
-
-### photo-printing
-
-- **build** The Photo Printing Wizard, which XP's Print opens on pictures (ours: prints them at once).
+- **fix** The Photo Printing Wizard's Picture Selection selects one picture at a time; XP's list selects several with Ctrl, Shift or the rubber band.
+- **check** Cancelling the Photo Printing Wizard's printing partway: what its last page says (ours: that pictures might not have printed correctly), and Esc and Close while it prints (ours: ask as Cancel Printing does). XP had sent all 45 pages before the question could be answered, even with its disk slowed to 20 kB/s.
+- **check** The Photo Printing Wizard's printer list opened with no printer (ours: one blank row), and what its errors look like, but for the one on cancelling Print to File.
 
 ### send-pictures
 
@@ -123,6 +122,12 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
   - Media files have no Queue-It-Up, Add to Playlist, Copy to CD or Device or Record, and web pages no Open in Same Window: no such verb reaches every player or browser here.
   - Edit opens pictures in the first program for them that isn't a viewer by its categories, and is grayed without one; XP always has Paint.
   - Print's question about installing a printer has the title Print, over the desktop; XP's is Notepad's, over its window. Yes opens CUPS' own pages.
+- **The Photo Printing Wizard:**
+  - Install Printer and Printing Preferences open CUPS' own pages, and the wizard reads the printers again once it's back in front: there are no such dialogs here.
+  - The selected paper has its own name; XP's test printer calls it "Unspecified".
+  - The preview's pictures: edges a pixel off in the 10 x 15 and wallet layouts (XP's rounding, which no rule tried fits), and where colours meet, by up to 142 levels in a row or column, as XP smooths scaled pictures and the printable area's outline otherwise. Picture Selection's, by 1 level, more in 5 pixels.
+  - "Generating preview..." and "loading picture" don't show: ours draws the preview at once, and adds each picture once it's read.
+  - The layout list's scroll thumb is a pixel shorter (rounding).
 - **Open With:**
   - A type is known by its contents too, as GIO has it: a text file of an extension nobody knows opens in the text editor, where XP asks.
   - "Always use the selected program" is for the content type, which can have several extensions (`.dll` and `.exe`); XP's is for the one extension, as ours is for one nobody knew.

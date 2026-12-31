@@ -1,0 +1,16 @@
+# Back from the layouts: the printer's page again.
+include photo-open
+both key ret
+sleep 1.5
+both key alt-n
+sleep 1
+both key alt-n
+sleep 2
+both key alt-b
+sleep 1
+diff header 91 129 558 60
+diff copies 91 470 270 40
+undo both key alt-b
+undo sleep 0.8
+undo both key alt-b
+undo sleep 0.8

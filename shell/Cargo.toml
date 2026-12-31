@@ -15,6 +15,7 @@ name = "winxp-xembed"
 path = "src/xembed/main.rs"
 
 [dependencies]
+cairo-rs = { version = "0.22", features = ["pdf"] }
 gdk4-wayland = "0.11"
 gio = "0.22"
 glib = "0.22"

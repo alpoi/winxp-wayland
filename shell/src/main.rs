@@ -29,6 +29,9 @@ mod message_box;
 mod notifications;
 mod open_with;
 mod own_names;
+mod photo_layouts;
+mod photo_lists;
+mod photo_wizard;
 mod pins;
 mod popup_menu;
 mod print;
@@ -54,6 +57,7 @@ mod truncated;
 mod unzip;
 mod usage;
 mod user_box;
+mod wizard;
 mod zip_folder;
 
 use std::cell::OnceCell;

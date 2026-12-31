@@ -99,6 +99,13 @@ in
     };
   };
 
+  # For Print (shell/src/print.rs). It has no printer until a scene adds one, which prints to
+  # /dev/null (dev/vm/photos-test.sh).
+  services.printing = {
+    enable = true;
+    extraFilesConf = "FileDevice Yes";
+  };
+
   environment.systemPackages = with pkgs; [
     # Apps to test with.
     foot

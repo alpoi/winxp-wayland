@@ -75,6 +75,8 @@ struct Layout {
     /// Whether Close and Esc answer with the last button: not where MessageBox has only Yes and
     /// No.
     closes: bool,
+    /// Which button is the default.
+    default: usize,
 }
 
 /// XP's dialog frame, both sides of it.
@@ -153,6 +155,7 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
         button_width: 75,
         more: Vec::new(),
         closes: buttons == 1,
+        default: 0,
     }
 }
 
@@ -244,6 +247,16 @@ pub async fn yes_themed(owner: &gtk::Window, title: &str, text: &str) -> bool {
     wait.await == 0
 }
 
+/// Whether to go on, as a program with Luna's buttons warns: MB_ICONWARNING, Yes and No, and
+/// MB_DEFBUTTON2.
+pub async fn warned_yes(owner: &gtk::Window, title: &str, text: &str) -> bool {
+    let (answered, wait) = answer_later();
+    let warning = ("dialog-warning", &["_Yes", "_No"][..]);
+    message_with_default(Some(owner), title, text, false, warning, 1, answered);
+    spawn("canberra-gtk-play -i dialog-warning");
+    wait.await == 0
+}
+
 /// MB_ICONQUESTION and MB_YESNO.
 const QUESTION: (&str, &[&str]) = ("dialog-question", &["_Yes", "_No"]);
 
@@ -257,7 +270,20 @@ fn message(
     title: &str,
     text: &str,
     classic: bool,
+    look: (&str, &[&str]),
+    answered: impl FnOnce(usize) + 'static,
+) {
+    message_with_default(owner, title, text, classic, look, 0, answered);
+}
+
+/// `message`, with another button than the first the default.
+fn message_with_default(
+    owner: Option<&gtk::Window>,
+    title: &str,
+    text: &str,
+    classic: bool,
     (icon, buttons): (&str, &[&str]),
+    default: usize,
     answered: impl FnOnce(usize) + 'static,
 ) {
     let window = gtk::Window::new();
@@ -271,7 +297,8 @@ fn message(
     let (text, width) = wrap(&context, text, most - FRAME - 68);
     let lines = text.lines().count() as i32;
     let title_width = text_width(&context, title, Some("Trebuchet MS Bold 13px"));
-    let layout = layout(width, lines, title_width, buttons.len() as i32, area);
+    let mut layout = layout(width, lines, title_width, buttons.len() as i32, area);
+    layout.default = default;
     show(
         &window,
         owner,
@@ -337,6 +364,7 @@ pub async fn ask_zip_replace(owner: Option<&gtk::Window>, name: &str) -> Answer 
             line("Would you like to replace the existing file?", 72),
         ],
         closes: true,
+        default: 0,
     };
     let (answered, wait) = answer_later();
     show(
@@ -371,6 +399,7 @@ pub async fn ask_extract_replace(owner: &gtk::Window, name: &str) -> Answer {
         more: Vec::new(),
         // XP's Close button and Esc do nothing.
         closes: false,
+        default: 0,
     };
     let (answered, wait) = answer_later();
     show(
@@ -427,6 +456,7 @@ pub async fn ask_password(owner: &gtk::Window, name: &str) -> Password {
             (entry.clone().upcast(), (102, 72)),
         ],
         closes: true,
+        default: 0,
     };
     let (answered, wait) = answer_later();
     show(
@@ -492,6 +522,7 @@ pub async fn ask_unknown(name: &str) -> Unknown {
             (list.clone().upcast(), (14, 161)),
         ],
         closes: true,
+        default: 0,
     };
     let (answered, wait) = answer_later();
     show(
@@ -534,6 +565,7 @@ pub async fn caution(icon: &gio::Icon, kind: &str, extension: &str) -> bool {
             (static_text(&lines(how)), (57, 85)),
         ],
         closes: true,
+        default: 0,
     };
     let text = format!("You are attempting to open a file of type '{kind}' (.{extension})");
     let (answered, wait) = answer_later();
@@ -760,6 +792,7 @@ impl Question<'_> {
                         button_width: 87,
                         more: Vec::new(),
                         closes: true,
+                        default: 0,
                     };
                 }
                 Deleted::File { .. } => ("winxp-confirm", (413, 108), (62, 16, 330), 62, 74),
@@ -786,6 +819,7 @@ impl Question<'_> {
                     button_width: 75,
                     more: Vec::new(),
                     closes: true,
+                    default: 0,
                 };
             }
         };
@@ -827,6 +861,7 @@ impl Question<'_> {
             button_width: 80,
             more,
             closes: true,
+            default: 0,
         }
     }
 }
@@ -954,8 +989,8 @@ fn take_keyboard(desktop: &gtk::Window) {
     desktop.set_keyboard_mode(KeyboardMode::Exclusive);
 }
 
-/// Fill `window` in and show it. `answered` gets the button's index: the first is the default,
-/// and Esc and the Close button press the last.
+/// Fill `window` in and show it. `answered` gets the button's index: Esc and the Close button press
+/// the last.
 #[allow(clippy::too_many_arguments)]
 fn show(
     window: &gtk::Window,
@@ -1017,9 +1052,8 @@ fn show(
             move |_| answer(i)
         });
         put(button.upcast_ref(), at);
-        if i == 0 {
+        if i == layout.default {
             window.set_default_widget(Some(&button));
-            gtk::prelude::GtkWindowExt::set_focus(window, Some(&button));
         }
         let key = text.split('_').nth(1).and_then(|s| s.chars().next());
         access.push(key.map(|c| c.to_ascii_lowercase()));
@@ -1059,6 +1093,7 @@ fn show(
         modal_to(window, owner);
     }
     window.set_child(Some(&fixed));
+    gtk::prelude::GtkWindowExt::set_focus(window, window.default_widget().as_ref());
     // GTK hides them again as any key is let go: Enter's, that opened the box, too.
     follow_input(window);
     show_cues(window);

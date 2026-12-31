@@ -732,47 +732,71 @@ popover.group-menu > contents {
   background: linear-gradient(#ACA899 50%, #FFFFFF 50%);
 }
 
-/* The Extraction Wizard (extraction_wizard.rs) and its dialogs (message_box.rs), in "MS Shell
-   Dlg": Microsoft Sans Serif. */
+/* The Extraction Wizard (extraction_wizard.rs), the Photo Printing Wizard (photo_wizard.rs) and
+   the ZIP folders' dialogs (message_box.rs), in "MS Shell Dlg": Microsoft Sans Serif. */
 /* On the entries' text: the rule for * would win over the entries' own. */
-.extraction-wizard label, .extraction-wizard entry text,
+.wizard label, .wizard entry text,
 .message-box.zip-dialog label, .message-box.zip-dialog entry text {
   font-family: "Microsoft Sans Serif";
 }
-.extraction-wizard .white {
+.wizard .white {
   background: #FFFFFF;
 }
-.extraction-wizard .picture {
+.wizard .picture {
   background: #000080;
 }
-.extraction-wizard label.heading {
+.wizard label.heading {
   font-family: "Verdana";
   font-size: 16px;
   font-weight: bold;
 }
 /* It has no bold: GDI draws it twice, a pixel apart, and spaces it as much. */
-.extraction-wizard label.title {
+.wizard label.title {
   letter-spacing: 1px;
   text-shadow: 1px 0 #000000;
 }
 /* SS_ETCHEDHORZ's end is white. */
-.extraction-wizard .etched {
+.wizard .etched {
   background:
     linear-gradient(#FFFFFF, #FFFFFF) no-repeat right / 1px 100%,
     linear-gradient(#ACA899 50%, #FFFFFF 50%);
 }
-.extraction-wizard entry, .message-box.zip-dialog entry {
+.wizard entry, .message-box.zip-dialog entry {
   min-height: 0;
   padding: 2px 2px 3px;
 }
 /* The progress bar, without Luna's bitmaps. */
-.extraction-wizard .track {
+.wizard .track {
   background: #FFFFFF;
   border: 1px solid #686868;
   border-radius: 3px;
 }
-.extraction-wizard .block {
+.wizard .block {
   background: linear-gradient(#ABEDAC, #2ED331 50%, #8EE790);
+}
+
+/* The Photo Printing Wizard's lists (photo_lists.rs), its copies' edit and its arrows. */
+.photo-wizard .view {
+  padding: 1px;
+  background: #FFFFFF;
+  border: 1px solid #7F9DB9;
+}
+.photo-wizard .list, .photo-wizard dropdown label {
+  font-family: "Microsoft Sans Serif";
+}
+/* 21px tall, not the theme's 23. */
+.photo-wizard button.low {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.photo-wizard button.spin {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #C8D6FB;
 }
 
 /* Browse For Folder (browse.rs): its tree's sunken edge (GTK draws the later ones over the earlier), and the box over a new folder's name. */

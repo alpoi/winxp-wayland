@@ -17,15 +17,15 @@ use gtk::{gio, glib};
 use crate::browse::{self, Location};
 use crate::message_box::{self, Answer, Password};
 use crate::unzip::{Failure, Step, Unzip};
-use crate::{dialogs, file_ops, file_progress, luna, shortcut};
+use crate::wizard::{bar, button, fill, header, label, page, panel, picture};
+use crate::{dialogs, file_ops, luna, shortcut};
 
 const TITLE: &str = "Extraction Wizard";
 const ERROR: &str = "Compressed (zipped) Folders Error";
 
-/// The bar's length, and its blocks: every STEP px from its left.
+/// The bar's length.
 const BAR: i32 = 246;
-const BLOCKS: i32 = 30;
-const STEP: i32 = 8;
+const SIZE: (i32, i32) = (435, 305);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
@@ -66,6 +66,7 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
         .resizable(false)
         .build();
     window.set_application(desktop.application().as_ref());
+    window.add_css_class("wizard");
     window.add_css_class("extraction-wizard");
     dialogs::keep_access_keys(&window, message_box::by_keyboard());
     dialogs::keep_focus(&window, message_box::by_keyboard());
@@ -73,9 +74,9 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
 
     let fixed = gtk::Fixed::new();
     fixed.set_size_request(435, 352);
-    let welcome = page(&fixed);
-    let folder_page = page(&fixed);
-    let done = page(&fixed);
+    let welcome = page(&fixed, SIZE);
+    let folder_page = page(&fixed, SIZE);
+    let done = page(&fixed, SIZE);
 
     let white = panel(&welcome, "white", (0, 0, 435, 305));
     white.append(&picture(luna::zip_wizard("side"), 164, 305));
@@ -97,9 +98,12 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
 
     header(
         &folder_page,
+        435,
         "Select a Destination",
         "Files inside the ZIP archive will be extracted to the location you\nchoose.",
+        luna::zip_wizard("header"),
     );
+    side(&folder_page);
     label(
         &folder_page,
         "Select a folder to extract files to.",
@@ -149,13 +153,16 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
         entry.set_activates_default(true);
     }
     label(&folder_page, "Extracting...", 148, 245);
-    let blocks = bar(&folder_page, 148, 261);
+    let blocks = bar(&folder_page, (148, 261, BAR, 15));
 
     header(
         &done,
+        435,
         "Extraction Complete",
         "Files have been successfully extracted from the ZIP archive.",
+        luna::zip_wizard("header"),
     );
+    side(&done);
     label(
         &done,
         "Files have been successfully extracted to the following",
@@ -242,73 +249,9 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
     }
 }
 
-fn page(fixed: &gtk::Fixed) -> gtk::Fixed {
-    let page = gtk::Fixed::new();
-    page.set_size_request(435, 305);
-    fixed.put(&page, 0.0, 0.0);
-    page
-}
-
-/// A box drawn by the style sheet, at X, Y, WIDTH, HEIGHT.
-fn panel(page: &gtk::Fixed, class: &str, (x, y, width, height): (i32, i32, i32, i32)) -> gtk::Box {
-    let panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    panel.add_css_class(class);
-    panel.set_size_request(width, height);
-    page.put(&panel, x.into(), y.into());
-    panel
-}
-
-/// One of zipfldr's pictures, or what stands for it.
-fn picture(bitmap: Option<gtk::gdk::Texture>, width: i32, height: i32) -> gtk::Box {
-    let picture = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    picture.add_css_class("picture");
-    picture.set_size_request(width, height);
-    if let Some(bitmap) = bitmap {
-        picture.append(&gtk::Picture::for_paintable(&bitmap));
-    }
-    picture
-}
-
-fn label(page: &gtk::Fixed, text: &str, x: i32, y: i32) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(text)
-        .xalign(0.0)
-        .yalign(0.0)
-        .build();
-    page.put(&label, x.into(), y.into());
-    label
-}
-
-fn button(page: &gtk::Fixed, label: &str, x: i32, y: i32) -> gtk::Button {
-    let button = gtk::Button::with_mnemonic(label);
-    button.set_size_request(75, 23);
-    page.put(&button, x.into(), y.into());
-    button
-}
-
-/// The top of a page after the first, and the picture at its left.
-fn header(page: &gtk::Fixed, title: &str, subtitle: &str) {
-    panel(page, "white", (0, 0, 435, 58));
-    label(page, title, 22, 10).add_css_class("title");
-    label(page, subtitle, 44, 25);
-    page.put(&picture(luna::zip_wizard("header"), 49, 49), 381.0, 5.0);
-    panel(page, "etched", (0, 58, 435, 2));
+/// The picture at the left of a page after the first.
+fn side(page: &gtk::Fixed) {
     page.put(&picture(luna::zip_wizard("folder"), 117, 224), 11.0, 69.0);
-}
-
-/// The progress bar, and its blocks.
-fn bar(page: &gtk::Fixed, x: i32, y: i32) -> Vec<gtk::Box> {
-    panel(page, "track", (x, y, BAR, 15));
-    (0..BLOCKS)
-        .map(|i| {
-            let left = 4 + i * STEP;
-            // The last is cut short.
-            let width = (BAR - 4 - left).min(6);
-            let block = panel(page, "block", (x + left, y + 3, width, 9));
-            block.set_visible(false);
-            block
-        })
-        .collect()
 }
 
 impl Wizard {
@@ -407,7 +350,7 @@ impl Wizard {
         if self.stop.is_cancelled() {
             return;
         }
-        self.fill(0, 1);
+        fill(&self.blocks, BAR, 0, 1);
         if done {
             let to = self.to.borrow().to_string_lossy().into_owned();
             self.extracted.set_text(&to);
@@ -496,7 +439,7 @@ impl Wizard {
             if !again {
                 (replace, typed) = (false, false);
                 i += 1;
-                self.fill(i, count);
+                fill(&self.blocks, BAR, i, count);
             }
         }
         let _ = gio::spawn_blocking(move || unzip.finish()).await;
@@ -533,13 +476,6 @@ impl Wizard {
 
     async fn tell(&self, title: &str, text: &str, icon: &'static str) {
         message_box::told(self.window.upcast_ref(), title, text, icon).await;
-    }
-
-    fn fill(&self, done: usize, of: usize) {
-        let lit = file_progress::blocks(BAR as u64, done as u64, of as u64);
-        for (i, block) in self.blocks.iter().enumerate() {
-            block.set_visible((i as u64) < lit);
-        }
     }
 
     fn browse(self: &Rc<Self>) {

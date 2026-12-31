@@ -822,13 +822,12 @@ pub fn app_icon(app_id: &str) -> gio::Icon {
     if let Some(icon) = desktop_entry(app_id).and_then(|e| e.icon()) {
         return icon;
     }
-    // The shell's own dialogs, as Explorer's in XP, and their messages.
-    if app_id.starts_with("winxp-") {
-        return crate::desktop::themed("folder");
-    }
     let theme = gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("display"));
     let name = if !app_id.is_empty() && theme.has_icon(app_id) {
         app_id
+    } else if app_id.starts_with("winxp-") {
+        // The shell's own dialogs, as Explorer's in XP, and their messages.
+        return crate::desktop::themed("folder");
     } else {
         "application-x-executable"
     };

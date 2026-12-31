@@ -1,0 +1,4 @@
+# The Photo Printing Wizard's first page.
+include photo-open
+diff frame 88 100 564 29
+diff page 91 129 558 434

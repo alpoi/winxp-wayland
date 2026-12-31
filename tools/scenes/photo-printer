@@ -1,0 +1,13 @@
+# Its third page: the printer. XP's driver doesn't name its paper.
+include photo-open
+both key ret
+sleep 2
+both key alt-n
+sleep 1.5
+diff header 91 129 558 60
+diff printer 102 198 537 160
+diff buttons 91 470 558 93
+undo both key alt-b
+undo sleep 1
+undo both key alt-b
+undo sleep 1

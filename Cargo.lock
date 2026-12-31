@@ -1115,6 +1115,7 @@ dependencies = [
 name = "winxp-shell"
 version = "0.1.0"
 dependencies = [
+ "cairo-rs",
  "gdk4-wayland",
  "gio",
  "gio-unix",

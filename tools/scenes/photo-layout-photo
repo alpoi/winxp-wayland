@@ -1,0 +1,19 @@
+# The layout `photo` chosen.
+include photo-open
+both key ret
+sleep 2
+both key alt-n
+sleep 1.5
+both key alt-n
+sleep 3
+both key home
+both key down
+sleep 2
+diff layouts 123 209 243 256
+diff preview 390 209 176 256
+undo both key alt-b
+undo sleep 1
+undo both key alt-b
+undo sleep 1
+undo both key alt-b
+undo sleep 1
