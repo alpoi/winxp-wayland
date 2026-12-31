@@ -1,0 +1,13 @@
+# An icon dragged over My Computer, which is lit but takes nothing, as the pointer says.
+include desktop
+both down 142 4
+sleep 0.2
+both move 100 100
+both move 42 96
+both move 40 98
+sleep 1
+diff target 24 81 48 60
+undo both key esc
+undo both up 142 4
+undo sleep 0.5
+undo both click 700 500

@@ -186,6 +186,8 @@ pub struct Look {
     pub full: bool,
     /// The icon at half opacity, untinted, as XP shows a cut file's (LVIS_CUT).
     pub cut: bool,
+    /// The icon in a drag image, whose opacity is the caller's.
+    pub dragged: bool,
 }
 
 impl Look {
@@ -194,6 +196,7 @@ impl Look {
         lit: false,
         full: false,
         cut: false,
+        dragged: false,
     };
     /// A selected icon; only the focused one shows its whole label.
     pub const SELECTED: Look = Look {
@@ -201,6 +204,7 @@ impl Look {
         lit: true,
         full: true,
         cut: false,
+        dragged: false,
     };
     /// The icon a drag would drop into (LVIS_DROPHILITED): lit, its label as unselected.
     pub const DROP_TARGET: Look = Look {
@@ -208,6 +212,7 @@ impl Look {
         lit: true,
         full: false,
         cut: false,
+        dragged: false,
     };
     /// XP's drag image, before its opacity: the label as selected, the icon not; only the
     /// focused icon's label whole.
@@ -216,6 +221,7 @@ impl Look {
         lit: true,
         full: true,
         cut: false,
+        dragged: true,
     };
 }
 
@@ -489,9 +495,9 @@ fn add_shadow(surface: &mut cairo::ImageSurface) -> Result<(), cairo::Error> {
 
 /// The icon as a premultiplied surface. A selected icon is half the highlight colour where
 /// it's more than half opaque (premultiplied: (colour × alpha + highlight) / 2, which can
-/// outshine its alpha, as XP's does); elsewhere it's as drawn unselected. A cut icon, never
-/// tinted, has its colour premultiplied twice, as XP's (its see-through edges darker), to be
-/// drawn at half opacity.
+/// outshine its alpha, as XP's does); elsewhere it's as drawn unselected. A cut icon and a drag
+/// image's, never tinted, have their colour premultiplied twice, as XP's (their see-through edges
+/// darker), to be drawn see-through.
 fn icon_surface(pixbuf: &Pixbuf, look: Look) -> Result<cairo::ImageSurface, cairo::Error> {
     let selected = look.tinted && !look.cut;
     let (width, height) = (pixbuf.width(), pixbuf.height());
@@ -511,7 +517,7 @@ fn icon_surface(pixbuf: &Pixbuf, look: Look) -> Result<cairo::ImageSurface, cair
                     let premul = u32::from(s[c]) * a;
                     *out = if selected && a > 128 {
                         (premul + 255 * u32::from(HIGHLIGHT[c]) + 255) / 510
-                    } else if look.cut {
+                    } else if look.cut || look.dragged {
                         (premul * a + 255 * 255 / 2) / (255 * 255)
                     } else {
                         (premul + 127) / 255

@@ -3,8 +3,9 @@
 # patched Pango (pango.nix), as wide as XP's.
 #
 # Its wlroots is patched too, only for labwc: an urgent state in wlr-foreign-toplevel-management,
-# which the shell shows as a flashing button (patches/wlroots-foreign-toplevel-urgent.patch), and
-# cursors that invert the screen, as XP's I-beam does (patches/wlroots-cursor-invert.patch).
+# which the shell shows as a flashing button (patches/wlroots-foreign-toplevel-urgent.patch),
+# cursors that invert the screen, as XP's I-beam does (patches/wlroots-cursor-invert.patch), and
+# the keyboard in drags (patches/wlroots-drag-actions.patch).
 {
   labwc,
   pango,
@@ -16,6 +17,7 @@ let
     patches = (old.patches or [ ]) ++ [
       ./patches/wlroots-foreign-toplevel-urgent.patch
       ./patches/wlroots-cursor-invert.patch
+      ./patches/wlroots-drag-actions.patch
     ];
   });
 in
@@ -31,5 +33,6 @@ in
       ../compositor/labwc/patches/layer-focus.patch
       ../compositor/labwc/patches/x11-menus.patch
       ../compositor/labwc/patches/window-menu.patch
+      ../compositor/labwc/patches/dnd.patch
     ];
   })

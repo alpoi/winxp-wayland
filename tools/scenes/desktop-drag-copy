@@ -1,0 +1,17 @@
+# An icon dragged with Ctrl held: the pointer has a plus, and no shadow.
+include desktop
+both keydown ctrl
+both down 142 4
+sleep 0.2
+both move 300 200
+both move 440 302
+both move 442 304
+sleep 1
+diff pointer 440 300 30 30
+# The key first: Ctrl+Esc opens the Start menu.
+undo both keyup ctrl
+undo both key esc
+undo both up 142 4
+undo sleep 0.5
+undo both click 700 500
+include desktop-keys

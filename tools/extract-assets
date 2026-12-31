@@ -126,7 +126,7 @@ ICONS=(
 # programs. XP has no cursors for CSS's other names (grab, copy, zoom-in ...), so they show the
 # arrow, as in XP's own programs, rather than the inherited Adwaita's.
 CURSORS=(
-  "100=default left_ptr arrow top_left_arrow context-menu cell vertical-text alias copy grab grabbing zoom-in zoom-out dnd-move dnd-copy dnd-link dnd-ask"
+  "100=default left_ptr arrow top_left_arrow context-menu cell vertical-text alias copy grab grabbing zoom-in zoom-out dnd-ask"
   "101=text xterm ibeam"
   "102=wait watch"
   "103=crosshair cross tcross"
@@ -136,10 +136,24 @@ CURSORS=(
   "107=ew-resize e-resize w-resize col-resize size_hor sb_h_double_arrow h_double_arrow left_side right_side"
   "108=ns-resize n-resize s-resize row-resize size_ver sb_v_double_arrow v_double_arrow top_side bottom_side"
   "109=move all-scroll fleur size_all"
-  "110=not-allowed no-drop dnd-none crossed_circle forbidden circle"
+  "110=not-allowed no-drop crossed_circle forbidden circle"
   "111=progress left_ptr_watch half-busy"
   "112=help question_arrow whats_this left_ptr_help"
   "114=pointer hand hand1 hand2 pointing_hand"
+)
+
+# "FILE:cursor group[ badge's FILE:bitmap]=cursor name". What a drag shows, without the pointer's
+# shadow: for a drag with an image, the shell's, the pointer with shell32's badge; or else
+# ole32's. labwc sets them (compositor/labwc/patches/dnd.patch).
+DRAG_CURSORS=(
+  "user32.dll:110=winxp-drag-none"
+  "user32.dll:100=winxp-drag-move"
+  "user32.dll:100 shell32.dll:143=winxp-drag-copy"
+  "user32.dll:100 shell32.dll:142=winxp-drag-link"
+  "ole32.dll:1=dnd-none"
+  "ole32.dll:2=dnd-move"
+  "ole32.dll:3=dnd-copy"
+  "ole32.dll:4=dnd-link"
 )
 
 usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -811,6 +825,17 @@ else
     if [[ -n "$user32" ]] && python3 -I "$REPO/tools/xcursor.py" convert "$user32:$group" "$ICON_DIR/cursors/$name" --shadow 2>/dev/null; then
       # shellcheck disable=SC2086 # a list of names
       for alias in ${names#"$name"}; do ln -s "$name" "$ICON_DIR/cursors/$alias"; done
+      echo "  ok      $name"
+    else
+      echo "  missing $name"
+    fi
+  done
+  for entry in "${DRAG_CURSORS[@]}"; do
+    name="${entry#*=}"
+    read -r cursor badge <<< "${entry%%=*}"
+    args=("$(find_file "${cursor%:*}"):${cursor#*:}" "$ICON_DIR/cursors/$name")
+    if [[ -n "$badge" ]]; then args+=(--badge "$(find_file "${badge%:*}"):${badge#*:}"); fi
+    if python3 -I "$REPO/tools/xcursor.py" convert "${args[@]}" 2>/dev/null; then
       echo "  ok      $name"
     else
       echo "  missing $name"

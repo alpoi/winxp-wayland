@@ -2,7 +2,7 @@
 
 Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -23,18 +23,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Undoing what was done to several files when some are gone (ours: an error, and nothing is undone), a deletion whose folder is gone (ours: an error), and the renaming of My Computer or My Documents (ours: not on Undo's list).
 - **check** A picture with transparent parts sent smaller by Mail Recipient (ours: on white, as a JPEG).
 
-### desktop-drag
-
-- **build** Drops from other programs.
-- **build** XP's drag cursors (arrow with a box, without the pointer's shadow), from `ole32.dll`, as `tools/extract-assets` takes `user32.dll`'s; with a plus over a folder on another drive, where a drop copies.
-- **fix** After a drop, a click is lost unless the pointer moves first.
-- **fix** Ctrl+pressing a selected icon unselects it at once, so it can't be dragged; XP copies the selection when it's dragged with Ctrl.
-- **fix** Icons dragged together go as far as the dragged one: XP lets the others go off the screen; ours stay on it, and where they land on other icons, each pushes them on as one dropped alone does.
-- **fix** The drag image's icon, by up to 33 levels at its edges' see-through pixels; the rest within 1.
-- **check** Where XP puts icons dragged together onto others.
-- **check** How XP's drag image shows many icons.
-- **check** Whether XP's right-drag makes a rubber band.
-
 ### desktop-view-options
 
 - **build** Delete on My Documents and My Computer, alone or selected with files, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
@@ -46,6 +34,14 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 - **build** Properties, for the desktop, files, folders and the system icons.
 - **ask** What Search (a ZIP file's too), Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
+
+### desktop-right-drag
+
+- **build** The rubber band with the right button: on release, XP opens the selection's menu where the button was pressed, not where it was let go.
+- **build** Dragging icons with the right button (ours: nothing). **check** first what XP's menu on dropping offers for a file, a folder and XP's own icons.
+- **build** Dropping text from another program: XP makes a scrap of it, and shows the plus (ours: refused). A web address too: **check** what XP makes of one.
+- **fix** Ctrl+Esc in the middle of a drag opens the Start menu in both, but XP's closes when the button is let go; ours stays open after a click on the desktop.
+- **check** Pressing or letting go of a key without moving the pointer while XP's own icons are dragged (ours: the pointer's sign can wait for the next motion).
 
 ### browse-item-menu
 
@@ -82,6 +78,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** F2 alone doesn't make XP show the focus rectangle, ours does (scene `desktop-menu-undo`); perhaps no accelerator without Ctrl or Shift does (Delete, F5).
 - **fix** Ctrl+D deletes in XP, as Delete.
 - **check** Enter on several icons, some of them shortcuts whose files are gone (ours: opens them in turn, by their places in the list, waiting for each question's answer).
+- **check** When XP stops showing the focus rectangle: after Ctrl+Esc in the middle of a drag it did (ours: never, until the shell restarts).
 
 ### desktop-arrange
 
@@ -93,7 +90,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Auto Arrange: where a file added to the folder by another program goes (ours: last, as New's).
 - **check** Whether XP keeps Auto Arrange and the column across Explorer's restarts (ours does).
 - **check** Which column the menu marks before any is chosen (ours: Name).
-- **fix** An icon dropped on the last cell while another is there. XP moves icons back from it: b on c gave b the last cell and c the one before; then a folder on b left b there, and took the one before, c going back one more. Ours: the one pushed out goes to the first free cell. (Pasting does push back as XP does.)
+- **check** Auto Arrange: where a file dropped with Ctrl or Alt goes, whose copy or shortcut is new (ours: last, as New's).
 
 ## Accepted
 
@@ -103,6 +100,11 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands. Selecting icons with Ctrl, Shift or the rubber band, it likewise leaves that row below the highlight, and leaves it out below an icon Ctrl+V pastes (scene `desktop-paste-key`).
 - A drag starts 4px to the left or above, XP's at 5 (GTK's threshold, `drag-threshold` in the session's dconf, is the same both ways), and not within 100ms of the press (GTK's `MIN_TIME_TO_DND`).
 - XP's drag image doesn't follow a 1px move; ours follows every move.
+- The drag image, by 1 level, 2 at most where it fades (rounding).
+- Icons that are dropped level with each other go in the order of the list, where XP has those made since it last sorted at the end; ours has every icon by name.
+- **Dragged from another program:**
+  - What's dropped goes where the pointer is, as if held by the icon's middle, several diagonally down: a drag doesn't say where in the icon it's held, nor how the icons lay in the window, as XP's does.
+  - With Alt or Ctrl+Shift the pointer shows a plus, not the arrow, when the program doesn't offer to ask (Thunar): Wayland has no action for a link. The drop makes the shortcut all the same.
 - A click in the rename box on a line that wraps after a space goes by the letters' places in Pango, 1 or 2px right of where they show (as XP's): GTK's text view finds the letter.
 - Clicking the taskbar leaves the selection showing: our taskbar never takes the keyboard.
 - A shortcut is a symbolic link, or a program's launcher copied: one whose file is moved or renamed leads nowhere, where XP finds the file on the same drive, or offers one like it ("Nearest match based on size, date, and type", with Fix it, Delete it and Cancel): a link knows only its file's path. So one to a folder that's gone shows the unknown file's icon, XP's the folder's. Its number goes before the extension ("t (2).txt"), XP's after the whole name: programs know a link's type by its extension.

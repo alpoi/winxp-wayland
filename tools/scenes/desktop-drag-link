@@ -1,0 +1,16 @@
+# An icon dragged with Alt held: the pointer has a shortcut's arrow.
+include desktop
+both keydown alt
+both down 142 4
+sleep 0.2
+both move 300 200
+both move 440 302
+both move 442 304
+sleep 1
+diff pointer 440 300 30 30
+# The key first: Alt+Esc switches windows.
+undo both keyup alt
+undo both key esc
+undo both up 142 4
+undo sleep 0.5
+undo both click 700 500

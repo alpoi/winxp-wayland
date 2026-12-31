@@ -6,10 +6,12 @@ Used by tools/extract-assets to build the winxp cursor theme from the user's own
 Windows XP. Standard library only.
 
   xcursor.py list FILE.dll                  the cursor groups, with their sizes and hotspots
-  xcursor.py convert SOURCE OUT [--shadow] [--png OUT.png]
+  xcursor.py convert SOURCE OUT [--shadow] [--badge FILE.dll:BITMAP] [--png OUT.png]
 
 SOURCE is FILE.dll:GROUP, a cursor group's number.
 --shadow adds the shadow XP draws under each cursor that doesn't invert the screen.
+--badge draws a bitmap over it, 11px right of the hotspot and down, as XP's shell shows what a
+drop would do: BITMAP is the number of a bitmap resource, the image above its mask.
 --png also saves the first frame, for looking at.
 
 Monochrome cursors have an AND mask and an XOR image. Where the mask is set, a black pixel
@@ -122,6 +124,23 @@ def shadow(frame):
     return (width + ox + r, height + oy + r, xhot, yhot, out, delay, inverts)
 
 
+# Where XP's shell draws the badge, from the hotspot (measured on its screen).
+BADGE_OFFSET = 11
+
+
+def badge(frame, source):
+    """Draw a bitmap of SOURCE, FILE:NUMBER, over the cursor. Its mask, below its image, is all
+    black in XP's: the whole image shows."""
+    width, height, xhot, yhot, rows, delay, inverts = frame
+    path, _, number = source.rpartition(":")
+    w, h2, image, _ = pe_bitmap.decode_dib(pe_bitmap.Pe(path).find(2, number), False)
+    out = [list(row) for row in rows]
+    for y in range(h2 // 2):
+        for x in range(w):
+            out[yhot + BADGE_OFFSET + y][xhot + BADGE_OFFSET + x] = (*image[y][x][:3], 255)
+    return (width, height, xhot, yhot, out, delay, inverts)
+
+
 def write_xcursor(path, frames, nominal):
     """An Xcursor file of NOMINAL size (XCURSOR_SIZE picks it); frames animate in order."""
     header = struct.pack("<4sIII", b"Xcur", 16, 0x10000, len(frames))
@@ -168,6 +187,8 @@ def main(argv):
     _, source, out, *opts = argv
     frames = load(source)
     nominal = frames[0][0]
+    if "--badge" in opts:
+        frames = [badge(f, opts[opts.index("--badge") + 1]) for f in frames]
     if "--shadow" in opts:
         frames = [shadow(f) for f in frames]
     write_xcursor(out, frames, nominal)

@@ -1,0 +1,24 @@
+# New Folder and Wxyz dropped together onto two other icons, then two dragged partly off the bottom:
+# each icon takes the cell nearest it, or the next after the icon above.
+include desktop
+both click 120 20
+sleep 0.6
+both click 120 100 --ctrl
+sleep 0.6
+both drag 138 18 74 342
+sleep 1
+both click 700 500
+sleep 0.5
+both click 40 506
+sleep 0.6
+both click 40 425 --ctrl
+sleep 0.6
+both drag 58 423 474 504
+sleep 1
+both click 700 500
+both move 500 300
+sleep 0.5
+diff icons 0 0 800 570
+undo vm drag 125 100 45 100
+undo sleep 0.5
+include desktop-keys

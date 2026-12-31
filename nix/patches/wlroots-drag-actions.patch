@@ -1,0 +1,150 @@
+Let the keyboard choose what a drag does, and Escape cancel it, as on Windows
+
+Ctrl copies, Shift moves, and both or Alt link: wlroots had this as a TODO. The protocol has no
+action for a link, so the source's "ask" stands for one, which leaves what's done to the
+destination. Modifiers go on to the focused client, which had none of them during a drag.
+
+The data source says when its destination has answered (events.accept) and when the action has
+changed (events.dnd_action), for labwc to show the cursor (compositor/labwc/patches/dnd.patch).
+
+Against wlroots 0.20.2. Like wlroots, this patch is licensed MIT.
+
+diff --git a/include/wlr/types/wlr_data_device.h b/include/wlr/types/wlr_data_device.h
+index c36b1a5..5290aea 100644
+--- a/include/wlr/types/wlr_data_device.h
++++ b/include/wlr/types/wlr_data_device.h
+@@ -80,6 +80,8 @@ struct wlr_data_source {
+ 
+ 	struct {
+ 		struct wl_signal destroy;
++		struct wl_signal accept; // the destination accepted or refused, see accepted
++		struct wl_signal dnd_action; // current_dnd_action changed
+ 	} events;
+ };
+ 
+diff --git a/types/data_device/wlr_data_source.c b/types/data_device/wlr_data_source.c
+index 64b73c5..ec7268d 100644
+--- a/types/data_device/wlr_data_source.c
++++ b/types/data_device/wlr_data_source.c
+@@ -19,6 +19,8 @@ void wlr_data_source_init(struct wlr_data_source *source,
+ 	};
+ 	wl_array_init(&source->mime_types);
+ 	wl_signal_init(&source->events.destroy);
++	wl_signal_init(&source->events.accept);
++	wl_signal_init(&source->events.dnd_action);
+ }
+ 
+ void wlr_data_source_send(struct wlr_data_source *source, const char *mime_type,
+@@ -32,6 +34,7 @@ void wlr_data_source_accept(struct wlr_data_source *source, uint32_t serial,
+ 	if (source->impl->accept) {
+ 		source->impl->accept(source, serial, mime_type);
+ 	}
++	wl_signal_emit_mutable(&source->events.accept, source);
+ }
+ 
+ void wlr_data_source_destroy(struct wlr_data_source *source) {
+@@ -42,6 +45,8 @@ void wlr_data_source_destroy(struct wlr_data_source *source) {
+ 	wl_signal_emit_mutable(&source->events.destroy, source);
+ 
+ 	assert(wl_list_empty(&source->events.destroy.listener_list));
++	assert(wl_list_empty(&source->events.accept.listener_list));
++	assert(wl_list_empty(&source->events.dnd_action.listener_list));
+ 
+ 	char **p;
+ 	wl_array_for_each(p, &source->mime_types) {
+@@ -74,6 +79,7 @@ void wlr_data_source_dnd_action(struct wlr_data_source *source,
+ 	if (source->impl->dnd_action) {
+ 		source->impl->dnd_action(source, action);
+ 	}
++	wl_signal_emit_mutable(&source->events.dnd_action, source);
+ }
+ 
+ 
+diff --git a/types/data_device/wlr_drag.c b/types/data_device/wlr_drag.c
+index df706ca..846aab6 100644
+--- a/types/data_device/wlr_drag.c
++++ b/types/data_device/wlr_drag.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include <linux/input-event-codes.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <strings.h>
+@@ -6,6 +7,7 @@
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_compositor.h>
+ #include <wlr/types/wlr_data_device.h>
++#include <wlr/types/wlr_keyboard.h>
+ #include <wlr/types/wlr_seat.h>
+ #include <wlr/util/log.h>
+ #include "types/wlr_data_device.h"
+@@ -363,14 +365,56 @@ static void drag_handle_keyboard_clear_focus(struct wlr_seat_keyboard_grab *grab
+ 
+ static void drag_handle_keyboard_key(struct wlr_seat_keyboard_grab *grab,
+ 		uint32_t time, uint32_t key, uint32_t state) {
+-	// no keyboard input during drags
++	// no keyboard input during drags, but Escape cancels them
++	struct wlr_drag *drag = grab->data;
++	if (key != KEY_ESC || state != WL_KEYBOARD_KEY_STATE_PRESSED || drag->dropped) {
++		return;
++	}
++	if (drag->source && drag->source->impl->dnd_finish) {
++		// This will end the grab and free `drag`
++		wlr_data_source_destroy(drag->source);
++	} else {
++		drag_destroy(drag);
++	}
++}
++
++// As Windows: Ctrl copies, Shift moves, both or Alt link. The protocol has no action for a link,
++// so it's "ask", which leaves the rest to the destination; or "copy", if the source has no "ask".
++// Ctrl links what can't be copied.
++static void drag_update_modifiers(struct wlr_drag *drag) {
++	struct wlr_data_source *source = drag->source;
++	struct wlr_keyboard *keyboard = drag->seat->keyboard_state.keyboard;
++	if (!source || source->actions < 0 || !keyboard || drag->dropped) {
++		return;
++	}
++
++	uint32_t modifiers = wlr_keyboard_get_modifiers(keyboard);
++	bool ctrl = modifiers & WLR_MODIFIER_CTRL, shift = modifiers & WLR_MODIFIER_SHIFT;
++	uint32_t action = WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
++	if ((modifiers & WLR_MODIFIER_ALT) || (ctrl && shift)) {
++		action = source->actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK ?
++			WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK : WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
++	} else if (ctrl) {
++		action = source->actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY ?
++			WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY : WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK;
++	} else if (shift) {
++		action = WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
++	}
++	source->compositor_action = action;
++
++	struct wlr_data_offer *offer;
++	wl_list_for_each(offer, &drag->seat->drag_offers, link) {
++		if (offer->source == source) {
++			data_offer_update_action(offer);
++		}
++	}
+ }
+ 
+ static void drag_handle_keyboard_modifiers(struct wlr_seat_keyboard_grab *grab,
+ 		const struct wlr_keyboard_modifiers *modifiers) {
+-	//struct wlr_keyboard *keyboard = grab->seat->keyboard_state.keyboard;
+-	// TODO change the dnd action based on what modifier is pressed on the
+-	// keyboard
++	drag_update_modifiers(grab->data);
++	// The focused client can go by them too, as when it's where things are dropped.
++	wlr_seat_keyboard_send_modifiers(grab->seat, modifiers);
+ }
+ 
+ static void drag_handle_keyboard_cancel(struct wlr_seat_keyboard_grab *grab) {
+@@ -535,6 +579,8 @@ void wlr_seat_start_drag(struct wlr_seat *seat, struct wlr_drag *drag,
+ 		wl_signal_add(&drag->source->events.destroy, &seat->drag_source_destroy);
+ 	}
+ 
++	drag_update_modifiers(drag);
++
+ 	wl_signal_emit_mutable(&seat->events.start_drag, drag);
+ }
+ 

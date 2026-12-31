@@ -55,8 +55,15 @@ use crate::zip_folder;
 
 /// What our own drags carry, so the desktop takes only those.
 const ICON_MIME: &str = "application/x-winxp-desktop-icon";
-/// XP draws the dragged icon at two thirds opacity.
+/// XP draws the dragged icons at two thirds opacity,
 const DRAG_ALPHA: f64 = 170.0 / 255.0;
+/// or, if they're wider or higher than this (160px doesn't fade, 215px does), fading out from the
+/// pointer:
+const DRAG_SOLID: i32 = 200;
+/// this much of each side of the image,
+const DRAG_SIZE: i32 = 300;
+/// from this much of that opacity, as fitted to its screen.
+const DRAG_FADE: f64 = 0.7;
 /// The desktop's colour where there is no wallpaper: XP's default.
 const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
 
@@ -190,9 +197,8 @@ struct State {
     /// Whether the focus rectangle shows: from the first key pressed on the desktop on, as XP's
     /// list view shows it once the keyboard is used (even Ctrl alone), until Explorer restarts.
     cues: bool,
-    /// One of several selected icons, pressed without Ctrl or Shift: let go without dragging,
-    /// it alone is selected.
-    pending: Option<usize>,
+    /// What letting go of a selected icon does to the selection, unless it was dragged.
+    pending: Option<Pending>,
     band: Option<Band>,
     /// The wallpaper as the desktop shows it, at its size.
     wallpaper: Option<cairo::ImageSurface>,
@@ -200,8 +206,10 @@ struct State {
     grid: Option<Grid>,
     /// Each icon's cell, by its key: the shown icons', and on startup the saved ones.
     cells: HashMap<String, Cell>,
-    /// The icon being dragged (with the other selected ones), and where the drag started.
-    drag: Option<(usize, (f64, f64))>,
+    /// What's dragged over the desktop, or from it.
+    drag: Option<Dragged>,
+    /// Whether dropping it where it is would copy it, unless a key says otherwise.
+    copies: bool,
     /// The icon a drag would drop into, lit as XP's drop target.
     hover: Option<usize>,
     /// The URIs of the files cut to the clipboard, whose icons show faded.
@@ -221,6 +229,14 @@ struct State {
     _monitors: Vec<gio::FileMonitor>,
     /// Kept, as a new one knows the drives only after a while.
     _drives: Option<gio::VolumeMonitor>,
+}
+
+/// What a press on a selected icon does once let go.
+enum Pending {
+    /// It alone is selected.
+    Only(usize),
+    /// Pressed with Ctrl, it's selected no more.
+    Unselect(usize),
 }
 
 /// An icon being renamed, by its key, and the rename box's rectangle, now and as it opened.
@@ -450,12 +466,16 @@ pub fn build(app: &gtk::Application) {
             match hit {
                 Some(i) if shift => s.select_range(i, ctrl),
                 Some(i) if ctrl => {
-                    s.toggle(i);
+                    if s.selected.contains(&i) {
+                        s.pending = Some(Pending::Unselect(i));
+                    } else {
+                        s.selected.insert(i);
+                    }
                     s.anchor = Some(i);
                 }
                 Some(i) => {
                     if s.selected.contains(&i) {
-                        s.pending = Some(i);
+                        s.pending = Some(Pending::Only(i));
                     } else {
                         s.selected = BTreeSet::from([i]);
                     }
@@ -481,8 +501,13 @@ pub fn build(app: &gtk::Application) {
         let edit = edit.clone();
         move |_, _, _, _| {
             let mut s = state.borrow_mut();
-            if let Some(i) = s.pending.take() {
-                s.selected = BTreeSet::from([i]);
+            if let Some(pending) = s.pending.take() {
+                match pending {
+                    Pending::Only(i) => s.selected = BTreeSet::from([i]),
+                    Pending::Unselect(i) => {
+                        s.selected.remove(&i);
+                    }
+                }
                 area.queue_draw();
             }
             // Renamed once a double-click can no longer follow.
@@ -1374,12 +1399,7 @@ fn place_new(
     let key = file.basename()?.to_string_lossy().into_owned();
     reload(area, state);
     let &i = select_named(state, std::iter::once(&key)).first()?;
-    if let (Some(grid), false) = (state.grid, state.auto_arrange) {
-        let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-        let to = grid.snap(at.0 as i32, at.1 as i32);
-        desktop_grid::paste_several(grid, &mut cells, &[(i, to)]);
-        set_cells(state, &cells);
-    }
+    settle(state, &[(i, (at.0 as i32, at.1 as i32))], &[i]);
     area.queue_draw();
     Some(i)
 }
@@ -2033,13 +2053,15 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
     let key = |i: usize| state.items[i].key.clone();
     let selected: Vec<String> = state.selected.iter().map(|&i| key(i)).collect();
     let (focused, anchor) = (state.focused.map(key), state.anchor.map(key));
-    let drag = state.drag.map(|(i, at)| (key(i), at));
     state.items = items();
     let index = |k: &String| state.items.iter().position(|i| &i.key == k);
     state.selected = selected.iter().filter_map(index).collect();
     state.focused = focused.as_ref().and_then(index);
     state.anchor = anchor.as_ref().and_then(index);
-    state.drag = drag.and_then(|(k, at)| Some((index(&k)?, at)));
+    if state.selected.is_empty() {
+        // The icons dragged are gone.
+        state.drag.take_if(|drag| drag.from.is_some());
+    }
     state.pending = None;
     state.hover = None;
     if let Some(band) = state.band.as_mut() {
@@ -2542,34 +2564,55 @@ fn hit(state: &State, x: f64, y: f64) -> Option<usize> {
     focused.or_else(|| state.placed.iter().position(|p| p.hit(x, y, false)))
 }
 
+/// The icons being dragged, or another program's files.
+struct Dragged {
+    /// Where our own drag, of the selected icons, started.
+    from: Option<(f64, f64)>,
+    /// Another program's files, once they're known.
+    files: Vec<gio::File>,
+}
+
+/// What a drop would do, as the actions it could and the one it does unless Ctrl, Shift or Alt says
+/// otherwise. ASK is a link: Wayland has no action for one (compositor/labwc/patches/dnd.patch).
+type Offered = (gdk::DragAction, gdk::DragAction);
+
+const NOTHING: Offered = (gdk::DragAction::empty(), gdk::DragAction::empty());
+const LINK: gdk::DragAction = gdk::DragAction::ASK;
+const ANYTHING: gdk::DragAction = gdk::DragAction::MOVE
+    .union(gdk::DragAction::COPY)
+    .union(LINK);
+
 /// Let icons be dragged, with the others selected. GTK starts a drag once the pointer passes
-/// the session's drag-threshold, XP's, and shows the icons as XP does; the desktop takes only
-/// its own icons.
+/// the session's drag-threshold, XP's, and shows the icons as XP does. The desktop takes its own
+/// icons, and other programs' files.
 fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     let source = gtk::DragSource::new();
-    source.set_actions(gdk::DragAction::MOVE);
     source.connect_prepare({
         let state = state.clone();
         move |source, x, y| {
             let area = source.widget().and_downcast::<gtk::DrawingArea>()?;
             let mut s = state.borrow_mut();
-            // Ctrl+pressing a selected icon unselected it: nothing to drag.
-            let i = hit(&s, x, y).filter(|i| s.selected.contains(i))?;
+            hit(&s, x, y).filter(|i| s.selected.contains(i))?;
             s.pending = None;
             s.click_rename = None;
-            match drag_image(&area, &s) {
+            match drag_image(&area, &s, (x as i32, y as i32)) {
                 Ok((image, (ox, oy))) => {
                     source.set_icon(Some(&image), x as i32 - ox, y as i32 - oy);
                 }
                 Err(e) => log!("cannot draw the dragged icons: {e}"),
             }
-            s.drag = Some((i, (x, y)));
+            s.drag = Some(Dragged {
+                from: Some((x, y)),
+                files: Vec::new(),
+            });
+            // XP's own icons can't be copied.
+            source.set_actions(if own_dragged(&s) {
+                gdk::DragAction::MOVE | LINK
+            } else {
+                ANYTHING
+            });
             let own = gdk::ContentProvider::for_bytes(ICON_MIME, &glib::Bytes::from_static(&[]));
-            let files: Vec<gio::File> = s
-                .selected
-                .iter()
-                .filter_map(|&j| s.items[j].file.clone())
-                .collect();
+            let files = selected_files(&s);
             Some(if files.is_empty() {
                 own
             } else {
@@ -2593,32 +2636,60 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     });
     area.add_controller(source);
 
-    let target = gtk::DropTargetAsync::new(
-        Some(gdk::ContentFormats::new(&[ICON_MIME])),
-        gdk::DragAction::MOVE,
-    );
+    let formats = gdk::ContentFormats::new(&[ICON_MIME])
+        .union(&gdk::ContentFormats::for_type(gdk::FileList::static_type()));
+    let target = gtk::DropTargetAsync::new(Some(formats), ANYTHING);
     let motion = {
         let state = state.clone();
         move |target: &gtk::DropTargetAsync, _: &gdk::Drop, x: f64, y: f64| {
             let mut s = state.borrow_mut();
             let hover = drop_target(&s, x, y);
             let mark = insert_mark(&s, x, y);
+            if hover != s.hover {
+                s.copies = copies(&s, hover);
+            }
             if (hover, mark) != (s.hover, s.mark) {
                 (s.hover, s.mark) = (hover, mark);
                 if let Some(area) = target.widget() {
                     area.queue_draw();
                 }
             }
-            gdk::DragAction::MOVE
+            let (could, does) = offered(&s, hover, keys_held(target));
+            target.set_actions(could);
+            does
         }
     };
-    target.connect_drag_enter(motion.clone());
+    target.connect_drag_enter({
+        let state = state.clone();
+        let motion = motion.clone();
+        move |target, drop, x, y| {
+            if drop.drag().is_none() {
+                let files = read_dragged(drop.clone());
+                state.borrow_mut().drag = None;
+                let state = state.clone();
+                glib::spawn_future_local(async move {
+                    let files = files.await;
+                    let mut s = state.borrow_mut();
+                    if !files.is_empty() && s.drag.is_none() {
+                        s.drag = Some(Dragged { from: None, files });
+                        s.copies = copies(&s, None);
+                    }
+                });
+            }
+            motion(target, drop, x, y)
+        }
+    });
     target.connect_drag_motion(motion);
     target.connect_drag_leave({
         let state = state.clone();
-        move |target, _| {
+        move |target, drop| {
+            // GTK lets the next drag in only if it can do one of these.
+            target.set_actions(ANYTHING);
             let mut s = state.borrow_mut();
             (s.hover, s.mark) = (None, None);
+            if drop.drag().is_none() {
+                s.drag = None;
+            }
             if let Some(area) = target.widget() {
                 area.queue_draw();
             }
@@ -2627,27 +2698,167 @@ fn add_drag(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
     target.connect_drop({
         let state = state.clone();
         move |target, drop, x, y| {
+            target.set_actions(ANYTHING);
             let area = target.widget().and_downcast::<gtk::DrawingArea>();
-            let own = drop.drag().is_some() && state.borrow().drag.is_some();
-            if let (true, Some(area)) = (own, area) {
-                dropped(&area, &mut state.borrow_mut(), x, y);
-                drop.finish(gdk::DragAction::MOVE);
-                true
-            } else {
+            let (Some(area), true) = (area, state.borrow().drag.is_some()) else {
                 drop.finish(gdk::DragAction::empty());
-                false
+                return false;
+            };
+            let action = {
+                let s = state.borrow();
+                let keys = keys_held(target);
+                chosen(offered(&s, drop_target(&s, x, y), keys), keys)
+            };
+            // Another program might not let its files be moved.
+            let action = match action {
+                gdk::DragAction::MOVE if !drop.actions().contains(gdk::DragAction::MOVE) => {
+                    gdk::DragAction::COPY
+                }
+                action => action,
+            };
+            dropped(&area, &state, (x, y), action);
+            // The files are moved here: a source told so might delete them itself.
+            drop.finish(if drop.actions().contains(gdk::DragAction::COPY) {
+                gdk::DragAction::COPY
+            } else {
+                gdk::DragAction::MOVE
+            });
+            let mut s = state.borrow_mut();
+            (s.hover, s.mark) = (None, None);
+            if drop.drag().is_none() {
+                s.drag = None;
             }
+            true
         }
     });
     area.add_controller(target);
 }
 
+/// The files another program drags, none if any isn't one, such as a web page.
+async fn read_dragged(drop: gdk::Drop) -> Vec<gio::File> {
+    let read = drop.read_value_future(gdk::FileList::static_type(), glib::Priority::DEFAULT);
+    let files = match read.await.map(|value| value.get::<gdk::FileList>()) {
+        Ok(Ok(list)) => list.files(),
+        Ok(Err(_)) => return Vec::new(),
+        Err(e) => {
+            log!("cannot read what is dragged: {e}");
+            return Vec::new();
+        }
+    };
+    if files.iter().all(|file| file.path().is_some()) {
+        files
+    } else {
+        Vec::new()
+    }
+}
+
+/// The keys that say what a drop does.
+fn keys_held(target: &impl IsA<gtk::EventController>) -> gdk::ModifierType {
+    let held = target
+        .widget()
+        .and_then(|widget| widget.display().default_seat())
+        .and_then(|seat| seat.keyboard())
+        .map_or(gdk::ModifierType::empty(), |keyboard| {
+            keyboard.modifier_state()
+        });
+    held & (gdk::ModifierType::CONTROL_MASK
+        | gdk::ModifierType::SHIFT_MASK
+        | gdk::ModifierType::ALT_MASK)
+}
+
+/// Whether the keys held make a drop a link.
+fn links(keys: gdk::ModifierType) -> bool {
+    keys.contains(gdk::ModifierType::ALT_MASK)
+        || keys.contains(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK)
+}
+
+/// What a drop does with keys held, as labwc chooses its cursor. GTK's drop doesn't say when it's
+/// to ask.
+fn chosen((could, does): Offered, keys: gdk::ModifierType) -> gdk::DragAction {
+    let wanted = if links(keys) {
+        LINK
+    } else if keys.contains(gdk::ModifierType::CONTROL_MASK) {
+        gdk::DragAction::COPY
+    } else if keys.contains(gdk::ModifierType::SHIFT_MASK) {
+        gdk::DragAction::MOVE
+    } else {
+        does
+    };
+    if could.contains(wanted) { wanted } else { does }
+}
+
+/// Whether an icon of XP's own is among those dragged.
+fn own_dragged(state: &State) -> bool {
+    state.drag.as_ref().is_some_and(|d| d.from.is_some())
+        && state
+            .selected
+            .iter()
+            .any(|&i| state.items[i].file.is_none())
+}
+
+/// The selected icons' files, in XP's order.
+fn selected_files(state: &State) -> Vec<gio::File> {
+    in_order(state)
+        .into_iter()
+        .filter_map(|i| state.items[i].file.clone())
+        .collect()
+}
+
+fn dragged_files(state: &State) -> Vec<gio::File> {
+    match &state.drag {
+        Some(Dragged { from: None, files }) => files.clone(),
+        Some(_) => selected_files(state),
+        None => Vec::new(),
+    }
+}
+
+/// Whether files dropped on the icon `hover`, or the desktop, are copied: as XP does, between
+/// drives.
+fn copies(state: &State, hover: Option<usize>) -> bool {
+    let dir = match hover.map(|i| &state.items[i].target) {
+        None => desktop_dir(),
+        Some(Some(Target::Folder(dir))) => dir.clone(),
+        Some(_) => return false,
+    };
+    dragged_files(state)
+        .first()
+        .is_some_and(|file| file_ops::other_drive(file, &dir))
+}
+
+/// What a drop on the icon `hover`, or the desktop, would do, as XP's cursors show it. XP's own
+/// icons move on the desktop unless a key is held; otherwise they're linked.
+fn offered(state: &State, hover: Option<usize>, keys: gdk::ModifierType) -> Offered {
+    use gdk::DragAction as Action;
+    let does = if state.copies {
+        Action::COPY
+    } else {
+        Action::MOVE
+    };
+    let own = own_dragged(state);
+    match hover.map(|i| &state.items[i].target) {
+        _ if state.drag.is_none() => NOTHING,
+        None if own && keys.is_empty() => (Action::MOVE | LINK, Action::MOVE),
+        None | Some(Some(Target::Folder(_))) if own => (LINK, LINK),
+        None | Some(Some(Target::Folder(_))) => (ANYTHING, does),
+        Some(Some(Target::Trash)) => (Action::MOVE, Action::MOVE),
+        Some(Some(Target::Program(_))) if own => NOTHING,
+        // Another program might not let its files be moved.
+        Some(Some(Target::Program(_))) if state.drag.as_ref().is_some_and(|d| d.from.is_none()) => {
+            (Action::MOVE | Action::COPY, Action::MOVE)
+        }
+        Some(Some(Target::Program(_))) => (Action::MOVE, Action::MOVE),
+        Some(_) => NOTHING,
+    }
+}
+
 /// The selected icons as XP draws them under the pointer, each where it is on the desktop:
 /// their labels selected, their icons not, the focus rectangle if it shows, at two thirds
-/// opacity. With the image, where its top-left corner is on the desktop.
+/// opacity; a big image is cut to a square around the pointer, at `at`, and fades from there
+/// towards its edges. With the image, where its top-left corner is on the desktop.
 fn drag_image(
     area: &gtk::DrawingArea,
     state: &State,
+    at: (i32, i32),
 ) -> Result<(gdk::MemoryTexture, (i32, i32)), cairo::Error> {
     let look = |i| Look {
         full: state.focused == Some(i),
@@ -2662,6 +2873,14 @@ fn drag_image(
     for &i in &state.selected {
         let (l, t, r, b) = bounds(i);
         (x0, y0, x1, y1) = (x0.min(l), y0.min(t), x1.max(r), y1.max(b));
+    }
+    let fades = x1 - x0 > DRAG_SOLID || y1 - y0 > DRAG_SOLID;
+    if fades {
+        let cut = |from: i32, to: i32, at: i32| {
+            let start = (at - DRAG_SIZE / 2).min(to - DRAG_SIZE).max(from);
+            (start, to.min(start + DRAG_SIZE))
+        };
+        ((x0, x1), (y0, y1)) = (cut(x0, x1, at.0), cut(y0, y1, at.1));
     }
     let (width, height) = ((x1 - x0).max(1), (y1 - y0).max(1));
     let drawn = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
@@ -2680,13 +2899,30 @@ fn drag_image(
             desktop_icon::focus_rect(&cr, state.placed[i].label_rect(true))?;
         }
     }
-    let image = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
+    let mut image = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;
     {
         let cr = cairo::Context::new(&image)?;
         cr.set_source_surface(&drawn, 0.0, 0.0)?;
         cr.paint_with_alpha(DRAG_ALPHA)?;
     }
     let stride = image.stride() as usize;
+    if fades {
+        // Linearly across and down, to nothing as far as the edge furthest from the pointer.
+        let ramp = |v: i32, at: i32, size: i32| {
+            let reach = at.max(size - at).max(1);
+            1.0 - f64::from((v - at).abs()) / f64::from(reach)
+        };
+        let mut data = image.data().map_err(|_| cairo::Error::SurfaceFinished)?;
+        for (y, row) in (0..height).zip(data.chunks_exact_mut(stride)) {
+            let down = DRAG_FADE * ramp(y, at.1 - y0, height);
+            for (x, pixel) in (0..width).zip(row.as_chunks_mut::<4>().0) {
+                let left = down * ramp(x, at.0 - x0, width);
+                for channel in pixel {
+                    *channel = (f64::from(*channel) * left).round() as u8;
+                }
+            }
+        }
+    }
     let data = image
         .take_data()
         .map_err(|_| cairo::Error::SurfaceFinished)?;
@@ -2708,64 +2944,154 @@ fn drag_image(
 /// The icon at `x`,`y` that dragged ones would go into, or that XP lights though it takes
 /// nothing: XP's own, a folder's or a shortcut's, not one of those dragged.
 fn drop_target(state: &State, x: f64, y: f64) -> Option<usize> {
-    state.drag?;
-    hit(state, x, y).filter(|&i| !state.selected.contains(&i) && state.items[i].target.is_some())
+    let ours = state.drag.as_ref()?.from.is_some();
+    hit(state, x, y)
+        .filter(|&i| !(ours && state.selected.contains(&i)) && state.items[i].target.is_some())
 }
 
-/// The dragged icons dropped on the desktop at `x`,`y`: into the icon there, or moved by as
-/// much as the pointer moved, the dragged one into the nearest cell.
-fn dropped(area: &gtk::DrawingArea, state: &mut State, x: f64, y: f64) {
-    let (Some((i, (from_x, from_y))), Some(grid)) = (state.drag, state.grid) else {
+/// What's dragged, dropped on the desktop at `at`: into the icon there, or on the desktop itself,
+/// where icons go as far as the pointer went.
+fn dropped(
+    area: &gtk::DrawingArea,
+    state: &Rc<RefCell<State>>,
+    at: (f64, f64),
+    action: gdk::DragAction,
+) {
+    // From another program's window, whose title bar XP then draws inactive.
+    if let Some(window) = area.root().and_downcast::<gtk::Window>()
+        && !window.is_active()
+    {
+        message_box::give_keyboard(&window);
+    }
+    let mut s = state.borrow_mut();
+    if let Some(t) = drop_target(&s, at.0, at.1) {
+        dropped_into(area, &s, t, action);
+        return;
+    }
+    let Some(drag) = &s.drag else {
         return;
     };
-    if let Some(t) = drop_target(state, x, y) {
-        let files: Vec<gio::File> = in_order(state)
+    let places: Vec<(i32, i32)> = match drag.from {
+        Some(from) => {
+            let by = |to: f64, from: f64| (to - from).round() as i32;
+            let (dx, dy) = (by(at.0, from.0), by(at.1, from.1));
+            let place = |i: usize| (s.placed[i].x + dx, s.placed[i].y + dy);
+            in_order(&s).into_iter().map(place).collect()
+        }
+        // Where the other program's icon was held isn't known: as if by its middle.
+        None => {
+            let first = (
+                at.0 as i32 - ICON_X - ICON_SIZE / 2,
+                at.1 as i32 - ICON_Y - ICON_SIZE / 2,
+            );
+            spaced(&vec![None; drag.files.len()], first)
+        }
+    };
+    let ours = drag.from.is_some();
+    let (link, from) = match action {
+        gdk::DragAction::MOVE if ours => {
+            move_icons(area, &mut s, &places, at);
+            return;
+        }
+        LINK if ours => (true, sources(&s)),
+        LINK => (true, drag.files.iter().cloned().map(Source::File).collect()),
+        _ => (false, Vec::new()),
+    };
+    if link {
+        let made = make_shortcuts(area, &from, &desktop_dir(), Naming::ShortcutTo);
+        let made: Vec<_> = made
             .into_iter()
-            .filter_map(|j| state.items[j].file.clone())
+            .map(|(i, name)| (places[i], name))
             .collect();
-        // With one of XP's own icons among them, XP makes shortcuts to them all.
-        let link = files.len() < state.selected.len();
-        let job = match (&state.items[t].target, files.first()) {
-            (Some(Target::Folder(dir)), _) if link => {
-                let sources = sources(state);
-                make_shortcuts(area, &sources, dir, Naming::Plain);
-                return;
-            }
-            (Some(Target::Program(app)), Some(_)) => {
-                crate::usage::open_with(app, &files);
-                return;
-            }
-            (Some(Target::Trash), Some(_)) => Job::Recycle,
-            // As XP does, between drives.
-            (Some(Target::Folder(dir)), Some(file)) if file_ops::other_drive(file, dir) => {
-                Job::Copy(dir.clone())
-            }
-            (Some(Target::Folder(dir)), Some(_)) => Job::Move(dir.clone()),
-            _ => return,
-        };
-        run_job(area, files, job);
+        place_at(area, &mut s, &made, true);
         return;
     }
-    let moved: Vec<usize> = state.selected.iter().copied().collect();
+    let files = dragged_files(&s);
+    let job = if action == gdk::DragAction::MOVE {
+        Job::Move(desktop_dir())
+    } else {
+        Job::Copy(desktop_dir())
+    };
+    let Some(window) = area.root().and_downcast::<gtk::Window>() else {
+        return;
+    };
+    let (area, state) = (area.clone(), state.clone());
+    glib::spawn_future_local(async move {
+        let done = file_ops::run(&window, files, job, Instant::now()).await;
+        let done: Vec<_> = done
+            .into_iter()
+            .map(|(i, name)| (places[i], name))
+            .collect();
+        place_at(&area, &mut state.borrow_mut(), &done, true);
+    });
+}
+
+/// What's dragged, dropped into icon `t`.
+fn dropped_into(area: &gtk::DrawingArea, state: &State, t: usize, action: gdk::DragAction) {
+    let files = dragged_files(state);
+    let own = own_dragged(state);
+    let job = match &state.items[t].target {
+        // XP names links to its own icons, and those with them, as they are.
+        Some(Target::Folder(dir)) if own => {
+            make_shortcuts(area, &sources(state), dir, Naming::Plain);
+            return;
+        }
+        Some(Target::Folder(dir)) if action == LINK => {
+            let sources: Vec<Source> = files.into_iter().map(Source::File).collect();
+            make_shortcuts(area, &sources, dir, Naming::ShortcutTo);
+            return;
+        }
+        Some(Target::Program(app)) if !own => {
+            crate::usage::open_with(app, &files);
+            return;
+        }
+        Some(Target::Folder(dir)) if action == gdk::DragAction::COPY => Job::Copy(dir.clone()),
+        Some(Target::Folder(dir)) => Job::Move(dir.clone()),
+        Some(Target::Trash) if !files.is_empty() => Job::Recycle,
+        _ => return,
+    };
+    run_job(area, files, job);
+}
+
+/// Move the selected icons to `places`, those of `in_order`; or with Auto Arrange on, to the insert
+/// mark at `at`.
+fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)], at: (f64, f64)) {
     if state.auto_arrange {
+        let Some(grid) = state.grid else {
+            return;
+        };
+        let moved: Vec<usize> = state.selected.iter().copied().collect();
         let cells: Vec<Cell> = state.placed.iter().map(cell_of).collect();
-        if let Some(cells) =
-            insertion(state, x, y).and_then(|at| desktop_grid::insert(grid, &cells, &moved, at))
+        if let Some(cells) = insertion(state, at.0, at.1)
+            .and_then(|at| desktop_grid::insert(grid, &cells, &moved, at))
         {
             set_cells(state, &cells);
-            area.queue_draw();
         }
-        return;
+    } else {
+        let moved: Vec<_> = in_order(state)
+            .into_iter()
+            .zip(places.iter().copied())
+            .collect();
+        settle(state, &moved, &[]);
     }
-    let p = &state.placed[i];
-    let to = grid.snap(
-        p.x + (x - from_x).round() as i32,
-        p.y + (y - from_y).round() as i32,
-    );
-    let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-    desktop_grid::drop_several(grid, &mut cells, &moved, i, to);
-    set_cells(state, &cells);
     area.queue_draw();
+}
+
+/// Put icons with their top-left corners at places, `new` ones last in the list, where they push
+/// others on as XP's do.
+fn settle(state: &mut State, icons: &[(usize, (i32, i32))], new: &[usize]) {
+    let (Some(grid), false) = (state.grid, state.auto_arrange) else {
+        return;
+    };
+    let mut at: Vec<(i32, i32)> = state
+        .items
+        .iter()
+        .map(|it| desktop_grid::origin(state.cells[&it.key]))
+        .collect();
+    for &(i, place) in icons {
+        at[i] = place;
+    }
+    set_cells(state, &desktop_grid::settle(grid, &at, new));
 }
 
 fn cell_of(p: &Placed) -> Cell {
@@ -2800,7 +3126,7 @@ fn insert_mark(state: &State, x: f64, y: f64) -> Option<(i32, i32)> {
         return None;
     }
     let grid = state.grid?;
-    state.drag?;
+    state.drag.as_ref()?.from?;
     let at = insertion(state, x, y)?;
     let cells: Vec<Cell> = state.placed.iter().map(cell_of).collect();
     let moved: Vec<usize> = state.selected.iter().copied().collect();
@@ -2896,7 +3222,10 @@ fn paste(
         let moved = !stay.is_empty();
         let mut pasted: Vec<(Option<Cell>, String)> = stay
             .iter()
-            .filter_map(|file| Some((None, file.basename()?.to_string_lossy().into_owned())))
+            .filter_map(|file| {
+                let name = file.basename()?.to_string_lossy().into_owned();
+                Some((cell_on_desktop(&state.borrow(), file), name))
+            })
             .collect();
         let from: Vec<Option<Cell>> = {
             let s = state.borrow();
@@ -2912,21 +3241,10 @@ fn paste(
         let (true, Some(at)) = (here, at) else {
             return;
         };
-        let mut s = state.borrow_mut();
-        if !moved {
-            place_pasted(&area, &mut s, &pasted, at);
-            return;
-        }
-        // Icons that only move go as those dragged together do.
-        reload(&area, &mut s);
-        let pasted = select_named(&mut s, pasted.iter().map(|(_, name)| name));
-        if let (Some(grid), Some(&first), false) = (s.grid, pasted.first(), s.auto_arrange) {
-            let to = grid.snap(at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
-            let mut cells: Vec<Cell> = s.items.iter().map(|it| s.cells[&it.key]).collect();
-            desktop_grid::drop_several(grid, &mut cells, &pasted, first, to);
-            set_cells(&mut s, &cells);
-        }
-        area.queue_draw();
+        let first = (at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
+        let (cells, names): (Vec<_>, Vec<_>) = pasted.into_iter().unzip();
+        let pasted: Vec<_> = spaced(&cells, first).into_iter().zip(names).collect();
+        place_at(&area, &mut state.borrow_mut(), &pasted, !moved);
     });
 }
 
@@ -2957,41 +3275,41 @@ fn put_last<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) {
     }
 }
 
-/// New icons pasted from the menu opened at `at`, each by the cell of what it's of, if that's on
-/// the desktop too, and its file's name: XP puts the first as if its icon's top-left corner were
-/// at `at`, pushing other icons on, the others as far from it as what they're of were from one
-/// another (no further than the edge), and selects them. From a folder's window without places,
-/// such as its Details, XP puts each a cell right and down from the one before.
-fn place_pasted(
-    area: &gtk::DrawingArea,
-    state: &mut State,
-    pasted: &[(Option<Cell>, String)],
-    at: (f64, f64),
-) {
-    if state.auto_arrange {
-        put_last(state, pasted.iter().map(|(_, name)| name));
+/// Where XP puts icons pasted together, the first's top-left corner at `first`, by the cells of
+/// what they're of: as far from it as those were from one another. From a folder's window without
+/// places, such as its Details, each a cell right and down from the one before.
+fn spaced(from: &[Option<Cell>], first: (i32, i32)) -> Vec<(i32, i32)> {
+    let from: Vec<Cell> = match from.iter().copied().collect() {
+        Some(cells) => cells,
+        None => (0..from.len() as i32).map(|n| (n, n)).collect(),
+    };
+    from.iter()
+        .map(|&(col, row)| {
+            let (dx, dy) = desktop_grid::origin((col - from[0].0, row - from[0].1));
+            (first.0 + dx, first.1 + dy)
+        })
+        .collect()
+}
+
+/// Show the files `icons`, with their top-left corners at their places, pushing others on, and
+/// select them. `new` ones go last with Auto Arrange on.
+fn place_at(area: &gtk::DrawingArea, state: &mut State, icons: &[((i32, i32), String)], new: bool) {
+    if icons.is_empty() {
+        return;
+    }
+    if new && state.auto_arrange {
+        put_last(state, icons.iter().map(|(_, name)| name));
     }
     reload(area, state);
-    let icons = select_named(state, pasted.iter().map(|(_, name)| name));
-    if let (Some(grid), false) = (state.grid, state.auto_arrange) {
-        let to = grid.snap(at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
-        let mut cells: Vec<Cell> = state.items.iter().map(|it| state.cells[&it.key]).collect();
-        let from: Option<Vec<Cell>> = icons
-            .iter()
-            .map(|&i| {
-                let key = &state.items[i].key;
-                pasted.iter().find(|(_, name)| name == key)?.0
-            })
-            .collect();
-        let from = from.unwrap_or_else(|| (0..icons.len() as i32).map(|n| (n, n)).collect());
-        let places: Vec<(usize, Cell)> = icons
-            .iter()
-            .zip(&from)
-            .map(|(&i, &(col, row))| (i, (to.0 + col - from[0].0, to.1 + row - from[0].1)))
-            .collect();
-        desktop_grid::paste_several(grid, &mut cells, &places);
-        set_cells(state, &cells);
-    }
+    let found = select_named(state, icons.iter().map(|(_, name)| name));
+    let places: Vec<(usize, (i32, i32))> = found
+        .iter()
+        .filter_map(|&i| {
+            let (at, _) = icons.iter().find(|(_, name)| *name == state.items[i].key)?;
+            Some((i, *at))
+        })
+        .collect();
+    settle(state, &places, if new { &found } else { &[] });
     area.queue_draw();
 }
 
@@ -3006,7 +3324,7 @@ fn show_in_turn(area: &gtk::DrawingArea, state: &mut State, names: &[String]) {
         }
         for name in names {
             let taken: Vec<Cell> = state.cells.values().copied().collect();
-            if let Some(cell) = grid.first_free(&taken, usize::MAX) {
+            if let Some(cell) = grid.first_free(&taken) {
                 state.cells.insert(name.clone(), cell);
             }
         }
@@ -3121,11 +3439,13 @@ fn paste_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64,
         let sources: Vec<Source> = clip.files.iter().cloned().map(Source::File).collect();
         let made = make_shortcuts(&area, &sources, &desktop_dir(), Naming::ShortcutTo);
         let mut s = state.borrow_mut();
-        let pasted: Vec<(Option<Cell>, String)> = made
+        let (cells, names): (Vec<_>, Vec<_>) = made
             .into_iter()
             .map(|(i, name)| (cell_on_desktop(&s, &clip.files[i]), name))
-            .collect();
-        place_pasted(&area, &mut s, &pasted, at);
+            .unzip();
+        let first = (at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
+        let pasted: Vec<_> = spaced(&cells, first).into_iter().zip(names).collect();
+        place_at(&area, &mut s, &pasted, true);
     });
 }
 

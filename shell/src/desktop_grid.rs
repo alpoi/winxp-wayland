@@ -50,10 +50,10 @@ impl Grid {
         )
     }
 
-    pub fn first_free(&self, cells: &[Cell], except: usize) -> Option<Cell> {
+    pub fn first_free(&self, cells: &[Cell]) -> Option<Cell> {
         (0..self.cols * self.rows)
             .map(|i| self.cell(i))
-            .find(|c| !cells.iter().enumerate().any(|(j, d)| j != except && d == c))
+            .find(|c| !cells.contains(c))
     }
 }
 
@@ -87,100 +87,30 @@ pub fn place(grid: Grid, keys: &[&str], known: &HashMap<String, Cell>) -> Vec<Ce
         .collect()
 }
 
-/// Move icon `moved` to `to`. When another icon is there, of the two the one that came
-/// earlier (down the columns, by where they were) keeps the cell, and the other goes to the
-/// next cell, pushing any icon there on to the one after, until a free cell takes the last.
-fn drop(grid: Grid, cells: &mut [Cell], moved: usize, to: Cell) {
-    let from = cells[moved];
-    if from == to {
-        return;
+/// The cells of icons whose top-left corners are at `at`, some of them just dropped or pasted, the
+/// others in their cells. As XP does, down the columns: each icon goes in the cell nearest it,
+/// off the screen in the one nearest that, or in the next after the icon before it, if that's
+/// further. In a column the higher goes first, by the pixel, and of two as high the one earlier in
+/// the list; `new` ones are last in it. Where that runs past the last cell, icons move back.
+pub fn settle(grid: Grid, at: &[(i32, i32)], new: &[usize]) -> Vec<Cell> {
+    let near: Vec<Cell> = at.iter().map(|&(x, y)| grid.snap(x, y)).collect();
+    let mut order: Vec<usize> = (0..at.len()).collect();
+    order.sort_by_key(|&i| (near[i].0, at[i].1, new.contains(&i), i));
+    let mut indices = Vec::with_capacity(at.len());
+    let mut next = 0;
+    for &i in &order {
+        let index = grid.index(near[i]).max(next);
+        indices.push(index);
+        next = index + 1;
     }
-    let occupant = (0..cells.len()).find(|&j| j != moved && cells[j] == to);
-    cells[moved] = to;
-    let Some(occupant) = occupant else {
-        return;
-    };
-    let mut carried = if grid.index(from) < grid.index(to) {
-        occupant
-    } else {
-        moved
-    };
-    let mut index = grid.index(to);
-    loop {
-        index += 1;
-        if index >= grid.cols * grid.rows {
-            // Past the grid's end: the first free cell, if there is one.
-            if let Some(free) = grid.first_free(cells, carried) {
-                cells[carried] = free;
-            }
-            return;
-        }
-        let cell = grid.cell(index);
-        let next = (0..cells.len()).find(|&j| j != carried && cells[j] == cell);
-        cells[carried] = cell;
-        match next {
-            Some(j) => carried = j,
-            None => return,
-        }
+    let mut cells = vec![(0, 0); at.len()];
+    let mut end = grid.cols * grid.rows;
+    for (&i, index) in order.iter().zip(indices).rev() {
+        // More icons than cells pile up in the first.
+        end = index.min(end - 1).max(0);
+        cells[i] = grid.cell(end);
     }
-}
-
-/// Move the icons `moved` together, as far as the dragged one goes from its cell to `to`.
-/// XP lets the others go off the screen; ours stay on it. Each is dropped as `drop` does,
-/// the one furthest along the way they go first, so they move into each other's cells.
-pub fn drop_several(grid: Grid, cells: &mut [Cell], moved: &[usize], dragged: usize, to: Cell) {
-    let (dc, dr) = (to.0 - cells[dragged].0, to.1 - cells[dragged].1);
-    if (dc, dr) == (0, 0) {
-        return;
-    }
-    let mut order = moved.to_vec();
-    order.sort_by_key(|&j| grid.index(cells[j]));
-    if grid.index(to) > grid.index(cells[dragged]) {
-        order.reverse();
-    }
-    for j in order {
-        let (col, row) = cells[j];
-        let target = (
-            (col + dc).clamp(0, grid.cols - 1),
-            (row + dr).clamp(0, grid.rows - 1),
-        );
-        drop(grid, cells, j, target);
-    }
-}
-
-/// Put new icons in their cells, each pushing others on as one dropped does, those past an edge
-/// at it. Where no cell is free after it, it pushes them back instead. Until its turn, one takes
-/// no cell.
-pub fn paste_several(grid: Grid, cells: &mut [Cell], places: &[(usize, Cell)]) {
-    for &(i, _) in places {
-        cells[i] = (-1, -1);
-    }
-    for &(i, (col, row)) in places {
-        let last = grid.cell(grid.cols * grid.rows - 1);
-        cells[i] = grid.first_free(cells, i).unwrap_or(last);
-        let to = (col.clamp(0, grid.cols - 1), row.clamp(0, grid.rows - 1));
-        let mut after = grid.index(to)..grid.cols * grid.rows;
-        if after.any(|n| !(0..cells.len()).any(|j| j != i && cells[j] == grid.cell(n))) {
-            drop(grid, cells, i, to);
-        } else {
-            push_back(grid, cells, i, to);
-        }
-    }
-}
-
-/// Put icon `new` in the cell `to`, moving the one there to the cell before, and so on until a
-/// free cell takes the last.
-fn push_back(grid: Grid, cells: &mut [Cell], new: usize, to: Cell) {
-    let mut carried = new;
-    for index in (0..=grid.index(to)).rev() {
-        let cell = grid.cell(index);
-        let next = (0..cells.len()).find(|&j| j != carried && j != new && cells[j] == cell);
-        cells[carried] = cell;
-        match next {
-            Some(j) => carried = j,
-            None => return,
-        }
-    }
+    cells
 }
 
 /// The icons in the order Auto Arrange keeps them: by their cells down the columns, as XP
@@ -276,72 +206,137 @@ mod tests {
         );
     }
 
-    /// The desktop as XP had it before each drop, the icons in XP's order: My Documents, My
-    /// Computer, Recycle Bin, A folder, New Folder, Wxyz, note.
+    /// XP's desktop, nine icons in order: seven down the first column, two down the next.
+    const ARRANGED: [Cell; 9] = [
+        (0, 0),
+        (0, 1),
+        (0, 2),
+        (0, 3),
+        (0, 4),
+        (0, 5),
+        (0, 6),
+        (1, 0),
+        (1, 1),
+    ];
+
+    /// `cells` once the icons `moved` are dropped as far as the first goes from its cell to `to`,
+    /// and `dy` pixels below it.
+    fn dropped(cells: &[Cell], moved: &[usize], to: Cell, dy: i32) -> Vec<Cell> {
+        let mut at: Vec<(i32, i32)> = cells.iter().map(|&c| origin(c)).collect();
+        let (from, to) = (at[moved[0]], origin(to));
+        for &i in moved {
+            at[i] = (at[i].0 + to.0 - from.0, at[i].1 + to.1 - from.1 + dy);
+        }
+        settle(GRID, &at, &[])
+    }
+
+    /// `ARRANGED` but for some icons.
+    fn arranged(but: &[(usize, Cell)]) -> Vec<Cell> {
+        let mut cells = ARRANGED.to_vec();
+        for &(i, cell) in but {
+            cells[i] = cell;
+        }
+        cells
+    }
+
     #[test]
-    fn drops_as_xp() {
-        // note from (1,6) onto Wxyz's cell: Wxyz was earlier, so note goes after it.
-        let mut cells = [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 5), (1, 6)];
-        drop(GRID, &mut cells, 6, (0, 5));
+    fn drops_one_as_xp() {
+        // Onto an icon, wherever each was: the one earlier in the list keeps the cell.
+        let cells = arranged(&[(3, (5, 2))]);
         assert_eq!(
-            cells,
-            [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 5), (0, 6)]
+            dropped(&cells, &[3], (1, 0), 0),
+            arranged(&[(3, (1, 0)), (7, (1, 1)), (8, (1, 2))])
         );
-        // Wxyz onto note's cell: Wxyz was earlier, so it takes the cell; note goes on to the
-        // next, the next column's first.
-        drop(GRID, &mut cells, 5, (0, 6));
+        // But a little lower, the one there does; and a little higher, a later one takes it.
         assert_eq!(
-            cells,
-            [(0, 1), (0, 2), (0, 0), (0, 3), (0, 4), (0, 6), (1, 0)]
+            dropped(&cells, &[3], (1, 0), 15),
+            arranged(&[(3, (1, 1)), (8, (1, 2))])
         );
-        // New Folder from (2,4) onto note's cell: note was earlier.
-        cells[4] = (2, 4);
-        drop(GRID, &mut cells, 4, (1, 0));
         assert_eq!(
-            cells,
-            [(0, 1), (0, 2), (0, 0), (0, 3), (1, 1), (0, 6), (1, 0)]
+            dropped(&ARRANGED, &[8], (0, 4), -15),
+            arranged(&[
+                (4, (0, 5)),
+                (5, (0, 6)),
+                (6, (1, 0)),
+                (7, (1, 1)),
+                (8, (0, 4))
+            ])
         );
-        // A folder onto Wxyz's cell: A folder was earlier, and each icon after moves on one.
-        drop(GRID, &mut cells, 3, (0, 6));
+        // At the last cell, those there move back.
+        let cells = arranged(&[(1, (9, 6))]);
+        let cells = dropped(&cells, &[2], (9, 6), 0);
+        assert_eq!(cells, arranged(&[(1, (9, 5)), (2, (9, 6))]));
+        let cells = dropped(&cells, &[3, 4], (9, 6), 0);
         assert_eq!(
             cells,
-            [(0, 1), (0, 2), (0, 0), (0, 6), (1, 2), (1, 0), (1, 1)]
+            arranged(&[(1, (9, 3)), (2, (9, 4)), (3, (9, 5)), (4, (9, 6))])
         );
     }
 
     #[test]
-    fn drops_several_together() {
-        // Two icons down a column moved one down: into each other's cells, pushing the next.
-        let mut cells = [(0, 0), (0, 1), (0, 2)];
-        drop_several(GRID, &mut cells, &[0, 1], 1, (0, 2));
-        assert_eq!(cells, [(0, 1), (0, 2), (0, 3)]);
-        // Moved up and left: the upper one kept on the screen, in the cell the other goes to,
-        // which, coming later, moves on to the next.
-        let mut cells = [(1, 1), (1, 0), (3, 3)];
-        drop_several(GRID, &mut cells, &[0, 1], 0, (0, 0));
-        assert_eq!(cells, [(0, 1), (0, 0), (3, 3)]);
+    fn drops_several_as_xp() {
+        assert_eq!(
+            dropped(&ARRANGED, &[8, 7], (0, 4), 0),
+            arranged(&[
+                (3, (0, 3)),
+                (4, (0, 5)),
+                (5, (1, 0)),
+                (6, (1, 1)),
+                (7, (0, 4)),
+                (8, (0, 6))
+            ])
+        );
+        assert_eq!(
+            dropped(&ARRANGED, &[0, 7], (0, 3), 0),
+            arranged(&[
+                (0, (0, 3)),
+                (3, (0, 4)),
+                (4, (0, 5)),
+                (5, (0, 6)),
+                (6, (1, 0)),
+                (7, (1, 3))
+            ])
+        );
+        // One cell up, nothing moves.
+        assert_eq!(dropped(&ARRANGED, &[1, 2], (0, 0), 0), ARRANGED);
+        // Off the bottom, right, left and top.
+        assert_eq!(
+            dropped(&ARRANGED, &[5, 6], (5, 6), 0),
+            arranged(&[(5, (5, 6)), (6, (6, 0))])
+        );
+        assert_eq!(
+            dropped(&ARRANGED, &[0, 7, 8], (9, 2), 0),
+            arranged(&[(0, (9, 2)), (7, (9, 3)), (8, (9, 4))])
+        );
+        assert_eq!(
+            dropped(&ARRANGED, &[7, 0], (0, 5), 0),
+            arranged(&[(0, (0, 5)), (5, (0, 6)), (6, (1, 1)), (8, (1, 2))])
+        );
+        let cells = arranged(&[(1, (3, 4)), (8, (3, 1))]);
+        assert_eq!(
+            dropped(&cells, &[1, 8], (5, 0), 0),
+            arranged(&[(1, (5, 1)), (8, (5, 0))])
+        );
+    }
+
+    /// Wxyz and New Folder, from (1, 1) and (5, 5), pasted with the menu at (7, 1).
+    #[test]
+    fn pastes_as_xp() {
+        let at = [(1, 1), (5, 5), (7, 1), (11, 5)].map(origin);
+        assert_eq!(settle(GRID, &at, &[2, 3]), [(1, 1), (5, 5), (7, 1), (9, 5)]);
+        // Seven from a window without places, the menu at (5, 3), and at (5, 1).
+        for (top, rows) in [(3, [3, 4, 5, 6, 4, 5, 6]), (1, [1, 2, 3, 4, 4, 5, 6])] {
+            let at: Vec<(i32, i32)> = (0..7).map(|n| origin((5 + n, top + n))).collect();
+            let xps: Vec<Cell> = [5, 6, 7, 8, 9, 9, 9].into_iter().zip(rows).collect();
+            assert_eq!(settle(GRID, &at, &[0, 1, 2, 3, 4, 5, 6]), xps);
+        }
+        // A copy dropped just where its original is goes after it.
+        let at = [(1, 3), (1, 3)].map(origin);
+        assert_eq!(settle(GRID, &at, &[0]), [(1, 4), (1, 3)]);
     }
 
     /// XP's desktop with Auto Arrange: the icons in XP's order, My Documents, My Computer,
     /// Recycle Bin, Adir, Zdir, a, b, c.
-    /// Wxyz and New Folder, from (1, 1) and (5, 5), pasted with the menu at (7, 1).
-    #[test]
-    fn pastes_as_far_apart_as_xp() {
-        let mut cells = [(1, 1), (5, 5), (0, 0), (0, 1)];
-        paste_several(GRID, &mut cells, &[(2, (7, 1)), (3, (11, 5))]);
-        assert_eq!(cells, [(1, 1), (5, 5), (7, 1), (9, 5)]);
-        // Seven from a window without places, the menu at (5, 3), and at (5, 1).
-        for (top, rows) in [(3, [3, 4, 5, 6, 4, 5, 6]), (1, [1, 2, 3, 4, 4, 5, 6])] {
-            let mut cells = [(0, 0); 7];
-            let places: Vec<(usize, Cell)> =
-                (0..7).map(|n| (n as usize, (5 + n, top + n))).collect();
-            paste_several(GRID, &mut cells, &places);
-            let cols = [5, 6, 7, 8, 9, 9, 9];
-            let xps: Vec<Cell> = cols.into_iter().zip(rows).collect();
-            assert_eq!(cells, xps[..]);
-        }
-    }
-
     #[test]
     fn auto_arranges_as_xp() {
         let keys = ["D", "M", "R", "Adir", "Zdir", "a", "b", "c"];
@@ -413,13 +408,5 @@ mod tests {
         assert_eq!(insert(GRID, &cells, &[6], Insert::Before(7)), None);
         assert_eq!(insert(GRID, &cells, &[6], Insert::Before(6)), None);
         assert_eq!(insert(GRID, &cells, &[4], Insert::End), None);
-    }
-
-    #[test]
-    fn drops_past_the_end() {
-        let grid = Grid { cols: 1, rows: 3 };
-        let mut cells = [(0, 0), (0, 2)];
-        drop(grid, &mut cells, 0, (0, 2));
-        assert_eq!(cells, [(0, 2), (0, 0)]);
     }
 }

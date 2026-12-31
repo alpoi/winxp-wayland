@@ -1,0 +1,173 @@
+Show what a drop would do, as Windows' cursors do, and refocus the pointer after it
+
+During a drag no client has the pointer, so the cursor stayed as it was. labwc now shows one for
+what the client under the pointer accepts: the theme's winxp-drag-none, -copy, -move and -link
+for a drag with an image, as XP's shell shows them, or else dnd-none, dnd-copy, dnd-move and
+dnd-link, as other programs' on XP. "Ask" stands for a link (nix/patches/wlroots-drag-actions.patch).
+
+After a drop, the surface under the pointer got it back only once it moved, so a click before
+that was lost.
+
+Against labwc 0.20.2, after window-menu.patch. Like labwc, this patch is licensed GPL-2.0-only.
+diff --git a/include/labwc.h b/include/labwc.h
+index 87a4219..349ed29 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -89,8 +89,13 @@ struct seat {
+ 			struct wl_listener request;
+ 			struct wl_listener start;
+ 			struct wl_listener destroy;
++			struct wl_listener focus;
++			struct wl_listener accept;
++			struct wl_listener action;
+ 		} events;
+ 		struct wlr_scene_tree *icons;
++		/* whether what's under the pointer has said what it accepts */
++		bool answered;
+ 	} drag;
+ 
+ 	struct overlay overlay;
+diff --git a/src/dnd.c b/src/dnd.c
+index 5d7d050..b146928 100644
+--- a/src/dnd.c
++++ b/src/dnd.c
+@@ -1,8 +1,11 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "dnd.h"
+ #include <assert.h>
++#include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_data_device.h>
+ #include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_seat.h>
++#include <wlr/types/wlr_xcursor_manager.h>
+ #include <wlr/util/log.h>
+ #include "common/scene-helpers.h"
+ #include "config/rcxml.h"
+@@ -10,7 +13,80 @@
+ #include "labwc.h"  /* for struct seat */
+ #include "view.h"
+ 
++/*
++ * Show what a drop would do, as Windows does, whatever cursor the source's client asks for: one
++ * set of cursors with an image of what's dragged, another without.
++ */
++static void
++update_cursor(struct seat *seat, struct wlr_drag *drag)
++{
++	struct wlr_data_source *source = drag->source;
++	if (!source || !seat->cursor_visible || drag->dropped || drag->cancelling) {
++		return;
++	}
++
++	const char *names[] = { "winxp-drag-none", "dnd-none" };
++	if (drag->focus && source->accepted) {
++		switch (source->current_dnd_action) {
++		case WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE:
++			break;
++		case WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY:
++			names[0] = "winxp-drag-copy";
++			names[1] = "dnd-copy";
++			break;
++		case WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE:
++			names[0] = "winxp-drag-move";
++			names[1] = "dnd-move";
++			break;
++		case WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK:
++			names[0] = "winxp-drag-link";
++			names[1] = "dnd-link";
++			break;
++		}
++	}
++	bool image = drag->icon && wlr_xcursor_manager_get_xcursor(
++		seat->xcursor_manager, names[0], 1);
++	wlr_cursor_set_xcursor(seat->cursor, seat->xcursor_manager,
++		names[image ? 0 : 1]);
++	seat->server_cursor = LAB_CURSOR_CLIENT;
++}
++
+ /* Internal DnD handlers */
++static void
++handle_drag_focus(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.focus);
++	struct wlr_drag *drag = data;
++
++	/* The cursor stays until the client under it answers, not to flicker */
++	seat->drag.answered = !drag->focus_client
++		|| wl_list_empty(&drag->focus_client->data_devices);
++	if (seat->drag.answered) {
++		update_cursor(seat, drag);
++	}
++}
++
++static void
++handle_drag_accept(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.accept);
++
++	seat->drag.answered = true;
++	if (seat->wlr_seat->drag) {
++		update_cursor(seat, seat->wlr_seat->drag);
++	}
++}
++
++static void
++handle_drag_action(struct wl_listener *listener, void *data)
++{
++	struct seat *seat = wl_container_of(listener, seat, drag.events.action);
++
++	if (seat->drag.answered && seat->wlr_seat->drag) {
++		update_cursor(seat, seat->wlr_seat->drag);
++	}
++}
++
+ static void
+ handle_drag_request(struct wl_listener *listener, void *data)
+ {
+@@ -43,6 +119,17 @@ handle_drag_start(struct wl_listener *listener, void *data)
+ 		wlr_scene_node_set_enabled(&seat->drag.icons->node, true);
+ 	}
+ 	wl_signal_add(&drag->events.destroy, &seat->drag.events.destroy);
++	wl_signal_add(&drag->events.focus, &seat->drag.events.focus);
++	seat->drag.answered = false;
++	if (drag->source) {
++		wl_signal_add(&drag->source->events.accept,
++			&seat->drag.events.accept);
++		wl_signal_add(&drag->source->events.dnd_action,
++			&seat->drag.events.action);
++	} else {
++		wl_list_init(&seat->drag.events.accept.link);
++		wl_list_init(&seat->drag.events.action.link);
++	}
+ }
+ 
+ static void
+@@ -53,6 +140,9 @@ handle_drag_destroy(struct wl_listener *listener, void *data)
+ 
+ 	seat->drag.active = false;
+ 	wl_list_remove(&seat->drag.events.destroy.link);
++	wl_list_remove(&seat->drag.events.focus.link);
++	wl_list_remove(&seat->drag.events.accept.link);
++	wl_list_remove(&seat->drag.events.action.link);
+ 	wlr_scene_node_set_enabled(&seat->drag.icons->node, false);
+ 
+ 	/*
+@@ -65,6 +155,8 @@ handle_drag_destroy(struct wl_listener *listener, void *data)
+ 	 * is not changed during drag.
+ 	 */
+ 	if (!rc.focus_follow_mouse) {
++		/* What's under the pointer gets it back without waiting for a motion */
++		cursor_update_focus();
+ 		return;
+ 	}
+ 
+@@ -90,6 +182,9 @@ dnd_init(struct seat *seat)
+ 	seat->drag.events.request.notify = handle_drag_request;
+ 	seat->drag.events.start.notify = handle_drag_start;
+ 	seat->drag.events.destroy.notify = handle_drag_destroy;
++	seat->drag.events.focus.notify = handle_drag_focus;
++	seat->drag.events.accept.notify = handle_drag_accept;
++	seat->drag.events.action.notify = handle_drag_action;
+ 
+ 	wl_signal_add(&seat->wlr_seat->events.request_start_drag,
+ 		&seat->drag.events.request);

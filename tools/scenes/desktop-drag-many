@@ -1,0 +1,19 @@
+# All the desktop's icons mid-drag, by New Folder's icon as desktop-drag drags it alone: more than
+# 200px high, so XP's image is cut to 300px about the pointer and fades from it towards its edges.
+include desktop
+both click 700 500
+both key ctrl-a
+sleep 0.5
+both down 142 4
+sleep 0.2
+both move 300 200
+both move 440 302
+both move 442 304
+sleep 1
+diff left 300 290 80 280
+diff right 380 330 80 240
+undo both key esc
+undo both up 142 4
+undo sleep 0.5
+undo both click 700 500
+include desktop-keys
