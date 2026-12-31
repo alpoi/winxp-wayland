@@ -24,6 +24,7 @@ Tokens are the main cost of working here. Keep each session to one task: PLAN.md
   - `tools/screen-diff.py`: `diff` counts differing pixels, `ink` finds text positions, `grid` maps a small box's pixels.
   - `tools/fit-stretch.py`: which rows XP dropped or repeated to stretch a bitmap.
   - `tools/text-width.py`: how wide GDI draws a string. `tools/compare-text`: Qt's text metrics against GDI's.
+  - `tools/selection-menus`: the menu items of several selected desktop icons, on both VMs.
   - `tools/film.py`: an animation's timing (`ctl film`, `xp.sh film`). `tools/match-sound.py`: which sounds play in a recording (`ctl record`, `xp.sh record`).
 - **View a screenshot only to decide what to measure,** and then a small crop (`diff --zoom`), not the whole screen.
 - **Put reusable measurement in `tools/`,** not in one-off inline scripts.

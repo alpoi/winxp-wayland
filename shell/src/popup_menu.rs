@@ -29,6 +29,7 @@ use gtk::{gdk, gio, glib, pango};
 
 use crate::all_programs::{SHOW_DELAY, Selection};
 use crate::message_box;
+use crate::tall_menu::{self, Scroller};
 
 /// The glyphs XP draws beside a window menu's items, from its Marlett font.
 #[derive(Clone, Copy)]
@@ -99,7 +100,7 @@ const ARROW: &[(i32, i32, i32, i32)] =
     &[(11, 4, 1, 7), (12, 5, 1, 5), (13, 6, 1, 3), (14, 7, 1, 1)];
 
 /// Fill `rects`, `dy` lower, in the area's text colour.
-fn fill(
+pub fn fill(
     area: &gtk::DrawingArea,
     cr: &gtk::cairo::Context,
     rects: &[(i32, i32, i32, i32)],
@@ -249,10 +250,11 @@ fn open_at(
             let g = m.geometry();
             (g.width(), g.height())
         });
+    menu.fit(screen.1);
     let (w, h) = menu.size();
     let (x, y) = (origin.0 + x as i32, origin.1 + y as i32);
     let left = if x + w > screen.0 { x - w } else { x }.max(0);
-    let top = if y + h > screen.1 { y - h } else { y }.max(0);
+    let top = top(y, y - h, h, screen.1);
     menu.placed.set(Some((left, top, w, h)));
     menu.screen.set(screen);
     // A rect outside the surface would be clamped into it, so the menu hangs from one inside:
@@ -272,6 +274,18 @@ fn open_at(
     menu
 }
 
+/// The top of a menu `h` tall on a screen `screen` tall: `down` if it fits there, else `up`, else
+/// it ends at the screen's bottom.
+fn top(down: i32, up: i32, h: i32, screen: i32) -> i32 {
+    if down + h <= screen {
+        down
+    } else if up >= 0 {
+        up
+    } else {
+        (screen - h).max(0)
+    }
+}
+
 fn show(parent: &gtk::Widget, menu: Rc<Menu>) {
     let popover = menu.popover.clone();
     popover.set_parent(parent);
@@ -288,7 +302,7 @@ fn show(parent: &gtk::Widget, menu: Rc<Menu>) {
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let weak = Rc::downgrade(&menu);
     keys.connect_key_pressed(move |_, key, _, _| match weak.upgrade() {
-        Some(menu) => menu.deepest(key == gdk::Key::Escape).key(key),
+        Some(menu) => menu.deepest().key(key),
         None => glib::Propagation::Proceed,
     });
     popover.add_controller(keys);
@@ -303,6 +317,12 @@ struct Row {
     button: gtk::Button,
     enabled: bool,
     submenu: Option<Rc<Menu>>,
+}
+
+/// What a menu taller than the screen becomes.
+enum Tall {
+    Columns(Vec<Vec<gtk::Widget>>),
+    Scrolls(Rc<Scroller>),
 }
 
 /// A menu, open or not, with its submenus' menus.
@@ -320,6 +340,9 @@ struct Menu {
     /// Where it is on the screen (x, y, width, height), when `popup_at` placed it.
     placed: Cell<Option<(i32, i32, i32, i32)>>,
     screen: Cell<(i32, i32)>,
+    /// Whether it breaks into columns when it's taller than the screen, as Send To, or scrolls.
+    breaks: bool,
+    tall: RefCell<Option<Tall>>,
 }
 
 /// Build a menu of `entries`, and its submenus' menus, parented to their items. `root` is the
@@ -347,6 +370,9 @@ fn build(
     let accels = entries
         .iter()
         .any(|e| matches!(e, Entry::Item(Item { accel: Some(_), .. })));
+    let breaks = entries
+        .iter()
+        .any(|e| matches!(e, Entry::Item(Item { tall: true, .. })));
     let labels = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     let selection = Rc::new(Selection::default());
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -546,54 +572,126 @@ fn build(
             timer: RefCell::new(None),
             placed: Cell::new(None),
             screen: Cell::new((i32::MAX, i32::MAX)),
+            breaks,
+            tall: RefCell::new(None),
         }
     })
 }
 
 impl Menu {
-    /// Its size on the screen: the items, their padding and the border.
+    /// What's within its padding: the items, or a scrolling menu's arrows too.
+    fn inside(&self) -> gtk::Widget {
+        self.popover.child().unwrap_or(self.list.clone().upcast())
+    }
+
+    /// Its size on the screen: what's inside, its padding and the border.
     fn size(&self) -> (i32, i32) {
-        let (_, w, _, _) = self.list.measure(gtk::Orientation::Horizontal, -1);
-        let (_, h, _, _) = self.list.measure(gtk::Orientation::Vertical, w);
+        let inside = self.inside();
+        let (_, w, _, _) = inside.measure(gtk::Orientation::Horizontal, -1);
+        let (_, h, _, _) = inside.measure(gtk::Orientation::Vertical, w);
         (w + 6, h + 6)
     }
 
-    /// The menu the keyboard is in: the deepest open submenu with a selected item, or with
-    /// `any`, the deepest open one, which Escape closes.
-    fn deepest(self: &Rc<Self>, any: bool) -> Rc<Menu> {
-        let child = self
-            .open
-            .get()
-            .and_then(|i| self.rows[i].submenu.clone())
-            .filter(|c| any || c.selection.selected().is_some());
-        child.map_or_else(|| self.clone(), |c| c.deepest(any))
+    /// Make it fit a screen `height` tall.
+    fn fit(&self, height: i32) {
+        if let Some(Tall::Scrolls(scroller)) = &*self.tall.borrow() {
+            scroller.show(0);
+        }
+        if self.tall.borrow().is_some() || self.size().1 <= height {
+            return;
+        }
+        let room = height - 6;
+        self.tall.replace(Some(if self.breaks {
+            Tall::Columns(tall_menu::columns(&self.list, room))
+        } else {
+            let scroller = Scroller::new(&self.popover, &self.list, &self.selection, room);
+            Tall::Scrolls(scroller)
+        }));
+    }
+
+    /// Scroll to the selected item.
+    fn reveal(&self) {
+        if let (Some(Tall::Scrolls(scroller)), Some(i)) =
+            (&*self.tall.borrow(), self.selection.selected())
+        {
+            scroller.reveal(self.rows[i].button.upcast_ref());
+        }
+    }
+
+    /// The item beside item `i` in the next column, or the one before.
+    fn beside(&self, i: usize, right: bool) -> Option<usize> {
+        let tall = self.tall.borrow();
+        let Some(Tall::Columns(columns)) = &*tall else {
+            return None;
+        };
+        let at = |button: &gtk::Button| {
+            columns
+                .iter()
+                .enumerate()
+                .find_map(|(c, items)| Some((c, items.iter().position(|w| w == button)?)))
+        };
+        let (column, row) = at(&self.rows[i].button)?;
+        let column = columns.get(if right {
+            column + 1
+        } else {
+            column.checked_sub(1)?
+        })?;
+        let to = column.get(row).or(column.last())?;
+        self.rows.iter().position(|r| to == &r.button)
+    }
+
+    /// The menu the keyboard is in: the deepest open submenu, also when the pointer opened it.
+    fn deepest(self: &Rc<Self>) -> Rc<Menu> {
+        let child = self.open.get().and_then(|i| self.rows[i].submenu.clone());
+        child.map_or_else(|| self.clone(), |c| c.deepest())
+    }
+
+    /// Close it and the menus it opened from.
+    fn dismiss(&self) {
+        match self.parent.upgrade() {
+            Some(parent) => parent.dismiss(),
+            None => self.popover.popdown(),
+        }
     }
 
     fn key(self: &Rc<Self>, key: gdk::Key) -> glib::Propagation {
         use gtk::gdk::Key;
         let selected = self.selection.selected();
         match key {
-            Key::Up | Key::KP_Up => self.selection.step(false),
-            Key::Down | Key::KP_Down => self.selection.step(true),
+            Key::Up | Key::KP_Up | Key::Down | Key::KP_Down => {
+                self.selection.step(matches!(key, Key::Down | Key::KP_Down));
+                self.reveal();
+            }
             Key::Right | Key::KP_Right => {
                 if let Some(i) = selected {
-                    self.open_submenu(i, true);
+                    if self.rows[i].submenu.is_some() {
+                        self.open_submenu(i, true);
+                    } else if let Some(to) = self.beside(i, true) {
+                        self.selection.select(Some(to));
+                    }
                 }
+            }
+            Key::Left | Key::KP_Left
+                if let Some(to) = selected.and_then(|i| self.beside(i, false)) =>
+            {
+                self.selection.select(Some(to));
             }
             Key::Left | Key::KP_Left | Key::Escape => match self.parent.upgrade() {
                 Some(parent) => parent.close_submenu(),
                 None if key == Key::Escape => self.popover.popdown(),
                 None => {}
             },
-            // Disabled items can still be selected, as in XP; Enter on them does nothing.
-            Key::Return | Key::KP_Enter | Key::space => {
-                if let Some(i) = selected {
-                    self.activate(i);
-                }
-            }
+            // Disabled items can still be selected, as in XP; Enter on them does nothing. With
+            // none selected it closes the menus.
+            Key::Return | Key::KP_Enter | Key::space => match selected {
+                Some(i) => self.activate(i),
+                None => self.dismiss(),
+            },
             _ => match key.to_unicode().filter(|c| c.is_alphanumeric()) {
                 Some(c) => {
-                    if let Some(i) = self.selection.mnemonic(c) {
+                    let only = self.selection.mnemonic(c);
+                    self.reveal();
+                    if let Some(i) = only {
                         self.activate(i);
                     }
                 }
@@ -648,7 +746,7 @@ impl Menu {
 
     /// Open item `i`'s submenu, as XP places it: 3px over the menu's right edge and 3px above
     /// the item, or when it wouldn't fit on the screen, over the menu's left edge or with its
-    /// bottom 3px below the item.
+    /// bottom 3px below the item, or at the screen's.
     fn open_submenu(self: &Rc<Self>, i: usize, first: bool) {
         self.cancel();
         let row = &self.rows[i];
@@ -657,29 +755,30 @@ impl Menu {
         };
         if self.open.get() != Some(i) {
             self.close_submenu();
-            let (Some((mx, my, mw, _)), Some(at)) = (
+            let (Some((mx, my, ..)), Some(at)) = (
                 self.placed.get(),
                 row.button
-                    .compute_point(&self.list, &gtk::graphene::Point::new(0.0, 0.0)),
+                    .compute_point(&self.inside(), &gtk::graphene::Point::new(0.0, 0.0)),
             ) else {
                 return;
             };
             let (ix, iy) = (mx + 3 + at.x() as i32, my + 3 + at.y() as i32);
-            let (w, h) = submenu.size();
             let screen = self.screen.get();
-            let right = mx + mw - 6 + w <= screen.0;
+            submenu.fit(screen.1);
+            let (w, h) = submenu.size();
+            // The item's right edge: in columns, not the menu's.
+            let edge = ix + row.button.width() - 3;
+            let right = edge + w <= screen.0;
             let down = iy - 3 + h <= screen.1;
-            let x = if right { mx + mw - 6 } else { mx + 3 - w };
-            let y = if down {
-                iy - 3
-            } else {
-                iy + row.button.height() + 3 - h
-            };
+            let x = if right { edge } else { ix - w };
+            let up = iy + row.button.height() + 3 - h;
+            let y = top(iy - 3, up, h, screen.1);
             submenu.placed.set(Some((x, y, w, h)));
             submenu.screen.set(screen);
             // Anchored at its corner nearest the item, which xdg_positioner needs to be
-            // within the menu.
+            // within the menu, and moved from there when it's at the screen's bottom.
             let popover = &submenu.popover;
+            popover.set_offset(0, if down { 0 } else { y - up });
             popover.set_position(if right {
                 gtk::PositionType::Right
             } else {
@@ -691,7 +790,7 @@ impl Menu {
                 gtk::Align::End
             });
             let rx = if right { x - ix - 1 } else { x + w - ix };
-            let ry = if down { y - iy } else { y + h - iy - 1 };
+            let ry = if down { y - iy } else { up + h - iy - 1 };
             popover.set_pointing_to(Some(&gdk::Rectangle::new(rx, ry, 1, 1)));
             row.button.add_css_class("open");
             self.open.set(Some(i));

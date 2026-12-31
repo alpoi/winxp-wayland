@@ -119,6 +119,14 @@ impl Item {
         self.file.is_some() || own_names::renames(&self.key)
     }
 
+    /// Whether its menu has Explore: XP's own icons, folders and shortcuts to them. (A ZIP file's
+    /// has it too, for itself alone.)
+    fn explores(&self) -> bool {
+        self.place.is_some()
+            || self.folder
+            || matches!(self.target, Some(Target::Folder(_) | Target::Trash))
+    }
+
     /// How Send To's Mail Recipient attaches it: a folder or a link as a shortcut to it.
     fn sent(&self) -> Option<mail::Sent> {
         let file = self.file.clone()?;
@@ -1411,6 +1419,11 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
 /// XP does, and Paste on what takes files while the clipboard holds some. A shortcut's has the
 /// items of what it leads to above a file's. What's grayed is still to come.
+///
+/// With icons of XP's own among several (`tools/selection-menus`), the menu is one of theirs: the
+/// clicked one's, or the first's when a file was clicked. It has no Send To or Cut, Copy only when
+/// all can be copied (not My Computer or the Recycle Bin), and Delete and Rename only without the
+/// Recycle Bin.
 fn icon_menu(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1421,15 +1434,21 @@ fn icon_menu(
     let item =
         |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
     let off = |label| item(label, false, Box::new(|| {}));
+    // Whose verbs show.
+    let own = |j: &usize| s.items[*j].file.is_none();
+    let lead = Some(i)
+        .filter(own)
+        .or_else(|| s.selected.iter().copied().find(own))
+        .unwrap_or(i);
     let opens = |icons: Vec<Opening>| {
         let area = area.clone();
         move || open(&area, icons.clone())
     };
-    let explore = item(
-        "E_xplore",
-        true,
-        Box::new(opens(vec![s.items[i].opening()])),
-    );
+    let explored = (s.selected.iter().map(|&j| &s.items[j]))
+        .filter(|it| it.explores())
+        .map(Item::opening)
+        .collect();
+    let explore = item("E_xplore", true, Box::new(opens(explored)));
     let selected = s.selected.iter().map(|&j| s.items[j].opening()).collect();
     let open = Entry::Item(MenuItem {
         default: true,
@@ -1465,7 +1484,7 @@ fn icon_menu(
             Box::new(move || cut_or_copy(&area, &mut state.borrow_mut(), cut)),
         )
     };
-    let paste_here = s.items[i]
+    let paste_here = s.items[lead]
         .target
         .clone()
         .filter(|target| match target {
@@ -1499,36 +1518,33 @@ fn icon_menu(
         )
     };
     let mut entries = vec![open];
-    match s.items[i].key.as_str() {
-        MY_DOCUMENTS => entries.extend(
-            [
-                explore,
-                off("S_earch..."),
-                Entry::Separator,
-                to_clipboard("_Copy", false),
-            ]
-            .into_iter()
-            .chain(paste_here)
-            .chain([Entry::Separator, create, off("_Delete"), rename]),
-        ),
-        MY_COMPUTER => entries.extend([
-            explore,
-            off("S_earch..."),
-            off("Mana_ge"),
-            Entry::Separator,
-            off("Map _Network Drive..."),
-            off("D_isconnect Network Drive..."),
-            Entry::Separator,
-            create,
-            off("_Delete"),
-            rename,
-        ]),
-        RECYCLE_BIN => {
-            entries.extend([explore, empty_bin()]);
-            if let Some(paste) = paste_here {
-                entries.extend([Entry::Separator, paste]);
+    match s.items[lead].key.as_str() {
+        own @ (MY_DOCUMENTS | MY_COMPUTER | RECYCLE_BIN) => {
+            entries.push(explore);
+            match own {
+                MY_DOCUMENTS => entries.push(off("S_earch...")),
+                MY_COMPUTER => entries.extend([off("S_earch..."), off("Mana_ge")]),
+                _ => entries.push(empty_bin()),
+            }
+            if own == MY_COMPUTER && s.selected.len() == 1 {
+                entries.extend([
+                    Entry::Separator,
+                    off("Map _Network Drive..."),
+                    off("D_isconnect Network Drive..."),
+                ]);
+            }
+            let chosen = || s.selected.iter().map(|&j| &s.items[j]);
+            let copy = chosen()
+                .all(|it| source(it).is_some())
+                .then(|| to_clipboard("_Copy", false));
+            if copy.is_some() || paste_here.is_some() {
+                entries.push(Entry::Separator);
+                entries.extend(copy.into_iter().chain(paste_here));
             }
             entries.extend([Entry::Separator, create]);
+            if chosen().all(Item::renames) {
+                entries.extend([off("_Delete"), rename]);
+            }
         }
         _ => {
             let it = &s.items[i];

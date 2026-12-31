@@ -46,6 +46,7 @@ mod shortcut_wizard;
 mod start_menu;
 mod stretched;
 mod switcher;
+mod tall_menu;
 mod taskbar;
 mod tasks;
 mod tiled;

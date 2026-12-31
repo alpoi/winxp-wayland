@@ -35,6 +35,7 @@ Needs: `balloon-tips`
 
 - **build** A flashing window's item in the group menu (`FlashButtonGroupMenu`).
 - **check** Which group XP ungroups when the most recently active one wouldn't fit but another would (ours stops).
+- **check** A group's menu with more windows than fit on the screen (ours: goes off it). XP's other menus scroll between two arrows, as ours in `tall_menu.rs`.
 
 ### tray-behaviour
 

@@ -1,0 +1,14 @@
+# A text file right-clicked with My Documents selected too: the menu is My Documents', without what
+# only a file has. tools/selection-menus compares the items of any other mix.
+include desktop-types
+both click 40 20
+both click 40 260 --ctrl
+sleep 0.5
+both click 40 260 right
+sleep 1
+both move 500 300
+sleep 0.5
+diff menu 40 260 126 175
+diff icons 0 0 80 240
+undo both key esc
+undo sleep 0.5

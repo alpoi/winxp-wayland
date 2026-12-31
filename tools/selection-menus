@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Compare the menus of several selected desktop icons: XP's items against ours.
+
+  tools/selection-menus [--xp | --ours] SELECTION...
+
+A SELECTION is icons joined with +, each by its label's first word, or by enough of its start
+("My Documents" is docs, "My Computer" is computer, "Recycle Bin" is bin): the first is clicked,
+the others Ctrl+clicked, then the last is right-clicked, so its menu opens with the focus on it.
+docs+a+docs right-clicks My Documents.
+
+Both VMs must show the icons already (tools/compare desktop-types --keep, say), each wherever it
+likes. Prints XP's items on a line, | for a separator, * for the default and (...) for a disabled
+one, then ours, or only that they're the same. About 1 s a selection, on both VMs at once.
+"""
+
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+VM = Path(__file__).resolve().parent.parent / "dev" / "vm"
+OWN = {"docs": "My Documents", "computer": "My Computer", "bin": "Recycle Bin"}
+ITEM = re.compile(r'(?:item|^\d+) (\d+),(\d+) 80x\d+ icon .*"(.*)"$')
+
+
+def run(tool: str, *args: str) -> str:
+    done = subprocess.run([VM / tool, *args], capture_output=True, text=True, check=True)
+    return done.stdout
+
+
+def xp_window(line_has: str, *args: str) -> str:
+    for line in run("xp.sh", "probe", "windows", *args).splitlines():
+        if line_has in line:
+            return line.split()[0]
+    return ""
+
+
+def icons(tool: str) -> dict[str, tuple[int, int]]:
+    if tool == "ctl":
+        text = run(tool, "tree")
+    else:
+        view = xp_window("SysListView32", xp_window("Progman"))
+        text = run(tool, "probe", "items", view)
+    found = (ITEM.search(line.strip()) for line in text.splitlines())
+    return {m[3]: (int(m[1]) + 40, int(m[2]) + 18) for m in found if m}
+
+
+def place(shown: dict[str, tuple[int, int]], name: str) -> tuple[str, str]:
+    want = OWN.get(name, name)
+    exact = [at for label, at in shown.items() if label.split(".")[0] == want]
+    for x, y in exact or [at for label, at in shown.items() if label.startswith(want)]:
+        return str(x), str(y)
+    sys.exit(f"no icon {name}: {', '.join(shown)}")
+
+
+def xp_menu() -> str:
+    menu = xp_window("#32768")
+    if not menu:
+        return "no menu"
+    out = []
+    for line in run("xp.sh", "probe", "items", menu).splitlines():
+        if "separator" in line:
+            out.append("|")
+        elif m := re.search(r'^\d+ \S+ \S+ ?(.*?) ?"(.*)"$', line):
+            out.append(show(m[2].split("\t")[0].replace("&", ""), m[1]))
+    return " ".join(out)
+
+
+def our_menu() -> str:
+    out = []
+    state = None
+    for line in run("ctl", "tree").splitlines():
+        kind = line.split()[0] if line.split() else ""
+        if kind.startswith("box.separator"):
+            out.append("|")
+        elif re.match(r"button\..*\bitem", kind):
+            state = kind
+        elif state is not None and kind.startswith("label"):
+            out.append(show(line.split('"', 1)[1].rstrip('"'), state))
+            state = None
+    return " ".join(out) or "no menu"
+
+
+def settled(menu: Callable[[], str]) -> str:
+    """The menu, once it's open and reads the same twice."""
+    last = "no menu"
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        time.sleep(0.1)
+        now = menu()
+        if now == last != "no menu":
+            return now
+        last = now
+    return last
+
+
+def show(label: str, state: str) -> str:
+    label = label.replace(" ", "_")
+    if "default" in state:
+        label += "*"
+    return f"({label})" if "disabled" in state else label
+
+
+def menus(tool: str, selections: list[str]) -> list[str]:
+    shown = icons(tool)
+    out = []
+    for selection in selections:
+        run(tool, "click", "600", "300")
+        names = selection.split("+")
+        for i, name in enumerate(dict.fromkeys(names)):
+            run(tool, "click", *place(shown, name), *(["--ctrl"] if i else []))
+        run(tool, "click", *place(shown, names[-1]), "right")
+        out.append(settled(xp_menu if tool == "xp.sh" else our_menu))
+        run(tool, "key", "esc")
+        time.sleep(0.2)
+    run(tool, "click", "600", "300")
+    return out
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    selections = [a for a in args if not a.startswith("--")]
+    if not selections or "--help" in args:
+        sys.exit(__doc__)
+    tools = [t for t, flag in (("xp.sh", "--ours"), ("ctl", "--xp")) if flag not in args]
+    with ThreadPoolExecutor() as pool:
+        both = dict(zip(tools, pool.map(lambda t: menus(t, selections), tools), strict=True))
+    for i, selection in enumerate(selections):
+        lines = {tool: found[i] for tool, found in both.items()}
+        xp, ours = lines.get("xp.sh"), lines.get("ctl")
+        if xp and ours and xp == re.sub(r"[()]", "", ours):
+            grayed = re.findall(r"\((\S+)\)", ours)
+            print(f"{selection}: same{', but grayed: ' + ' '.join(grayed) if grayed else ''}")
+            continue
+        print(selection)
+        for tool, line in lines.items():
+            print(f"  {'XP  ' if tool == 'xp.sh' else 'ours'} {line}")
+
+
+if __name__ == "__main__":
+    main()

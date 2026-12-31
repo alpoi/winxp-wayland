@@ -23,14 +23,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Undoing what was done to several files when some are gone (ours: an error, and nothing is undone), a deletion whose folder is gone (ours: an error), and the renaming of My Computer or My Documents (ours: not on Undo's list).
 - **check** A picture with transparent parts sent smaller by Mail Recipient (ours: on white, as a JPEG).
 
-### desktop-item-menus
-
-- **fix** The menu for My Computer, the Recycle Bin and a folder selected together, the focus on My Computer: XP's has their common items (Open, Explore, Search, Manage, Create Shortcut, Properties), ours is My Computer's (scene `desktop-menu-key-first`).
-- **check** The menu for other mixed selections.
-- **check** How XP draws a disabled owner-drawn item.
-- **check** Where XP's menu goes when taller than the screen.
-- **build** The menu of an item in Browse For Folder's tree (ours: none): XP's for a folder has Open, Explore, Open, Search, Send To, Cut, Copy, Delete, Rename and Properties.
-
 ### desktop-drag
 
 - **build** Drops from other programs.
@@ -45,7 +37,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ### desktop-view-options
 
-- **build** Delete on My Documents and My Computer, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
+- **build** Delete on My Documents and My Computer, alone or selected with files, and dropping them on the Recycle Bin (ours: nothing). XP asks "Are you sure you want to delete the My Computer icon from your desktop?" and, two lines below, "To restore it later, go to Display in Control Panel.", in a box "Confirm Delete" that Esc doesn't close.
 - **build** Arrange Icons By's Align to Grid and Show Desktop Icons.
 - **ask** XP shows only the Recycle Bin by default; ours shows My Documents and My Computer too. Follow XP, and build its Customize Desktop dialog to turn them on?
 - **ask** Lock Web Items and Run Desktop Cleanup Wizard: build them, or leave them disabled?
@@ -54,6 +46,11 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 - **build** Properties, for the desktop, files, folders and the system icons.
 - **ask** What Search (a ZIP file's too), Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
+
+### browse-item-menu
+
+- **build** The menu of an item in Browse For Folder's tree (ours: none): XP's for a folder has Open, Explore, Open, Search, Send To, Cut, Copy, Delete, Rename and Properties.
+- **check** The menus of its files, drives, My Documents and My Computer.
 
 ### infotips
 
@@ -71,10 +68,12 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
 - **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (`dialogs::enter_presses` makes up for it in Run As and Send Pictures via E-Mail).
 - **check** The menu of a program's own file, XP's `.exe` (ours: any other file's, without Run as and Pin to Start menu).
+- **check** Explore on a ZIP file with others or folders selected too (ours: from the ZIP file's menu, it alone; from a folder's, the folders alone). On folders and XP's own icons it opens each, as ours.
 - **check** A font file's icon (ours: the unknown file's; XP's is the Fonts folder's).
 
 ### desktop-keys
 
+- **fix** Renaming with several icons selected: XP renames them all, the others with a number after the name ("q", "q (1)"), and Undo takes them back one at a time; ours renames only the focused one.
 - **fix** XP shows a focused icon's whole label while it isn't selected (moved to with Ctrl+arrows); ours cuts it to two lines, as an unselected one's.
 - **check** Which icon the arrow keys go to when none is in the same column or row that way (ours stays).
 - **check** Shift+arrows (ours: the range as Shift+click's), Ctrl+Space and Ctrl+A. Ctrl+arrows is checked: the focus alone moves (scene `desktop-menu-key-first`).
@@ -86,6 +85,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ### desktop-arrange
 
+- **check** Why XP's label shadows get darker, by up to 62 levels, on My Computer and the Recycle Bin when a file below them is Ctrl+clicked (ours: unchanged; scene `desktop-menu-mixed`). Perhaps XP draws them again over the old ones.
+- **check** The order XP puts the shortcuts in that Create Shortcut makes to its own icons and files together. For My Documents, My Computer, the Recycle Bin and Folder: Folder's, My Computer's, My Documents', the Recycle Bin's, perhaps by name (ours: in the selection's order).
 - **check** Where XP puts a new item when the cell nearest the menu's point is taken (ours: the first free cell).
 - **check** Where icons go when the screen shrinks (ours: off-grid icons to the first free cells).
 - **check** Auto Arrange: where several dragged icons go (ours: together at the mark, in their order), and where XP's mark shows for them.

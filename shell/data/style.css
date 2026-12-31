@@ -538,6 +538,23 @@ popover.xp-menu > contents {
   background: #ACA899;
 }
 
+/* A menu taller than the screen (tall_menu.rs): the line between its columns, or its arrows. */
+.xp-menu .divider {
+  min-width: 1px;
+  margin: 0 2px 0 1px;
+  background: #ACA899;
+}
+.xp-menu .scroll {
+  color: #000;
+}
+.xp-menu .scroll.off {
+  color: #ACA899;
+}
+.xp-menu undershoot, .xp-menu overshoot {
+  background: none;
+  box-shadow: none;
+}
+
 /* A task group's menu (group_menu.rs), [TaskBandGroupMenu::Toolbar]: Tahoma 8, white. With
    the Luna bitmaps, group_menu.rs draws the frame and the hot item; else these look-alikes:
    FillColorHint, the orange AccentColorHint along the top, and the hot item's

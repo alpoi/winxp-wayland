@@ -1,0 +1,27 @@
+# Send To taller than the screen, with 41 folders in its folder: XP breaks it into columns, and
+# Right selects the item beside the selected one in the next. XP's floppy drive, last, isn't ours.
+include desktop-types
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c for /l %i in (10,1,50) do md "%USERPROFILE%\SendTo\t%i"'
+xp key ret
+vm run sh -c 'cd ~/.config/winxp-wayland/SendTo && for i in $(seq 10 50); do mkdir t$i; done'
+sleep 2
+both click 40 260 right
+sleep 1
+both move 80 354
+sleep 2
+both key down down right
+sleep 0.5
+diff menu 155 0 240 399
+diff bottom 155 421 192 179
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c for /l %i in (10,1,50) do rd "%USERPROFILE%\SendTo\t%i"'
+undo xp key ret
+undo vm run sh -c 'cd ~/.config/winxp-wayland/SendTo && for i in $(seq 10 50); do rmdir t$i; done'
+undo sleep 2

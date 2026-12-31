@@ -1,0 +1,38 @@
+# New taller than the screen, with 36 more types: XP's menu scrolls between two arrows, the lower
+# one shows there's more. XP lists New's types from a cache, which it makes again once
+# it's deleted; the types need a program. Ours are templates, whose icons differ, and it has fewer of XP's own types: only
+# the arrows and the frame compare.
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type '(for /l %i in (10,1,45) do @(reg add HKCR\.q%i /ve /d q%ifile /f & reg add HKCR\.q%i\ShellNew /v NullFile /d "" /f & reg add HKCR\q%ifile /ve /d "Q%i kind" /f & reg add HKCR\q%ifile\shell\open\command /ve /d notepad /f)) >nul'
+xp key ret
+sleep 8
+xp type 'reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Discardable\PostSetup\ShellNew /f & exit'
+xp key ret
+vm run sh -c 'cd ~/Templates && for i in $(seq 10 45); do : > "Q$i kind.q$i"; done'
+sleep 2
+both click 600 300 right
+sleep 1
+both move 640 397
+sleep 3
+diff top 420 4 20 19 --at 512,4
+diff arrow 420 582 20 18 --at 512,582
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type cmd
+undo xp key ret
+undo sleep 1.5
+undo xp type '(for /l %i in (10,1,45) do @(reg delete HKCR\.q%i /f & reg delete HKCR\q%ifile /f)) >nul'
+undo xp key ret
+undo sleep 6
+undo xp type 'reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Discardable\PostSetup\ShellNew /f & exit'
+undo xp key ret
+undo vm run sh -c 'cd ~/Templates && for i in $(seq 10 45); do rm "Q$i kind.q$i"; done'
+undo sleep 1
