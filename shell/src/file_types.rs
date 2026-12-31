@@ -97,6 +97,20 @@ pub fn kind(file: &gio::File) -> String {
     .into()
 }
 
+/// What `file`'s type is called: one nobody knows by its extension, as XP's "XYZ File".
+pub fn type_name(file: &gio::File) -> String {
+    let kind = kind(file);
+    if !gio::content_type_is_unknown(&kind) {
+        return gio::content_type_get_description(&kind).into();
+    }
+    extension(file).map_or("File".to_owned(), |e| format!("{} File", e.to_uppercase()))
+}
+
+/// The program that opens `file`.
+pub fn default_program(file: &gio::File) -> Option<gio::AppInfo> {
+    gio::AppInfo::default_for_type(&kind(file), false)
+}
+
 /// The extension of `file`'s name, in lower case.
 pub fn extension(file: &gio::File) -> Option<String> {
     let name = file.basename()?;

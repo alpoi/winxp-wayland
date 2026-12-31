@@ -193,6 +193,8 @@ struct Dialog {
     /// For a type nobody knows.
     description: Option<gtk::Entry>,
     always: gtk::CheckButton,
+    /// Who takes the program, instead of the files being opened in it.
+    picked: Option<Picked>,
 }
 
 thread_local! {
@@ -202,6 +204,18 @@ thread_local! {
 /// Open the dialog for `files`, whose types are taken to be the first's. The `owner`, the desktop,
 /// gets the keyboard once it closes.
 pub fn choose(owner: Option<&gtk::Window>, files: Vec<gio::File>) {
+    show(owner, files, None);
+}
+
+/// Have a program chosen to always open `file`'s type, from its Properties (`owner`), which keep
+/// it: `picked` gets it (XP leaves out the link to the web here), and the description typed for a type nobody knows.
+pub fn pick(owner: &gtk::Window, file: gio::File, picked: impl Fn(gio::AppInfo, String) + 'static) {
+    show(Some(owner), vec![file], Some(Box::new(picked)));
+}
+
+type Picked = Box<dyn Fn(gio::AppInfo, String)>;
+
+fn show(owner: Option<&gtk::Window>, files: Vec<gio::File>, picked: Option<Picked>) {
     let Some(file) = files.first() else {
         return;
     };
@@ -277,11 +291,11 @@ pub fn choose(owner: Option<&gtk::Window>, files: Vec<gio::File>) {
     });
     let always = dialogs::check_box("_Always use the selected program to open this kind of file");
     always.set_size_request(303, 16);
-    always.set_active(unknown);
-    always.set_sensitive(!nameless);
+    always.set_active(unknown || picked.is_some());
+    always.set_sensitive(!nameless && picked.is_none());
     fixed.put(&always, 27.0, 297.0);
     let browse = button("_Browse...", 291, 319);
-    if let Some(extension) = extension {
+    if let Some(extension) = extension.filter(|_| picked.is_none()) {
         // Broken where XP wraps it in its 363px.
         let link = label("", 12, 361);
         link.set_markup(
@@ -307,6 +321,7 @@ pub fn choose(owner: Option<&gtk::Window>, files: Vec<gio::File>) {
         list,
         description,
         always,
+        picked,
     });
     // The window's handlers don't hold the dialog: the window does.
     let on = |run: fn(&Rc<Dialog>)| {
@@ -368,6 +383,11 @@ impl Dialog {
         };
         let always = self.always.is_active();
         let description = self.description.as_ref().map(|entry| entry.text());
+        if let Some(picked) = &self.picked {
+            picked(app, description.unwrap_or_default().into());
+            self.window.close();
+            return;
+        }
         let files = self.files.clone();
         self.window.close();
         glib::spawn_future_local(async move {

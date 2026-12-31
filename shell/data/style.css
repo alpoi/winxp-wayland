@@ -702,6 +702,20 @@ popover.group-menu > contents {
   background: #FFFFFF;
   border: 1px solid #7F9DB9;
 }
+/* Files' Properties (file_properties.rs). */
+.file-properties.folder label, .file-properties.folder entry {
+  font-family: "Microsoft Sans Serif";
+}
+.file-properties .etched {
+  /* The last pixel is white. */
+  background: linear-gradient(#ACA899, #ACA899) 0 0 / 317px 1px no-repeat #FFFFFF;
+}
+.file-properties entry {
+  padding: 2px 5px 6px;
+}
+.file-properties.folder entry {
+  padding: 2px 3px 6px;
+}
 /* Change Icon's list box (change_icon.rs). */
 .icon-list {
   padding: 1px;
@@ -872,7 +886,8 @@ popover.group-menu > contents {
 
 /* Run As (run_as.rs). XP counts the focus rectangle's dots from the control's corner, so in its
  * radio buttons, 21px high, they are the other pixels than in the GTK theme's check boxes. */
-.run-as checkbutton:not(.protect):focus-visible > label {
+.run-as checkbutton:not(.protect):focus-visible > label,
+checkbutton.later-dots:focus-visible > label {
   background-image: repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
     repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px),
     repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),

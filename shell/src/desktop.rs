@@ -39,6 +39,7 @@ use crate::desktop_items;
 use crate::extraction_wizard;
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
+use crate::file_properties;
 use crate::file_types::{self, Verb};
 use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
@@ -71,6 +72,8 @@ const DRAG_FADE: f64 = 0.7;
 const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
 
 /// What a file's name can't hold, and what XP says of it, in a balloon as they're typed.
+pub const CANNOT_CONTAIN: &str =
+    "A file name cannot contain any of the following characters:\n\t \\ / :  * ? \" < > | ";
 pub const REFUSED: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 pub const REFUSED_WHY: &str =
     "A file name cannot contain any of the following characters:\n\t\\ / : * ? \" < > |";
@@ -561,6 +564,14 @@ pub fn build(app: &gtk::Application) {
                     }
                     return glib::Propagation::Stop;
                 }
+                gdk::Key::Return | gdk::Key::KP_Enter
+                    if mods.contains(gdk::ModifierType::ALT_MASK) =>
+                {
+                    let files = properties_of(&s, None);
+                    drop(s);
+                    show_properties(&area, files.as_deref());
+                    return glib::Propagation::Stop;
+                }
                 gdk::Key::Return | gdk::Key::KP_Enter => {
                     let selected = s.selected.iter();
                     open(&area, selected.map(|&i| s.items[i].opening()).collect());
@@ -995,11 +1006,7 @@ pub fn renamed(
     }
     if name.contains('/') {
         // Typed, it's refused: this was in a launcher's own name.
-        return Err((
-            TITLE,
-            "A file name cannot contain any of the following characters:\n\t \\ / :  * ? \" < > | "
-                .to_owned(),
-        ));
+        return Err((TITLE, CANNOT_CONTAIN.to_owned()));
     }
     let renamed = if entry {
         let to = file
@@ -1018,6 +1025,21 @@ pub fn renamed(
         entry,
     });
     Ok(Some((now, name.to_owned())))
+}
+
+/// `renamed`, for a file's Properties: on the desktop, its icon keeps its cell.
+pub fn rename(
+    file: &gio::File,
+    shown: &str,
+    text: &str,
+) -> Result<Option<(gio::File, String)>, (&'static str, String)> {
+    let new = renamed(file, shown, false, text)?;
+    if let (Some((now, _)), true, Some((_, state))) =
+        (&new, on_desktop(file), DESKTOP.with_borrow(Clone::clone))
+    {
+        has_new_name(&mut state.borrow_mut(), &file_ops::base_name(file), now);
+    }
+    Ok(new)
 }
 
 /// XP's words for why a file, shown as `shown`, can't be renamed.
@@ -1619,8 +1641,39 @@ fn icon_menu(
             entries.extend([Entry::Separator, create, delete, rename]);
         }
     }
-    entries.extend([Entry::Separator, off("P_roperties")]);
+    let files = properties_of(s, Some(i));
+    let properties = item(
+        "P_roperties",
+        files.is_some(),
+        Box::new({
+            let area = area.clone();
+            move || show_properties(&area, files.as_deref())
+        }),
+    );
+    entries.extend([Entry::Separator, properties]);
     entries
+}
+
+/// The selected files, for their Properties, `first` or else the focused one first: XP titles
+/// the dialog after it. None if these have none yet: XP's own icons, and a shortcut alone.
+fn properties_of(s: &State, first: Option<usize>) -> Option<Vec<gio::File>> {
+    let first = first.or(s.focused).filter(|i| s.selected.contains(i));
+    let rest = s.selected.iter().copied().filter(|&i| Some(i) != first);
+    let items: Vec<&Item> = first.into_iter().chain(rest).map(|i| &s.items[i]).collect();
+    if let [item] = items[..]
+        && item.shortcut.is_some()
+    {
+        return None;
+    }
+    let files: Option<Vec<_>> = items.iter().map(|item| item.file.clone()).collect();
+    files.filter(|files| !files.is_empty())
+}
+
+fn show_properties(area: &gtk::DrawingArea, files: Option<&[gio::File]>) {
+    let window = area.root().and_downcast::<gtk::Window>();
+    if let (Some(files), Some(app)) = (files, window.and_then(|w| w.application())) {
+        file_properties::open(&app, files);
+    }
 }
 
 /// What a program's shortcut has besides Open. As in XP, only the one clicked takes them, however
@@ -2166,6 +2219,7 @@ fn items() -> Vec<Item> {
     {
         log!("cannot make {}: {e}", dir.uri());
     }
+    let hidden = file_properties::Hidden::of(&dir.path().unwrap_or_default());
     let mut own: Vec<Item> = match dir.enumerate_children(
         LISTED,
         gio::FileQueryInfoFlags::NONE,
@@ -2173,7 +2227,7 @@ fn items() -> Vec<Item> {
     ) {
         Ok(entries) => entries
             .filter_map(Result::ok)
-            .filter(|info| !info.is_hidden() && !info.is_backup())
+            .filter(|info| !hidden.has(info.name().as_os_str()) && !info.is_backup())
             .filter_map(|info| file_item(&dir.child(info.name()), &info))
             .collect(),
         Err(e) => {

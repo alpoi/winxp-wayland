@@ -1,0 +1,16 @@
+# A folder's Properties, but for its location and date.
+include file-properties-files
+both click 40 505
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both move 700 500
+sleep 0.5
+diff top 31 87 348 70
+diff labels 40 135 78 250
+diff type 118 145 250 26
+diff counts 118 197 250 85
+diff attributes 118 325 130 60
+diff buttons 25 436 361 45
+undo both key esc
+undo sleep 0.6

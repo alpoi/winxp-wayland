@@ -1,0 +1,31 @@
+# The error when a file's attributes can't be changed, but for its path: XP's denied by an
+# access list, ours another user's.
+include file-properties-files
+xp key meta_l-r
+sleep 1.2
+xp type 'cmd /c echo y| cacls "%USERPROFILE%\Desktop\a.txt" /d %USERNAME%'
+xp key ret
+sleep 1.5
+vm run sh -c 'chmod 666 ~/Desktop/a.txt; sudo chown root ~/Desktop/a.txt'
+sleep 0.5
+both click 40 260
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both key alt-r
+both key alt-a
+sleep 1.2
+both move 700 500
+sleep 0.5
+diff top 36 95 362 32
+diff under 36 153 362 101
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.6
+undo xp key meta_l-r
+undo sleep 1.2
+undo xp type 'cmd /c echo y| cacls "%USERPROFILE%\Desktop\a.txt" /g %USERNAME%:F'
+undo xp key ret
+undo sleep 1.5
+undo vm run sh -c 'sudo chown winxp ~/Desktop/a.txt'

@@ -104,6 +104,8 @@ ICONS=(
   "161=winxp-delete-icon"
   # And about a shortcut whose file is gone.
   "134=winxp-shortcut-gone"
+  # Several files' Properties'.
+  "133=winxp-several-files"
   # Run As's.
   "194=winxp-run-as"
   # And about replacing a file in a ZIP file.

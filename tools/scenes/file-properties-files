@@ -1,0 +1,17 @@
+# Not a scene of its own: the files of `desktop-types`, then a folder with two files and a folder
+# in it, all made at about the same time on each VM.
+include desktop-types
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & mkdir f\g & echo hello>f\a.txt & echo hi>f\g\b.txt'
+xp key ret
+vm run sh -c 'mkdir -p ~/Desktop/f/g; printf "hello \r\n" > ~/Desktop/f/a.txt; printf "hi\r\n" > ~/Desktop/f/g/b.txt; printf "hello\r\n" > ~/Desktop/a.txt'
+sleep 2
+both click 600 300
+sleep 0.3
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del f\a.txt f\g\b.txt & rmdir f\g & rmdir f'
+undo xp key ret
+undo sleep 1.5
+undo vm run sh -c 'cd ~/Desktop && rm -f f/a.txt f/g/b.txt f/g/.hidden f/.hidden .hidden && rmdir f/g f'

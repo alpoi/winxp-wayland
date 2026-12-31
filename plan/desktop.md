@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`. Scenes: `desktop*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`, `file_properties.rs`. Scenes: `desktop*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`, `file-properties*`.
 
-The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), Properties of files, folders and several of them (the General tab, also with Alt+Enter: renaming, the program that opens the type, Read-only and Hidden), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -27,12 +27,40 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 
 - **build** The Desktop Cleanup Wizard, of Arrange Icons By's Run Desktop Cleanup Wizard (ours: disabled), which moves unused shortcuts to a folder, Unused Desktop Shortcuts. In Desktop Items too, its box and Clean Desktop Now (ours: disabled, the box clear).
 
-### desktop-properties
+### shortcut-properties
 
-- **build** Properties, for the desktop, files, folders and the system icons.
+- **build** A shortcut's Properties (ours: disabled, but among several files): its Shortcut tab, and a program's shortcut's others.
+- **fix** Change Icon always opens in one place, over where Desktop Items opens. XP's follows the window that opens it, 63px right and 94 down, so a moved one's too; a shortcut's Properties opens it as well. So do Confirm Attribute Changes (18px right of Properties and 45 down) and Error Applying Attributes (11 and 37), which ours opens over where the first Properties opens.
+
+### display-properties
+
 - **fix** The desktop's Properties opens Desktop Items, whose OK shows the icons. XP's opens Display Properties, whose Desktop tab's Customize Desktop... opens it, and whose OK or Apply shows them. (Pictures picked in Change Icon it keeps at Desktop Items' OK, as ours, even if Display Properties is then cancelled.)
-- **fix** Change Icon always opens in one place, over where Desktop Items opens. XP's follows the window that opens it, 63px right and 94 down, so a moved one's too; a shortcut's Properties opens it as well.
-- **ask** What Search (a ZIP file's too), Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
+- **build** Display Properties: Themes, Desktop, Screen Saver, Appearance and Settings, each doing what the session can.
+
+### own-properties
+
+- **build** Properties of My Documents, My Computer (System Properties), My Network Places and the Recycle Bin, on the desktop and in the Start menu (ours: disabled); and of several icons with these among them.
+
+### search
+
+- **build** The menus' Search... (a folder's, a ZIP file's, My Documents' and My Computer's, on the desktop and in the Start menu; ours: disabled): XP's Search Results with its Search Companion, in the shell, starting in the folder clicked (the user's choice).
+- **build** My Network Places' Search for Computers..., in the same window.
+
+### file-properties-tabs
+
+- **build** Properties' other tabs (ours: none): Summary, on files and several of them, and Customize, on folders and on files with folders.
+- **build** The progress dialog, Applying Attributes..., while Properties sets those of many files (ours: nothing shows).
+- **check** Properties of a program's own file, which shell32 gives a "Description:" (ours: any other file's).
+- **check** Change on a type nobody knows (ours: Open With with its box for a description, as from the menu).
+- **check** Whether renaming in Properties is on Undo's list (ours: yes).
+
+### folder-sharing
+
+- **build** A folder's Sharing and Security... (ours: disabled): its Properties at the Sharing tab, sharing it through Samba's user shares, which the NixOS module sets up (the user's choice).
+
+### network-drives
+
+- **build** Map Network Drive... and Disconnect Network Drive... (ours: disabled): XP's dialogs, in the shell, connecting through GVfs (the user's choice).
 
 ### desktop-right-drag
 
@@ -57,7 +85,7 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 
 - **ask** File names keep their extensions; XP hides known types', in Mail Recipient's message too. Hide them as XP?
 - **fix** New lists `~/Templates`' files (the session makes the folder with `xdg-user-dirs-update`), by name, without their extensions; XP lists its registry's `ShellNew` types (Briefcase, Bitmap Image, Wordpad Document, Rich Text Document, Text Document, Wave Sound, Compressed (zipped) Folder) in its own order. The icons are XP's already.
-- **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
+- **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, and Properties shows them, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
 - **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
 - **fix** A type given a program with Open With's "Always use the selected program" keeps its icon; XP's gets the program's small icon on a blank page.
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
@@ -95,6 +123,7 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 
 ## Accepted
 
+- My Computer's Manage is always disabled, on the desktop and in the Start menu (the user's choice): NixOS sets up services, users and disks from its configuration, so XP's Computer Management would have little to change.
 - Arrange Icons By's Lock Web Items on Desktop is always disabled: ours has no web items to lock (the user's choice). XP's is enabled while the icons are hidden (scene `desktop-hidden`).
 - **Desktop Items:**
   - The Web tab's list is empty and all in it disabled, for the same reason; XP lists My Current Home Page.
@@ -150,6 +179,13 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
   - A program protected, or run as another user, gets no session D-Bus, and one that leaves its first process ends with it when protected.
   - The error for a wrong password comes about 2 s later than XP's, PAM's own delay.
   - The administrator is `root`, first in the list, which often has no password here: the error is then the same.
+- **Properties:**
+  - Advanced... is always disabled: archiving, indexing, and NTFS' compression and encryption have no counterpart in Linux's file systems.
+  - Read-only is the write permission: taken from everyone, given back to the owner alone. A symbolic link has none, so on several files with shortcuts it leaves those alone.
+  - Hidden is the folder's `.hidden`, which GIO's and KDE's programs follow; others, such as `ls`, still list the file.
+  - It opens at XP's first place (22,29), and 22px right and 29 down for each other one open, up to four; XP's goes on from any window opened before.
+  - A folder's name in the box: a first letter that reaches left of its place, as "f", shows 2 pixels that XP cuts off.
+  - The icon by 2 levels at most, buttons by 1 (rounding).
 - **Send To:**
   - XP lists its floppy drive with no disk in it; ours a drive once there's something in it to copy to, by its label.
   - Without a mail program, Mail Recipient says so in Internet Explorer's words: XP always has Outlook Express. With one, the message is begun through the desktop portal, which knows how each program takes attachments.

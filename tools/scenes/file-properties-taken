@@ -1,0 +1,19 @@
+# Renaming a folder to a name that's taken: only OK renames, not Apply.
+include file-properties-files
+both click 40 505
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both key shift-tab
+both type a.txt
+both key alt-a
+sleep 0.5
+both key ret
+sleep 1
+both move 700 540
+sleep 0.5
+diff box 159 279 488 94
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.6

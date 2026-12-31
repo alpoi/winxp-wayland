@@ -8,15 +8,21 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-2. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-3. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-4. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-5. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-6. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-7. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-8. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-9. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [shortcut-properties](plan/desktop.md#shortcut-properties): a shortcut's, and Change Icon from it
+2. [display-properties](plan/desktop.md#display-properties): the desktop's
+3. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
+4. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+5. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+6. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+7. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+8. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+9. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+10. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+11. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+12. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+13. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+14. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+15. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 

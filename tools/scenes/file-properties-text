@@ -1,0 +1,20 @@
+# A text file's Properties. Not compared: its name, which XP shows without its extension, its
+# type's name, the location, and the dates, which are when each VM made it. XP puts each new
+# window 22px right and 29 down from the last, so it's moved to its first place.
+include file-properties-files
+both click 40 260
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both move 700 500
+sleep 0.5
+diff icon 40 90 60 45
+diff name 119 105 9 23
+diff labels 40 135 78 275
+diff program 140 170 228 36
+diff sizes 118 235 247 50
+diff lines 118 285 247 20
+diff attributes 118 380 170 40
+diff buttons 25 490 361 45
+undo both key esc
+undo sleep 0.6

@@ -10,6 +10,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::future::poll_fn;
+use std::path::Path;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
 
@@ -20,6 +21,7 @@ use gtk4_layer_shell::{KeyboardMode, LayerShell};
 
 use crate::desktop::themed;
 use crate::dialogs::{check_box, static_gicon};
+use crate::file_properties::compact_path;
 use crate::spawn;
 
 thread_local! {
@@ -162,7 +164,7 @@ fn layout(text: i32, lines: i32, title: i32, buttons: i32, area: (i32, i32)) -> 
 /// `text` broken into lines at most `most` px wide, as DrawText breaks it, and how wide it is
 /// then: a label that wraps by itself would make its window as tall as it is at its narrowest.
 /// As DrawText does, the width counts the space a line breaks at, if it fits.
-fn wrap(context: &pango::Context, text: &str, most: i32) -> (String, i32) {
+pub fn wrap(context: &pango::Context, text: &str, most: i32) -> (String, i32) {
     let layout = pango::Layout::new(context);
     layout.set_width(most * pango::SCALE);
     layout.set_wrap(pango::WrapMode::WordChar);
@@ -748,11 +750,11 @@ impl Question<'_> {
                     ),
                     Deleted::Several(n) if bin => format!(
                         "Are you sure you want to send these {} items to the Recycle Bin?",
-                        thousands(*n)
+                        thousands(*n as u64)
                     ),
                     Deleted::Several(n) => format!(
                         "Are you sure you want to delete these {} items?",
-                        thousands(*n)
+                        thousands(*n as u64)
                     ),
                     Deleted::All => "Are you sure you want to delete all of the items in the \
                                      Recycle Bin?"
@@ -922,6 +924,51 @@ pub async fn ask(owner: &gtk::Window, question: Question<'_>, several: bool) -> 
     answers[wait.await]
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AttributeAnswer {
+    Ignore,
+    IgnoreAll,
+    Retry,
+    Cancel,
+}
+
+/// shell32's error when a file's attributes can't be changed: what to do about it.
+pub async fn ask_attribute_error(owner: &gtk::Window, path: &Path, why: &str) -> AttributeAnswer {
+    const ANSWERS: [AttributeAnswer; 4] = [
+        AttributeAnswer::Ignore,
+        AttributeAnswer::IgnoreAll,
+        AttributeAnswer::Retry,
+        AttributeAnswer::Cancel,
+    ];
+    let window = gtk::Window::new();
+    let path = path.to_string_lossy();
+    let path = compact_path(&window.pango_context(), &path, 297);
+    let layout = Layout {
+        id: "winxp-confirm-attributes-error",
+        width: 362,
+        height: 159,
+        icon: (11, 11),
+        text: (54, 11, 297),
+        buttons: vec![(33, 130), (114, 130), (195, 130), (276, 130)],
+        button_width: 75,
+        more: vec![(static_text(&path), (54, 37)), (static_text(why), (54, 63))],
+        closes: true,
+        default: 0,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        Some(owner),
+        "Error Applying Attributes",
+        &themed("dialog-warning"),
+        "An error occurred applying attributes to the file:",
+        &["_Ignore", "I_gnore All", "_Retry", "Cancel"],
+        layout,
+        answered,
+    );
+    ANSWERS[wait.await]
+}
+
 /// Text at a place of its own, its lines as given.
 fn static_text(text: &str) -> gtk::Widget {
     gtk::Label::builder()
@@ -933,7 +980,7 @@ fn static_text(text: &str) -> gtk::Widget {
 }
 
 /// A count as XP writes it, a comma before every three digits.
-fn thousands(n: usize) -> String {
+pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut text = String::new();
     for (i, digit) in digits.chars().enumerate() {

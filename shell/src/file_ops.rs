@@ -185,7 +185,7 @@ pub async fn read_only(file: &gio::File) -> bool {
 
 /// A size in three digits, the rest cut off, as shlwapi's StrFormatByteSize gives it: from 1000
 /// of a unit on, it takes the next.
-fn size_text(bytes: u64) -> String {
+pub fn size_text(bytes: u64) -> String {
     if bytes < 1024 {
         return format!("{bytes} bytes");
     }

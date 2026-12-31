@@ -1,0 +1,16 @@
+# Properties' Change: Open With, always for the type.
+include file-properties-files
+both click 40 260
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both key alt-c
+sleep 1.2
+both move 640 540
+sleep 0.3
+diff top 205 78 390 82
+diff under 205 368 390 150
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.6

@@ -1,0 +1,18 @@
+# Hiding a folder and making it read-only: whether what's in it too. Nothing is changed.
+include file-properties-files
+both click 40 505
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both key alt-r
+both key alt-r
+both key alt-h
+both key alt-a
+sleep 1
+both move 700 500
+sleep 0.5
+diff box 43 103 386 215
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.6

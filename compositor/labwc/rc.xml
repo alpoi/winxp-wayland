@@ -106,6 +106,31 @@
     <windowRule identifier="winxp-change-icon" skipTaskbar="yes">
       <action name="MoveTo" x="113" y="151" />
     </windowRule>
+    <!-- A file's Properties (shell/src/file_properties.rs), its client area at 25,58, and a + in its
+         ID for each other one open: 22px right and 29 down for each, as XP cascades them. -->
+    <windowRule identifier="winxp-file-properties*" skipTaskbar="yes">
+      <action name="MoveTo" x="21" y="28" />
+    </windowRule>
+    <windowRule identifier="winxp-file-properties+*">
+      <action name="MoveRelative" x="22" y="29" />
+    </windowRule>
+    <windowRule identifier="winxp-file-properties++*">
+      <action name="MoveRelative" x="22" y="29" />
+    </windowRule>
+    <windowRule identifier="winxp-file-properties+++*">
+      <action name="MoveRelative" x="22" y="29" />
+    </windowRule>
+    <windowRule identifier="winxp-file-properties++++*">
+      <action name="MoveRelative" x="22" y="29" />
+    </windowRule>
+    <!-- What it asks before changing a folder's attributes, and the error if they can't be: client
+         areas at 43,103 and 36,95, from Properties at its first place. -->
+    <windowRule identifier="winxp-confirm-attributes" skipTaskbar="yes">
+      <action name="MoveTo" x="39" y="73" />
+    </windowRule>
+    <windowRule identifier="winxp-confirm-attributes-error" skipTaskbar="yes">
+      <action name="MoveTo" x="32" y="65" />
+    </windowRule>
     <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
          are centred, and some another pixel, which their IDs say. -->
     <windowRule identifier="winxp-message-box*" skipTaskbar="yes">
