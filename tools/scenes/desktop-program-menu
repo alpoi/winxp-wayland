@@ -1,0 +1,10 @@
+# A program's shortcut's menu: Run as and Pin to Start menu.
+include desktop-program
+xp click 37 110 right
+vm click 37 272 right
+sleep 1
+both move 700 300
+sleep 0.5
+diff menu 37 110 127 190 --at 37,272
+undo both key esc
+undo sleep 0.5

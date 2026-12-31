@@ -17,10 +17,17 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
-use crate::{dialogs, home_uri, launch_uri, recent, spawn, taskbar, usage};
+use crate::{dialogs, home_uri, launch_uri, message_box, pins, recent, spawn, taskbar, usage};
 
 /// How many most-used programs XP lists by default.
 const MOST_USED: usize = 6;
+/// Rows for them and the pinned programs, more than fit a screen 2160px high.
+const ROWS: usize = 50;
+/// How high the menu is but for those rows, and each of them.
+const AROUND_ROWS: i32 = 238;
+const ROW: i32 = 40;
+/// How high the user's pane and the log-off bar are together.
+const AROUND_COLUMNS: i32 = 104;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pane {
@@ -43,12 +50,18 @@ pub struct StartMenu {
     window: gtk::ApplicationWindow,
     items: Rc<Selection>,
     slots: Vec<Slot>,
-    pinned: Vec<String>,
+    /// Both columns, as high as each other.
+    columns: gtk::Box,
+    /// What's between the pinned programs and the most used.
+    separator: gtk::Widget,
+    /// Internet's and E-mail's command lines.
+    pinned: Vec<PathBuf>,
     /// The places named as their desktop icons, by the icons' keys.
     named: [(gtk::Button, &'static str); 2],
 }
 
-/// A row of the most-used list, refilled each time the menu opens and hidden when empty.
+/// A row for a pinned program or one of the most used, refilled each time the menu opens and
+/// hidden when empty.
 struct Slot {
     button: gtk::Button,
     image: gtk::Image,
@@ -94,8 +107,13 @@ impl Slot {
         }
     }
 
-    fn fill(&self, app: Option<gio_unix::DesktopAppInfo>) {
+    fn fill(&self, app: Option<gio_unix::DesktopAppInfo>, pinned: bool) {
         self.button.set_visible(app.is_some());
+        if pinned {
+            self.label.add_css_class("bold");
+        } else {
+            self.label.remove_css_class("bold");
+        }
         if let Some(app) = &app {
             self.label.set_label(&app.display_name());
             match app.icon() {
@@ -228,8 +246,14 @@ impl StartMenu {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&user_pane());
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let (programs, more, slots, pinned) = programs_column(&mut entries);
-        columns.append(&programs);
+        let Programs {
+            column,
+            more,
+            slots,
+            separator,
+            pinned,
+        } = programs_column(&mut entries);
+        columns.append(&column);
         let (places, recent, named) = places_column(app, &mut entries);
         columns.append(&places);
         root.append(&columns);
@@ -281,24 +305,51 @@ impl StartMenu {
             window,
             items,
             slots,
+            columns,
+            separator,
             pinned,
             named,
         }
     }
 
-    /// Refill the most-used list from what the user has started, and name My Documents and My
-    /// Computer as the desktop does.
+    /// Refill the programs from what's pinned and what the user has started, and name My Documents
+    /// and My Computer as the desktop does. As in XP, the menu grows with its programs up to the
+    /// top of the screen, which it then fills, and the last of them are left out.
     fn refresh(&self) {
-        let mut apps = usage::most_used(MOST_USED, &self.pinned).into_iter();
+        let mut apps = pins::programs();
+        let known = |app: &gio_unix::DesktopAppInfo| app.commandline();
+        let pinned: Vec<PathBuf> = (self.pinned.iter().cloned())
+            .chain(apps.iter().filter_map(known))
+            .collect();
+        let pins = apps.len();
+        apps.extend(usage::most_used(MOST_USED, &pinned));
+        let (_, height) = message_box::work_area();
+        let room = ((height - AROUND_ROWS) / ROW).clamp(0, ROWS as i32) as usize;
+        let full = apps.len() > room;
+        apps.truncate(room);
+        self.columns
+            .set_size_request(-1, if full { height - AROUND_COLUMNS } else { -1 });
+        let above = match pins.min(ROWS) {
+            0 => self.slots[0].button.prev_sibling(),
+            n => Some(self.slots[n - 1].button.clone().upcast()),
+        };
+        if let Some(list) = self.separator.parent().and_downcast::<gtk::Box>()
+            && above.as_ref() != Some(&self.separator)
+        {
+            list.reorder_child_after(&self.separator, above.as_ref());
+        }
+        self.separator.set_visible(apps.len() > pins);
+        let mut apps = apps.into_iter().enumerate();
         let widgets = self.items.widgets();
         for slot in &self.slots {
-            let app = apps.next();
+            let (i, app) = apps.next().unzip();
+            let pinned = i.is_some_and(|i| i < pins);
             if let Some(app) = &app
                 && let Some(i) = widgets.iter().position(|w| w == &slot.button)
             {
                 self.items.relabel(i, &app.display_name());
             }
-            slot.fill(app);
+            slot.fill(app, pinned);
         }
         for (button, key) in &self.named {
             let name = own_names::name(key);
@@ -452,10 +503,10 @@ fn item_label(button: &gtk::Button) -> Option<gtk::Label> {
 }
 
 /// A pinned program: the user's default handler for `scheme`, as XP pins the default browser
-/// and e-mail program. Returns it with its desktop file id.
-fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<String>) {
+/// and e-mail program. Returns it with its command line.
+fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<PathBuf>) {
     let info = gio::AppInfo::default_for_uri_scheme(scheme);
-    let id = info.as_ref().and_then(|i| i.id()).map(String::from);
+    let command = info.as_ref().and_then(|i| i.commandline());
     let detail = info.as_ref().map(|i| i.display_name().to_string());
     let icon = info
         .as_ref()
@@ -466,7 +517,7 @@ fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<String>
             usage::launch(info);
         }
     });
-    (button, id)
+    (button, command)
 }
 
 fn themed(name: &str) -> gio::Icon {
@@ -605,9 +656,17 @@ fn submenus(
     (cascade, submenus)
 }
 
-/// [StartPanel.ProgList] and [StartPanel.MorePrograms]. Returns the column, All Programs, the
-/// most-used rows and the pinned programs' ids.
-fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button, Vec<Slot>, Vec<String>) {
+struct Programs {
+    column: gtk::Box,
+    /// All Programs.
+    more: gtk::Button,
+    slots: Vec<Slot>,
+    separator: gtk::Widget,
+    pinned: Vec<PathBuf>,
+}
+
+/// [StartPanel.ProgList] and [StartPanel.MorePrograms].
+fn programs_column(entries: &mut Vec<Entry>) -> Programs {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .css_classes(["programs"])
@@ -617,18 +676,19 @@ fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button, Vec<S
         .vexpand(true)
         .css_classes(["list"])
         .build();
-    let mut pinned_ids = Vec::new();
+    let mut commands = Vec::new();
     for (scheme, label, icon) in [
         ("https", "Internet", "web-browser"),
         ("mailto", "E-mail", "internet-mail"),
     ] {
-        let (button, id) = pinned(scheme, label, icon);
+        let (button, command) = pinned(scheme, label, icon);
         list.append(&button);
         entries.push((button, label.into(), Pane::Programs));
-        pinned_ids.extend(id);
+        commands.extend(command);
     }
-    list.append(&separator());
-    let slots: Vec<Slot> = (0..MOST_USED).map(|_| Slot::new()).collect();
+    let below_pinned = separator();
+    list.append(&below_pinned);
+    let slots: Vec<Slot> = (0..ROWS).map(|_| Slot::new()).collect();
     for slot in &slots {
         list.append(&slot.button);
         entries.push((slot.button.clone(), String::new(), Pane::Programs));
@@ -653,7 +713,13 @@ fn programs_column(entries: &mut Vec<Entry>) -> (gtk::Widget, gtk::Button, Vec<S
     more.set_child(Some(&row));
     column.append(&more);
     entries.push((more.clone(), label.into(), Pane::Programs));
-    (column.upcast(), more, slots, pinned_ids)
+    Programs {
+        column,
+        more,
+        slots,
+        separator: below_pinned,
+        pinned: commands,
+    }
 }
 
 fn special_dir_uri(dir: glib::UserDirectory) -> String {

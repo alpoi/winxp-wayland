@@ -110,6 +110,8 @@ in
     dconf
     shared-mime-info
     xdg-user-dirs
+    acl
+    bubblewrap
   ];
 
   virtualisation = {

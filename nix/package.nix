@@ -20,6 +20,8 @@
   fontconfig,
   shared-mime-info,
   xdg-user-dirs,
+  acl,
+  bubblewrap,
 }:
 
 let
@@ -80,6 +82,9 @@ stdenv.mkDerivation {
           dconf
           shared-mime-info
           xdg-user-dirs
+          # Run As (shell/src/run_as.rs).
+          acl
+          bubblewrap
         ]
       }:$out/bin
   '';

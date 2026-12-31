@@ -163,6 +163,7 @@ fn css(dir: &Path) -> String {
         ("Start menu", start_menu_css(dir)),
         ("Turn Off dialog", turn_off_css(dir)),
         ("progress dialog", file_progress_css(dir)),
+        ("Run As", run_as_css(dir)),
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
@@ -365,4 +366,23 @@ fn turn_off_css(dir: &Path) -> Option<String> {
         normal?, focused?, hot?, pressed?, disabled?,
     );
     Some(css)
+}
+
+/// The button of Run As's combo box, a row taller than the GTK theme's.
+fn run_as_css(dir: &Path) -> Option<String> {
+    let url = |state: &str| url(dir, &format!("run-as-combo-{state}.png"));
+    Some(format!(
+        "
+.run-as combobox button.combo {{ background-image: {}; }}
+.run-as combobox button.combo:hover {{ background-image: {}; }}
+.run-as combobox button.combo:active, .run-as combobox button.combo:checked {{
+  background-image: {};
+}}
+.run-as combobox button.combo:disabled {{ background-image: {}; }}
+",
+        url("normal")?,
+        url("hot")?,
+        url("pressed")?,
+        url("disabled")?,
+    ))
 }

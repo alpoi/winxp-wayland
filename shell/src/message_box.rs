@@ -911,7 +911,7 @@ fn short(name: &str) -> String {
 }
 
 /// The screen less the taskbar.
-fn work_area() -> (i32, i32) {
+pub fn work_area() -> (i32, i32) {
     gdk::Display::default()
         .and_then(|d| d.monitors().item(0))
         .and_downcast::<gdk::Monitor>()

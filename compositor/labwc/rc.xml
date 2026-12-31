@@ -152,6 +152,9 @@
     <windowRule identifier="winxp-open-with" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />
     </windowRule>
+    <windowRule identifier="winxp-run-as" skipTaskbar="yes">
+      <action name="AutoPlace" policy="center" />
+    </windowRule>
     <!-- The questions before deleting, centred by another height than their own. -->
     <windowRule identifier="winxp-confirm" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />

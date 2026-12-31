@@ -8,19 +8,18 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [desktop-run-as](plan/desktop.md#desktop-run-as): Run as and Pin to Start menu
-2. [photo-printing](plan/desktop.md#photo-printing): Print on pictures
-3. [send-pictures](plan/desktop.md#send-pictures): Mail Recipient on pictures and folders, and Send To's own folder
-4. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
-5. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
-6. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
-7. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
-8. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-10. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-11. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-12. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-13. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [photo-printing](plan/desktop.md#photo-printing): Print on pictures
+2. [send-pictures](plan/desktop.md#send-pictures): Mail Recipient on pictures and folders, and Send To's own folder
+3. [desktop-undo](plan/desktop.md#desktop-undo): Undo, in the menu and with Ctrl+Z
+4. [desktop-item-menus](plan/desktop.md#desktop-item-menus): mixed selections, and the menus' rare cases
+5. [desktop-drag](plan/desktop.md#desktop-drag): drops from other programs, XP's drag cursors, dragging several icons
+6. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
+7. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+8. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+9. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+10. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+11. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+12. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

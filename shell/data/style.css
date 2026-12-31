@@ -816,6 +816,71 @@ popover.group-menu > contents {
   margin-left: -1px;
 }
 
+/* Run As (run_as.rs). Its box is level with the first of its label's five lines. */
+.run-as checkbutton > label {
+  margin-left: -1px;
+}
+.run-as .protect > check {
+  margin-bottom: 50px;
+}
+/* The user's icon goes in the edit's padding (user_box.rs). */
+.run-as combobox entry.combo {
+  min-height: 0;
+  padding: 4px 0 3px 22px;
+}
+.run-as combobox button.combo {
+  min-height: 20px;
+}
+.run-as popover.users > contents {
+  padding: 0;
+  background: #FFFFFF;
+  border: 1px solid #000000;
+  border-radius: 0;
+  box-shadow: none;
+}
+.run-as popover.users .row {
+  min-height: 16px;
+}
+.run-as popover.users .row image {
+  margin: 0 3px;
+}
+.run-as popover.users .row label {
+  margin: 1px 0 0;
+  padding: 1px;
+}
+.run-as popover.users .row.selected label {
+  background: #316AC5;
+  color: #FFFFFF;
+}
+.run-as entry.password {
+  min-height: 0;
+  padding: 2px 5px 3px;
+}
+.run-as button.find {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+/* Disabled, an edit is the dialog's colour, and a static control's text is etched. */
+.run-as combobox entry.combo:disabled {
+  background-color: #ECE9D8;
+  box-shadow: inset 0 0 0 1px #F5F4EA;
+}
+.run-as combobox entry.combo:disabled > text {
+  color: #ACA899;
+}
+.run-as overlay > image:disabled {
+  opacity: 1;
+  filter: none;
+}
+.run-as entry.password:disabled {
+  background-color: #ECE9D8;
+}
+.run-as widget > label:disabled {
+  color: #ACA899;
+  text-shadow: 1px 1px #FFFFFF;
+}
+
 /* The bar of the dialog while files are copied (file_progress.rs), without Luna's bitmaps. */
 .file-progress .track {
   background: #FFFFFF;

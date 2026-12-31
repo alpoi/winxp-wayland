@@ -1,0 +1,15 @@
+# Run As opened with the keyboard: the focus and the access keys show.
+# administrator's.
+include desktop-program
+xp click 37 110 right
+vm click 37 272 right
+sleep 1
+both key a
+sleep 1.5
+both move 700 300
+sleep 0.5
+diff frame 208 124 384 80
+diff protect 208 228 384 89
+diff rest 208 372 384 73
+undo both key esc
+undo sleep 0.5

@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `zip_folder.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `zip_folder.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, My Documents and removable drives), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -26,10 +26,6 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **build** "Send Pictures via E-Mail", which Send To's Mail Recipient opens on pictures, to make them smaller (ours: attaches them as they are).
 - **check** Mail Recipient on a folder (ours: disabled, or with files selected too, only those are attached): XP's words for what can't be sent are "The current document type can not be sent as mail. Would you like to send a Shortcut instead?". Stopped by Outlook Express having no account in the XP VM, so its account wizard comes first.
 - **build** Send To's own folder, whose shortcuts the submenu lists (ours: XP's own four and the drives).
-
-### desktop-run-as
-
-- **build** Run as and Pin to Start menu, for a program's shortcut (ours: grayed).
 
 ### desktop-undo
 
@@ -81,6 +77,8 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
 - **fix** A type given a program with Open With's "Always use the selected program" keeps its icon; XP's gets the program's small icon on a blank page.
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
+- **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (Run As makes up for it in `run_as.rs`).
+- **check** The menu of a program's own file, XP's `.exe` (ours: any other file's, without Run as and Pin to Start menu).
 - **check** A font file's icon (ours: the unknown file's; XP's is the Fonts folder's).
 
 ### desktop-keys
@@ -131,6 +129,11 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
   - The web is fileinfo.com's page of the extension: Microsoft's service for it is gone.
   - Browse says "Access is denied." of a file that isn't executable; XP lists any.
   - XP gives an extension the menu's verbs of the program chosen for it, such as Notepad's Edit; a desktop entry has none.
+- **Run As:**
+  - A protected program can write to `/tmp` and its runtime folder, which are empty and go with it: most need them here. XP denies it every folder.
+  - A program protected, or run as another user, gets no session D-Bus, and one that leaves its first process ends with it when protected.
+  - The error for a wrong password comes about 2 s later than XP's, PAM's own delay.
+  - The administrator is `root`, first in the list, which often has no password here: the error is then the same.
 - **Send To:**
   - XP lists its floppy drive with no disk in it; ours a drive once there's something in it to copy to, by its label.
   - Without a mail program, Mail Recipient says so in Internet Explorer's words: XP always has Outlook Express. With one, the message is begun through the desktop portal, which knows how each program takes attachments.

@@ -1,0 +1,32 @@
+# Not a scene of its own: Notepad's shortcut on the desktop, below the Recycle Bin in XP and below
+# My Computer, My Documents and it in ours. (Ours starts foot.) Scenes that include it say where.
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'copy /y "%USERPROFILE%\Start Menu\Programs\Accessories\Notepad.lnk" "%USERPROFILE%\Desktop" & exit'
+xp key ret
+vm run sh -c 'printf "[Desktop Entry]\nType=Application\nName=Notepad\nIcon=accessories-text-editor\nExec=foot -T Notepad\n" > ~/Desktop/Notepad.desktop'
+sleep 1.5
+both click 700 300
+both key f5
+sleep 1
+# Arranged by name, wherever an earlier scene left our own icons.
+vm click 600 300 right
+sleep 1
+vm click 650 311
+sleep 1
+vm click 500 311
+sleep 1
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type cmd
+undo xp key ret
+undo sleep 1.5
+undo xp type 'del "%USERPROFILE%\Desktop\Notepad.lnk" & exit'
+undo xp key ret
+undo sleep 1
+undo vm run rm -f /home/winxp/Desktop/Notepad.desktop
+undo both click 700 300
+undo sleep 0.5

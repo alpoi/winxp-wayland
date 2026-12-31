@@ -1,0 +1,19 @@
+# Run As, from a program's shortcut. The user's and the computer's names are each VM's own, as the
+# administrator's.
+include desktop-program
+xp click 37 110 right
+vm click 37 272 right
+sleep 1
+xp click 80 138
+vm click 80 300
+sleep 1.5
+both move 700 300
+sleep 0.5
+diff frame 208 124 384 80
+diff protect 208 228 384 89
+diff other 208 317 384 30
+diff user 208 347 160 25
+diff arrow 480 347 112 25
+diff rest 208 372 384 73
+undo both key esc
+undo sleep 0.5

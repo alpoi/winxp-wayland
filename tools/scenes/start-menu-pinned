@@ -1,0 +1,28 @@
+# Notepad pinned to the Start menu: in bold below E-mail, the menu a row higher. The icons, and
+# some of the places, are each VM's own.
+include desktop-program
+vm run sh /mnt/winxp/dev/vm/programs-test.sh
+xp click 37 110 right
+vm click 37 272 right
+sleep 1
+xp click 80 155
+vm click 80 317
+sleep 1
+both click 700 300
+both click 40 585
+both move 600 300
+sleep 1.2
+diff pinned 46 200 136 50
+diff programs 46 250 144 280
+diff places 190 116 190 160
+diff logoff 0 530 380 40
+undo both key esc
+undo sleep 0.5
+undo both click 700 300
+undo xp click 37 110 right
+undo vm click 37 272 right
+undo sleep 1
+undo xp click 80 155
+undo vm click 80 317
+undo sleep 0.5
+undo vm run sh /mnt/winxp/dev/vm/programs-test.sh undo

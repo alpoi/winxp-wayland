@@ -8,9 +8,9 @@ Works: frames active, inactive and maximized, title text and shadow included; Al
 
 ### dialog-frames
 
-- **fix** Run's, Customize Notifications' and Taskbar and Start Menu Properties' frames have the window icon, Minimize and Maximize; XP's have only Help and Close. So have the Create Shortcut wizard's and the Extraction Wizard's (scenes `shortcut-wizard*`, `extract*`); XP's have only Close. Browse For Folder's (scene `browse`), Open With's and "Windows cannot open this file"'s (scenes `open-with*`) have Help and Close in XP.
+- **fix** Run's, Customize Notifications' and Taskbar and Start Menu Properties' frames have the window icon, Minimize and Maximize; XP's have only Help and Close. So have the Create Shortcut wizard's and the Extraction Wizard's (scenes `shortcut-wizard*`, `extract*`), and Run As's (scenes `run-as*`); XP's have only Close. Browse For Folder's (scene `browse`), Open With's and "Windows cannot open this file"'s (scenes `open-with*`) have Help and Close in XP.
 - **fix** Message boxes', the Extraction Wizard's questions' (scenes `extract-replace`, `extract-locked`), Caution's (scene `open-with-caution`) and the progress dialog's (scene `copy-progress`) have them too; XP's have only Close, grayed on the question about placing a shortcut on the desktop (scene `desktop-shortcut-denied`).
-- **fix** Run's, message boxes', both wizards' and the progress dialog's borders are 4px, XP's 3px (the client area is placed as XP's).
+- **fix** Run's, message boxes', both wizards', Run As's and the progress dialog's borders are 4px, XP's 3px (the client area is placed as XP's).
 - **fix** The Compressed (zipped) Folders' question (scene `zip-replace`) has no buttons in its title bar in XP, ours all three; and what Send To's My Documents asks and shows while it copies has a taskbar button in XP, none in ours.
 - **check** What XP does when the desktop is clicked behind a message box (ours: the box stays active, in silence).
 

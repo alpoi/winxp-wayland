@@ -42,10 +42,12 @@ use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::open_with;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
+use crate::pins;
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::print;
 use crate::recycle_bin;
 use crate::rename_box::RenameBox;
+use crate::run_as;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
 use crate::shortcut_wizard;
 use crate::zip_folder;
@@ -1326,8 +1328,7 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
 /// The menu of the selected icons, from icon `i`, the one clicked: XP's items for its kind
 /// (`xp.sh probe items`), with Sharing and Security left out when several are selected, as
 /// XP does, and Paste on what takes files while the clipboard holds some. A shortcut's has the
-/// items of what it leads to above a file's. Open, a type's verbs and Open With, Explore, Cut, Copy, Paste, Create Shortcut, Send To,
-/// Delete (to the Recycle Bin), Rename and Empty Recycle Bin work; the rest are still to come.
+/// items of what it leads to above a file's. What's grayed is still to come.
 fn icon_menu(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1450,8 +1451,8 @@ fn icon_menu(
         _ => {
             let it = &s.items[i];
             match (&it.target, it.place) {
-                (Some(Target::Program(_)), _) => {
-                    entries.extend([off("Run _as..."), off("P_in to Start menu")]);
+                (Some(Target::Program(app)), _) => {
+                    entries.extend(program_entries(area, app, it));
                 }
                 (_, Some(MY_COMPUTER)) => entries.extend([
                     explore,
@@ -1484,6 +1485,33 @@ fn icon_menu(
         }
     }
     entries.extend([Entry::Separator, off("P_roperties")]);
+    entries
+}
+
+/// What a program's shortcut has besides Open. As in XP, only the one clicked takes them, however
+/// many are selected.
+fn program_entries(
+    area: &gtk::DrawingArea,
+    app: &gio_unix::DesktopAppInfo,
+    item: &Item,
+) -> Vec<Entry> {
+    let run = {
+        let (area, app) = (area.clone(), app.clone());
+        move || {
+            let window = area.root().and_downcast::<gtk::Window>();
+            run_as::open(window.as_ref(), &app);
+        }
+    };
+    let mut entries = vec![Entry::Item(MenuItem::new("Run _as...", true, run))];
+    if let Some(path) = item.file.as_ref().and_then(|f| f.path()) {
+        let label = if pins::is_pinned(&path) {
+            "Unp_in from Start menu"
+        } else {
+            "P_in to Start menu"
+        };
+        let toggle = move || pins::toggle(&path);
+        entries.push(Entry::Item(MenuItem::new(label, true, toggle)));
+    }
     entries
 }
 

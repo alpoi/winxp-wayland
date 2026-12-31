@@ -10,9 +10,9 @@ Look-alikes for both GTKs, from XP's colours and metrics; with extracted assets,
 
 - **fix** A focused button's dotted rectangle: GTK starts its dots at the corner, XP a pixel later, and XP inverts what's under them where ours are black (scenes `message-box-run`, `browse-key`).
 - **fix** Buttons of an even width (Yes and No, 80px: scenes `message-box-delete`, `open-with-caution`; Cancel, 60px: `copy-progress`) blur a column of the top and bottom edges in the middle, by up to 60 levels: the halves' widths, `calc(50% - 7.5px)`, are whole only at odd ones.
-- **fix** Check boxes' and radios' labels are 1px right of XP's. Open With and its question make up for it in `shell/data/style.css`: drop that rule then.
+- **fix** Check boxes' and radios' labels are 1px right of XP's. Open With, its question and Run As make up for it in `shell/data/style.css`: drop those rules then.
 - **fix** A link's underline is a pixel higher than XP's (scene `open-with`).
-- **fix** A focused check box shows no focus: XP's has the dotted rectangle around its label, 15px high (scenes `extract-done`, `open-with-tab`).
+- **fix** A focused check box or radio shows no focus: XP's has the dotted rectangle around its label, 15px high (scenes `extract-done`, `open-with-tab`, `run-as-key`).
 - **fix** Progress bars, GTK 4: the track's far edge (4px from a horizontal bar's end, a vertical one's bottom) is flat where XP has a shading gradient along it, by up to 12 levels (its piece is one row). GTK 3 is within 2 (a linear stretch).
 - **fix** Vertical progress bars: XP draws that shading line again just past the last chunk. Unchecked in a horizontal one, hidden there by the chunk rounding (Accepted).
 - **fix** Notebooks: the last tab's bottom row, unselected, by 1 level over 8 pixels at the right of its middle. XP draws the last tab from [Tab.TabItemRightEdge]'s bitmap (its right edge 1px further in, and its middle's last column a level darker in that row), ours from [Tab.TabItem]'s cut short.
@@ -43,7 +43,7 @@ CSS can't reach these; they would take a patched GTK, which we don't carry.
 - **Rounding, by 1 level:** translucent edges of buttons, check boxes and radios.
 - **Buttons:**
   - In GTK 3, the top and bottom shadow is 6-8 levels light over the right half (a border image can't split it as XP does).
-  - Disabled buttons don't underline access keys, nor does a button enabled after it was made disabled.
+  - Disabled buttons and labels don't underline access keys (scene `run-as-key`), nor does a button enabled after it was made disabled.
 - **Scroll bars:**
   - The thumb, normal and hot, by up to 4 levels: XP stretches its middle by nearest neighbour, GTK linearly.
   - GTK places the thumb rounding down, XP to nearest, so it can sit 1px before XP's.

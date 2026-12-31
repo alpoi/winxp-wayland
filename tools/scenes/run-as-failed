@@ -1,0 +1,19 @@
+# What Run As says to a wrong password, here none.
+include desktop-program
+xp click 37 110 right
+vm click 37 272 right
+sleep 1
+xp click 80 138
+vm click 80 300
+sleep 1.5
+both click 229 328
+sleep 0.5
+both click 457 419
+sleep 3.5
+both move 700 300
+sleep 0.5
+diff box 239 247 327 133
+undo both key esc
+undo sleep 1.5
+undo both key esc
+undo sleep 0.5
