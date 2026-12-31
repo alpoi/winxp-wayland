@@ -50,6 +50,7 @@ use crate::rename_box::RenameBox;
 use crate::run_as;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
 use crate::shortcut_wizard;
+use crate::undo;
 use crate::zip_folder;
 
 /// What our own drags carry, so the desktop takes only those.
@@ -560,6 +561,11 @@ pub fn build(app: &gtk::Application) {
                     paste(&area, &state, Target::Folder(desktop_dir()), None);
                     return glib::Propagation::Stop;
                 }
+                gdk::Key::z | gdk::Key::Z if ctrl => {
+                    drop(s);
+                    undo_last(&area);
+                    return glib::Propagation::Stop;
+                }
                 gdk::Key::a | gdk::Key::A if ctrl => {
                     s.selected = (0..s.items.len()).collect();
                     area.queue_draw();
@@ -921,18 +927,23 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static
         return Ok(());
     };
     let entry = item.shortcut == Some(Shortcut::Entry);
-    if let Some((file, name)) = renamed(file, &item.name, entry, text)? {
-        let new_key = file
-            .basename()
-            .map_or(name, |b| b.to_string_lossy().into_owned());
-        if let Some(cell) = state.cells.remove(key) {
-            state.cells.insert(new_key.clone(), cell);
-            save_cells(&state.cells);
-        }
-        state.items[i].key = new_key;
-        state.items[i].file = Some(file);
+    if let Some((file, _)) = renamed(file, &item.name, entry, text)? {
+        has_new_name(state, key, &file);
     }
     Ok(())
+}
+
+/// The file of the icon `key` was renamed, and is `file` now: it keeps its cell.
+fn has_new_name(state: &mut State, key: &str, file: &gio::File) {
+    let new_key = file_ops::base_name(file);
+    if let Some(cell) = state.cells.remove(key) {
+        state.cells.insert(new_key.clone(), cell);
+        save_cells(&state.cells);
+    }
+    if let Some(item) = state.items.iter_mut().find(|it| it.key == key) {
+        item.key = new_key;
+        item.file = Some(file.clone());
+    }
 }
 
 /// Rename `file`, which shows as `shown` and may be a desktop entry, to `text`, less spaces at
@@ -969,32 +980,70 @@ pub fn renamed(
         ));
     }
     let renamed = if entry {
-        rename_entry(file, name)
+        let to = file
+            .parent()
+            .map_or_else(desktop_dir, |dir| dir.child(format!("{name}.desktop")));
+        rename_entry(file, &to, name).map(|()| to)
     } else {
         file.set_display_name(name, gio::Cancellable::NONE)
     };
-    renamed.map(|file| Some((file, name.to_owned()))).map_err(|e| {
-        log!("cannot rename {}: {e}", file.uri());
-        let why = match e.kind::<gio::IOErrorEnum>() {
-            Some(gio::IOErrorEnum::Exists) => {
-                "A file with the name you specified already exists. Specify a different file name."
-            }
-            Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
-                "Access is denied.\n\nMake sure the disk is not full or write-protected\nand \
-                 that the file is not currently in use."
-            }
-            _ => e.message(),
-        };
-        (TITLE, format!("Cannot rename {shown}: {why}"))
-    })
+    let now = renamed.map_err(|e| (TITLE, cannot_rename(file, shown, &e)))?;
+    undo::renamed(undo::Renamed {
+        was: file.clone(),
+        now: now.clone(),
+        old: shown.to_owned(),
+        new: name.to_owned(),
+        entry,
+    });
+    Ok(Some((now, name.to_owned())))
 }
 
-/// Rename a desktop entry as XP renames a shortcut: its file to `NAME.desktop`, and the name in
-/// it, which its icon shows.
-fn rename_entry(file: &gio::File, name: &str) -> Result<gio::File, glib::Error> {
-    let to = file
-        .parent()
-        .map_or_else(desktop_dir, |dir| dir.child(format!("{name}.desktop")));
+/// XP's words for why a file, shown as `shown`, can't be renamed.
+fn cannot_rename(file: &gio::File, shown: &str, e: &glib::Error) -> String {
+    log!("cannot rename {}: {e}", file.uri());
+    let why = match e.kind::<gio::IOErrorEnum>() {
+        Some(gio::IOErrorEnum::Exists) => {
+            "A file with the name you specified already exists. Specify a different file name."
+        }
+        Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
+            "Access is denied.\n\nMake sure the disk is not full or write-protected\nand \
+             that the file is not currently in use."
+        }
+        _ => e.message(),
+    };
+    format!("Cannot rename {shown}: {why}")
+}
+
+/// Whether a file is in the desktop's folder.
+fn on_desktop(file: &gio::File) -> bool {
+    file.parent()
+        .is_some_and(|dir| file_ops::real(&dir).equal(&file_ops::real(&desktop_dir())))
+}
+
+/// Undo a rename, or give XP's message box: its title, and why. On the desktop, the icon keeps
+/// its cell.
+pub fn rename_back(renamed: &undo::Renamed) -> Result<(), (&'static str, String)> {
+    let undo::Renamed { was, now, .. } = renamed;
+    let back = if renamed.entry {
+        rename_entry(now, was, &renamed.old)
+    } else {
+        let flags =
+            gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE;
+        now.move_(was, flags, gio::Cancellable::NONE, None)
+    };
+    back.map_err(|e| {
+        let title = "Error Renaming File or Folder";
+        (title, cannot_rename(now, &renamed.new, &e))
+    })?;
+    if let (true, Some((_, state))) = (on_desktop(was), DESKTOP.with_borrow(Clone::clone)) {
+        has_new_name(&mut state.borrow_mut(), &file_ops::base_name(now), was);
+    }
+    Ok(())
+}
+
+/// Rename a desktop entry as XP renames a shortcut: its file to `to`, `NAME.desktop`, and the
+/// name in it, which its icon shows.
+fn rename_entry(file: &gio::File, to: &gio::File, name: &str) -> Result<(), glib::Error> {
     let moves = !to.equal(file);
     let there = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
     if moves
@@ -1004,11 +1053,11 @@ fn rename_entry(file: &gio::File, name: &str) -> Result<gio::File, glib::Error> 
     {
         return Err(glib::Error::new(gio::IOErrorEnum::Exists, "File exists"));
     }
-    shortcut::save_entry_as(file, &to, name)?;
+    shortcut::save_entry_as(file, to, name)?;
     if moves {
         file.delete(gio::Cancellable::NONE)?;
     }
-    Ok(to)
+    Ok(())
 }
 
 /// A right-click opens the menu of the icons it selects, or of the desktop, as XP's does: a
@@ -1123,7 +1172,7 @@ fn desktop_menu(
         let (area, state) = (area.clone(), state.clone());
         move || reload(&area, &mut state.borrow_mut())
     });
-    vec![
+    let mut entries = vec![
         Entry::Item(MenuItem::submenu(
             "Arrange _Icons By",
             true,
@@ -1157,6 +1206,15 @@ fn desktop_menu(
                 Box::new(move || paste_shortcut(&area, &state, at))
             },
         ),
+    ];
+    if let Some(label) = undo::label() {
+        let area = area.clone();
+        entries.push(Entry::Item(MenuItem {
+            accel: Some("Ctrl+Z"),
+            ..MenuItem::new(label, true, move || undo_last(&area))
+        }));
+    }
+    entries.extend([
         Entry::Separator,
         Entry::Item(MenuItem::submenu(
             "Ne_w",
@@ -1165,7 +1223,8 @@ fn desktop_menu(
         )),
         Entry::Separator,
         off("P_roperties"),
-    ]
+    ]);
+    entries
 }
 
 /// The New submenu: a folder, a shortcut by XP's Create Shortcut wizard, then a file from each of the templates folder's files, by name, as XP lists its `ShellNew` types.
@@ -2920,6 +2979,43 @@ fn place_pasted(
     area.queue_draw();
 }
 
+/// Show the files `names`, new on the desktop, in the first free cells in turn.
+fn show_in_turn(area: &gtk::DrawingArea, state: &mut State, names: &[String]) {
+    if state.auto_arrange {
+        put_last(state, names.iter());
+    } else if let Some(grid) = state.grid {
+        // Those the desktop's watch already found have cells by their names' order.
+        for name in names {
+            state.cells.remove(name);
+        }
+        for name in names {
+            let taken: Vec<Cell> = state.cells.values().copied().collect();
+            if let Some(cell) = grid.first_free(&taken, usize::MAX) {
+                state.cells.insert(name.clone(), cell);
+            }
+        }
+    }
+    reload(area, state);
+}
+
+/// Undo put `files` back: those on the desktop take the first free cells in turn.
+pub fn came_back(files: &[gio::File]) {
+    let Some((Some(area), state)) = DESKTOP.with_borrow(|d| {
+        d.as_ref()
+            .map(|(area, state)| (area.upgrade(), state.clone()))
+    }) else {
+        return;
+    };
+    let names: Vec<String> = files
+        .iter()
+        .filter(|file| on_desktop(file) && file.query_exists(gio::Cancellable::NONE))
+        .map(file_ops::base_name)
+        .collect();
+    if !names.is_empty() {
+        show_in_turn(&area, &mut state.borrow_mut(), &names);
+    }
+}
+
 /// What Create Shortcut makes shortcuts to: the selected icons' files, or XP's own icons.
 fn sources(state: &State) -> Vec<Source> {
     in_order(state)
@@ -2991,17 +3087,8 @@ fn create_shortcuts(area: &gtk::DrawingArea, state: &mut State, select: bool) {
         .iter()
         .any(|&i| state.items[i].file.is_none());
     let made = make_shortcuts(area, &sources, &desktop_dir(), Naming::ShortcutTo);
-    if state.auto_arrange {
-        put_last(state, made.iter().map(|(_, name)| name));
-    } else if let Some(grid) = state.grid {
-        for (_, name) in &made {
-            let taken: Vec<Cell> = state.cells.values().copied().collect();
-            if let Some(cell) = grid.first_free(&taken, usize::MAX) {
-                state.cells.insert(name.clone(), cell);
-            }
-        }
-    }
-    reload(area, state);
+    let names: Vec<String> = made.iter().map(|(_, name)| name.clone()).collect();
+    show_in_turn(area, state, &names);
     if select && !own {
         select_named(state, made.iter().map(|(_, name)| name));
     }
@@ -3051,38 +3138,46 @@ fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
 /// the menu and the keyboard. Or `for_good`, delete them: Shift+Delete. Files dropped on the
 /// Recycle Bin go without asking, as in XP.
 fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
-    let selected: Vec<(&Item, gio::File)> = in_order(state)
+    let files: Vec<gio::File> = in_order(state)
         .into_iter()
-        .filter_map(|i| Some((&state.items[i], state.items[i].file.clone()?)))
+        .filter_map(|i| state.items[i].file.clone())
         .collect();
-    let bin = (!for_good).then(recycle_bin::icon);
-    let files: Vec<gio::File> = selected.iter().map(|(_, file)| file.clone()).collect();
-    let several = files.len();
-    let (name, folder) = match selected.first() {
-        Some((item, _)) => (item.name.clone(), item.folder),
-        None => return,
-    };
     let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
+    glib::spawn_future_local(async move { ask_and_delete(&window, files, for_good).await });
+}
+
+/// Move files to the Recycle Bin or delete them `for_good`, once the user says yes.
+pub async fn ask_and_delete(window: &gtk::Window, files: Vec<gio::File>, for_good: bool) {
     let started = Instant::now();
-    glib::spawn_future_local(async move {
-        let what = match several {
-            1 if folder => Some(Deleted::Folder { name: &name }),
-            // The job itself asks about a read-only file.
-            1 if file_ops::read_only(&files[0]).await => None,
-            1 => Some(Deleted::File { name: &name }),
-            n => Some(Deleted::Several(n)),
-        };
-        if let Some(what) = what {
-            let question = Question::Delete { what, bin };
-            if message_box::ask(&window, question, false).await != Answer::Yes {
-                return;
-            }
+    let Some(first) = files.first() else {
+        return;
+    };
+    let (name, folder) = file_ops::name_and_folder(first).await;
+    let what = match files.len() {
+        1 if folder => Some(Deleted::Folder { name: &name }),
+        // The job itself asks about a read-only file.
+        1 if file_ops::read_only(first).await => None,
+        1 => Some(Deleted::File { name: &name }),
+        n => Some(Deleted::Several(n)),
+    };
+    if let Some(what) = what {
+        let bin = (!for_good).then(recycle_bin::icon);
+        let question = Question::Delete { what, bin };
+        if message_box::ask(window, question, false).await != Answer::Yes {
+            return;
         }
-        let job = if for_good { Job::Delete } else { Job::Recycle };
-        file_ops::run(&window, files, job, started).await;
-    });
+    }
+    let job = if for_good { Job::Delete } else { Job::Recycle };
+    file_ops::run(window, files, job, started).await;
+}
+
+/// XP's Undo, from the menu and Ctrl+Z.
+fn undo_last(area: &gtk::DrawingArea) {
+    if let Some(window) = area.root().and_downcast::<gtk::Window>() {
+        glib::spawn_future_local(async move { undo::undo(&window).await });
+    }
 }
 
 /// Do a job to files dropped on an icon. The desktop's watch sees them go.

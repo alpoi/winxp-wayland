@@ -9,6 +9,7 @@
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
@@ -18,7 +19,7 @@ use gtk::{gio, glib};
 
 use crate::file_progress::{Dialog, Kind, PER_FILE, Progress};
 use crate::message_box::{self, Answer, Deleted, Details, Question};
-use crate::{clock, desktop, recycle_bin};
+use crate::{clock, desktop, recycle_bin, undo};
 
 /// What to do with files, and the folder they go to.
 #[derive(Clone)]
@@ -169,6 +170,14 @@ async fn look(file: &gio::File) -> Result<Found, glib::Error> {
     })
 }
 
+/// The name a file shows, and whether it's a folder.
+pub async fn name_and_folder(file: &gio::File) -> (String, bool) {
+    look(file).await.map_or_else(
+        |_| (base_name(file), false),
+        |found| (found.name, found.folder),
+    )
+}
+
 /// Whether moving or deleting a file asks about it first.
 pub async fn read_only(file: &gio::File) -> bool {
     look(file).await.is_ok_and(|found| found.read_only)
@@ -197,8 +206,21 @@ fn size_text(bytes: u64) -> String {
 
 /// Do `job` to `files`, in their order, asking and explaining in boxes over `owner`, and showing
 /// how far it is once it's a second since `started`: before the question that led to it, if one
-/// did. Gives those done, by their index, and their names in the folder they went to.
+/// did. Gives those done, by their index, and their names in the folder they went to. Undo can
+/// undo it.
 pub async fn run(
+    owner: &gtk::Window,
+    files: Vec<gio::File>,
+    job: Job,
+    started: Instant,
+) -> Vec<(usize, String)> {
+    let done = perform(owner, files.clone(), job.clone(), started).await;
+    undo::did(&job, &files, &done);
+    done
+}
+
+/// `run`, but not for Undo to undo: what Undo itself does.
+pub async fn perform(
     owner: &gtk::Window,
     files: Vec<gio::File>,
     job: Job,
@@ -448,14 +470,14 @@ pub fn base_name(file: &gio::File) -> String {
 }
 
 /// A folder without symbolic links in its path, if it's a local one.
-fn real(dir: &gio::File) -> gio::File {
+pub fn real(dir: &gio::File) -> gio::File {
     dir.path()
         .and_then(|p| p.canonicalize().ok())
         .map_or_else(|| dir.clone(), gio::File::for_path)
 }
 
 /// A file, itself perhaps a link, without links in its folder's path.
-fn real_entry(file: &gio::File) -> gio::File {
+pub fn real_entry(file: &gio::File) -> gio::File {
     match (file.parent(), file.basename()) {
         (Some(parent), Some(name)) => real(&parent).child(name),
         _ => file.clone(),
@@ -643,27 +665,36 @@ pub struct Recycled {
     pub item: gio::File,
     /// Where the trash keeps it, if it's a folder.
     pub folder: Option<gio::File>,
+    /// Where it was.
+    pub was: Option<PathBuf>,
 }
 
 /// Delete the Recycle Bin's items for good, as `run` does a job. One thread does them all, and
-/// asks gvfs nothing more of each: with a thousand items, every question adds up.
-pub async fn empty(owner: &gtk::Window, items: Vec<Recycled>, started: Instant) {
+/// asks gvfs nothing more of each: with a thousand items, every question adds up. Gives how many
+/// are gone, the first ones.
+pub async fn empty(owner: &gtk::Window, items: Vec<Recycled>, started: Instant) -> usize {
     let progress = Arc::new(Progress::default());
     let dialog = Dialog::new(owner, Kind::Empty, progress.clone(), started);
-    let emptied = gio::spawn_blocking(move || expunge(&items, &progress)).await;
-    if let Ok(Err(Stop::Failed(failure))) = emptied {
+    let emptied = gio::spawn_blocking(move || {
+        let mut gone = 0;
+        let ended = expunge(&items, &progress, &mut gone);
+        (gone, ended)
+    });
+    let (gone, ended) = emptied.await.unwrap_or((0, Ok(())));
+    if let Err(Stop::Failed(failure)) = ended {
         dialog
             .over(async |owner| {
                 message_box::file_error_shown(owner, failure.title, &failure.text).await;
             })
             .await;
     }
+    gone
 }
 
 /// gvfs deletes items whole, saying nothing of how far it is, so what a folder holds goes first,
 /// from where it's kept. What can't go that way, as from a read-only folder, is left to gvfs,
-/// which can.
-fn expunge(items: &[Recycled], progress: &Progress) -> Result<(), Stop> {
+/// which can. Counts in `gone` those deleted.
+fn expunge(items: &[Recycled], progress: &Progress, gone: &mut usize) -> Result<(), Stop> {
     let weights: Vec<u64> = items
         .iter()
         .map(|item| {
@@ -673,7 +704,7 @@ fn expunge(items: &[Recycled], progress: &Progress) -> Result<(), Stop> {
         .collect();
     progress.total.store(weights.iter().sum(), Relaxed);
     let mut before = 0;
-    for (Recycled { item, folder }, weight) in items.iter().zip(weights) {
+    for (Recycled { item, folder, .. }, weight) in items.iter().zip(weights) {
         let held = folder.as_ref().and_then(|folder| children(folder).ok());
         for child in held.unwrap_or_default() {
             if let Err(Stop::Cancelled) = delete_tree(&child, "delete", progress) {
@@ -684,6 +715,7 @@ fn expunge(items: &[Recycled], progress: &Progress) -> Result<(), Stop> {
             return Err(Stop::Cancelled);
         }
         item.delete(NONE).map_err(|e| stop("delete", item, &e))?;
+        *gone += 1;
         // Whatever gvfs did of it too.
         before += weight;
         progress.done.store(before, Relaxed);
@@ -720,7 +752,7 @@ pub fn other_drive(file: &gio::File, dir: &gio::File) -> bool {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     /// Sizes XP showed, and shlwapi's rule at the units' ends.
     #[test]

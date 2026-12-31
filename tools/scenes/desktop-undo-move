@@ -1,0 +1,15 @@
+# New Folder and Wxyz, the focused one, dropped on a folder, then back with Ctrl+Z, as
+# desktop-undo-delete.
+include desktop
+both click 120 20
+both click 120 100 --ctrl
+sleep 1
+both drag 120 100 40 262
+sleep 1.5
+both click 600 300
+both key ctrl-z
+sleep 1.5
+both move 500 300
+sleep 0.5
+diff icons 0 0 240 570
+include desktop-keys

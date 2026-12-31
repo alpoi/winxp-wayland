@@ -8,7 +8,8 @@
 //! accelerators, 21px follow the widest label, the default item's in bold; with them, the
 //! accelerators start 23px after it and 19px follow the widest, in the regular font (a default
 //! item's too, though drawn in bold, running into those 19px): XP's menu was 154px wide with
-//! Maximize in bold, 148px with Restore, 146px with Close.
+//! Maximize in bold, 148px with Restore, 146px with Close. In a menu without glyphs they start
+//! only 8px after it: the desktop's with Undo is 158px wide.
 //!
 //! Context menus (`popup_at`) open at a point as XP's do, and their submenus beside their
 //! items, measured against XP's desktop menu (`xp.sh probe items`): a submenu's arrow is a 4x7
@@ -424,7 +425,10 @@ fn build(
             }
             row.append(&label);
             if accels {
-                label.set_margin_end(23);
+                // On every label, as the size group counts it.
+                label.set_margin_end(if glyphs { 23 } else { 8 });
+            }
+            if accels && item.submenu.is_none() {
                 // XP draws a default item's accelerator in bold too, but leaves it out of the
                 // menu's width: the bold one runs into the 19px after the regular one, by the
                 // 1px a glyph its simulated bold adds (the stylesheet's letter spacing).

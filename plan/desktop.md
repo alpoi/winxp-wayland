@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
 
-My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange too), dragging and dropping, renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions, errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -19,11 +19,9 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **fix** The Photo Printing Wizard's Picture Selection selects one picture at a time; XP's list selects several with Ctrl, Shift or the rubber band.
 - **check** Cancelling the Photo Printing Wizard's printing partway: what its last page says (ours: that pictures might not have printed correctly), and Esc and Close while it prints (ours: ask as Cancel Printing does). XP had sent all 45 pages before the question could be answered, even with its disk slowed to 20 kB/s.
 - **check** The Photo Printing Wizard's printer list opened with no printer (ours: one blank row), and what its errors look like, but for the one on cancelling Print to File.
+- **fix** XP asks before renaming a read-only file, and before undoing that ("Are you sure you want to rename the read-only file 'b1' to 'ro'?", Confirm File Rename, laid out as the question on moving one); ours renames it.
+- **check** Undoing what was done to several files when some are gone (ours: an error, and nothing is undone), a deletion whose folder is gone (ours: an error), and the renaming of My Computer or My Documents (ours: not on Undo's list).
 - **check** A picture with transparent parts sent smaller by Mail Recipient (ours: on white, as a JPEG).
-
-### desktop-undo
-
-- **build** Undo, with Ctrl+Z, and in the desktop's menu after copying, moving, renaming or deleting ("Undo Copy").
 
 ### desktop-item-menus
 
@@ -81,6 +79,9 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **check** Which icon the arrow keys go to when none is in the same column or row that way (ours stays).
 - **check** Shift+arrows (ours: the range as Shift+click's), Ctrl+Space and Ctrl+A. Ctrl+arrows is checked: the focus alone moves (scene `desktop-menu-key-first`).
 - **check** Which icon has the focus before any is clicked (ours: none).
+- **fix** When the focused icon goes, as when it's moved or deleted, XP's focus goes to another one (scene `desktop-undo-move`: My Computer); ours goes to none.
+- **fix** F2 alone doesn't make XP show the focus rectangle, ours does (scene `desktop-menu-undo`); perhaps no accelerator without Ctrl or Shift does (Delete, F5).
+- **fix** Ctrl+D deletes in XP, as Delete.
 - **check** Enter on several icons, some of them shortcuts whose files are gone (ours: opens them in turn, by their places in the list, waiting for each question's answer).
 
 ### desktop-arrange
@@ -95,6 +96,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 
 ## Accepted
 
+- Undoing a deletion when another file has taken the name: XP replaces that one without asking, and it's lost; ours goes to the Recycle Bin.
 - **Rounding:** a shortcut's icons in the question about replacing it, by 1 in under half their pixels, 2 at most; the icons' shadow, by 1 level in about half its pixels (XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it); a selected icon's tint, by 1; a cut icon, by 1 in most of its opaque pixels, 2 at most (XP's blend: colour premultiplied twice, at half opacity; no integer rounding of it fits exactly); the menus' drop shadow, by 1 or 2 in most of its pixels.
 - XP draws some opaque icon pixels 1 level redder than its own bitmap (My Computer: 223 of 683).
 - XP doesn't repaint the row 1px below a moved icon's rect, leaving its label's shadow's last row where it was and leaving it out where it lands. Selecting icons with Ctrl, Shift or the rubber band, it likewise leaves that row below the highlight, and leaves it out below an icon Ctrl+V pastes (scene `desktop-paste-key`).

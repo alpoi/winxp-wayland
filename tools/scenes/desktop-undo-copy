@@ -1,0 +1,17 @@
+# Undoing a copy, with Ctrl+Z: it asks whether to delete it for good, as Shift+Delete does.
+include desktop
+both click 120 100
+both key ctrl-c
+sleep 0.5
+both key ctrl-v
+sleep 1.5
+both click 600 300
+both key ctrl-z
+sleep 1
+both move 500 500
+sleep 0.5
+diff box 180 190 440 180
+diff icons 0 0 170 570
+undo both key ret
+undo sleep 1
+include desktop-keys

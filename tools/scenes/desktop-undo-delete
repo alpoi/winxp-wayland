@@ -1,0 +1,16 @@
+# New Folder and Wxyz, the focused one, sent to the Recycle Bin, then back with Ctrl+Z: into the
+# first free cells, the last one deleted first.
+include desktop
+both click 120 20
+both click 120 100 --ctrl
+both key delete
+sleep 1
+both key ret
+sleep 1.5
+both click 600 300
+both key ctrl-z
+sleep 1.5
+both move 500 300
+sleep 0.5
+diff icons 0 0 240 570
+include desktop-keys

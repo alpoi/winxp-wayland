@@ -1,5 +1,6 @@
 # The desktop's menu, from a right-click away from the icons: XP opens it with its top-left
 # corner at the pointer, its drop shadow right and below.
+# With something to undo, either menu has Undo too: restart its shell first (desktop-keys' undo).
 include desktop
 both move 400 310
 sleep 0.5

@@ -55,6 +55,7 @@ mod tray_area;
 mod tray_icons;
 mod tree;
 mod truncated;
+mod undo;
 mod unzip;
 mod usage;
 mod user_box;

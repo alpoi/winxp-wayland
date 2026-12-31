@@ -1,0 +1,20 @@
+# The desktop's menu once something can be undone: Wxyz renamed, "Undo Rename" with its Ctrl+Z,
+# which widens the menu. Then Ctrl+Z: it has its old name again, in its cell.
+include desktop
+both click 120 100
+both key f2
+sleep 0.5
+both type Abcd
+both key ret
+sleep 1
+both move 500 300
+both click 500 200 right
+sleep 1
+diff menu 500 200 170 160
+diff icons 0 0 240 570
+undo both key esc
+undo sleep 0.3
+undo both click 600 300
+undo both key ctrl-z
+undo sleep 1
+include desktop-keys

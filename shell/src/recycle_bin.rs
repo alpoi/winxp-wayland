@@ -1,5 +1,6 @@
 //! The Recycle Bin: gvfs's `trash:///`, every drive's trash and not only the home folder's.
 
+use std::path::PathBuf;
 use std::time::Instant;
 
 use gtk::prelude::*;
@@ -7,7 +8,7 @@ use gtk::{gio, glib};
 
 use crate::file_ops::{self, Recycled};
 use crate::message_box::{self, Answer, Deleted, Question};
-use crate::{desktop, spawn};
+use crate::{desktop, spawn, undo};
 
 pub const URI: &str = "trash:///";
 
@@ -68,7 +69,10 @@ pub async fn empty(window: &gtk::Window) {
     if message_box::ask(window, question, false).await != Answer::Yes {
         return;
     }
-    file_ops::empty(window, items, Instant::now()).await;
+    let was: Vec<Option<PathBuf>> = items.iter().map(|item| item.was.clone()).collect();
+    let gone = file_ops::empty(window, items, Instant::now()).await;
+    let was: Vec<PathBuf> = was.into_iter().take(gone).flatten().collect();
+    undo::emptied(&was);
     // XP's EmptyRecycleBin.
     spawn("canberra-gtk-play -i trash-empty");
 }
@@ -77,7 +81,7 @@ pub async fn empty(window: &gtk::Window) {
 fn items() -> Result<Vec<Recycled>, glib::Error> {
     let dir = dir();
     dir.enumerate_children(
-        "standard::name,standard::type,standard::target-uri",
+        "standard::name,standard::type,standard::target-uri,trash::orig-path",
         gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
         None::<&gio::Cancellable>,
     )?
@@ -89,9 +93,46 @@ fn items() -> Result<Vec<Recycled>, glib::Error> {
         Ok(Recycled {
             item: dir.child(info.name()),
             folder: folder.map(|uri| gio::File::for_uri(&uri)),
+            was: was(&info),
         })
     })
     .collect()
+}
+
+/// Where an item was.
+fn was(info: &gio::FileInfo) -> Option<PathBuf> {
+    info.attribute_byte_string("trash::orig-path")
+        .map(|path| PathBuf::from(path.as_str()))
+}
+
+/// The paths the trash can have for a deleted file: on another drive than the home folder's, it
+/// has them without symbolic links.
+pub fn places(file: &gio::File) -> Vec<PathBuf> {
+    [file.path(), file_ops::real_entry(file).path()]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The items that were at `files`, each the last one deleted from there; None if it's gone.
+pub fn find(files: &[gio::File]) -> Result<Vec<Option<gio::File>>, glib::Error> {
+    let dir = dir();
+    let items = dir
+        .enumerate_children(
+            "standard::name,trash::orig-path,trash::deletion-date",
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            None::<&gio::Cancellable>,
+        )?
+        .collect::<Result<Vec<_>, _>>()?;
+    let find = |file| {
+        let places = places(file);
+        items
+            .iter()
+            .filter(|info| was(info).is_some_and(|was| places.contains(&was)))
+            .max_by_key(|info| info.attribute_string("trash::deletion-date"))
+            .map(|info| dir.child(info.name()))
+    };
+    Ok(files.iter().map(find).collect())
 }
 
 /// An item's name as the desktop showed it: its name in the trash can have a number added.
