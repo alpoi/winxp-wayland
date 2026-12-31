@@ -17,7 +17,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::dialogs::close_on_escape;
+use crate::dialogs::{check_box, close_on_escape};
 use crate::group_box::GroupBox;
 use crate::{luna, notifications, tray, tray_icons};
 
@@ -160,7 +160,7 @@ fn check(
     width: i32,
     active: bool,
 ) -> gtk::CheckButton {
-    let check = gtk::CheckButton::with_mnemonic(label);
+    let check = check_box(label);
     check.set_size_request(width, 16);
     check.set_active(active);
     page.put(&check, x, y);
@@ -242,8 +242,8 @@ fn taskbar_page(
 fn start_menu_page() -> gtk::Fixed {
     let page = page();
     preview(&page, "start-menu", 11.0, 11.0, 300, 180);
-    let start_menu = gtk::CheckButton::with_mnemonic("_Start menu");
-    let classic = gtk::CheckButton::with_mnemonic("Classic Start _menu");
+    let start_menu = check_box("_Start menu");
+    let classic = check_box("Classic Start _menu");
     classic.set_group(Some(&start_menu));
     start_menu.set_active(true);
     let text = |text: &str, y: f64| {

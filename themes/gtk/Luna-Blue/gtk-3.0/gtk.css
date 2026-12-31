@@ -3,10 +3,16 @@
 
 @import url("../common.css");
 
-/* Check boxes and radio buttons: the label 4px after the 13px box. */
+/* Check boxes and radio buttons: the label 3px after the 13px box. But 4px on others: GTK 3
+ * sizes menus' column for check marks by a check outside any menu. */
 check,
 radio {
   margin-right: 4px;
+}
+
+checkbutton check,
+radiobutton radio {
+  margin-right: 3px;
 }
 
 entry selection,
@@ -35,7 +41,7 @@ menu,
 
 .csd.popup decoration {
   border-radius: 0;
-  box-shadow: 4px 4px 4px -2px rgba(0, 0, 0, 0.45);
+  box-shadow: 4.5px 4.5px 2.4px -2.5px rgba(0, 0, 0, 0.5);
 }
 
 menu menuitem {

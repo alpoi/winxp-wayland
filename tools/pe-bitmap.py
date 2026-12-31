@@ -26,6 +26,8 @@ NAME is a resource name (BLUE_STARTBUTTON_BMP) or number (143).
 --frame I/N keeps frame I (from 0) of N stacked vertically, as msstyles stores button states.
 --focus-rect draws the dotted rectangle DrawFocusRect does, edges X0..X1 and Y0..Y1 inclusive:
   it XORs every other pixel, those where x + y is odd, with Luna's button face, #ECE9D8.
+--xor RRGGBB XORs the whole image with a colour, at the end: the colour of the focus rectangle's
+  dots over it, for GTK's CSS, which draws the dots itself.
 --rows RANGES then builds the image from those rows, for example 0:16,17:31 (ends exclusive).
   A:B*N repeats a range N times. This is how extract-assets reproduces XP's stretching and
   tiling at a known final size.
@@ -369,6 +371,9 @@ def main(argv):
             if (x + y) % 2:
                 r, g, b, a = rows[y][x]
                 rows[y][x] = (r ^ 0xEC, g ^ 0xE9, b ^ 0xD8, a)
+    if "--xor" in opts:
+        key = bytes.fromhex(opts[opts.index("--xor") + 1])
+        rows = [[(*(c ^ k for c, k in zip(p, key)), p[3]) for p in row] for row in rows]
     if "--height" in opts:
         pad = int(opts[opts.index("--height") + 1]) - height
         rows = rows + [[(0, 0, 0, 0)] * width for _ in range(pad)]

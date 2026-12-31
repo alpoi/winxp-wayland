@@ -1,0 +1,23 @@
+Round an underline's position to the nearest pixel, as GDI does
+
+With hinted metrics, Pango rounds an underline's position up, towards the text: Tahoma's, at
+11px, is 0.91 pixels below the baseline, which becomes 0. Windows (GDI) underlines it a pixel
+below the baseline (measured in XP on Open With's link). Round it to the nearest pixel instead.
+
+Against Pango 1.58.2, after pango-gdi-ascent.patch. Like Pango, this patch is licensed
+LGPL-2.1-or-later.
+
+diff --git a/pango/pangocairo-fcfont.c b/pango/pangocairo-fcfont.c
+index 935b855..229e920 100644
+--- a/pango/pangocairo-fcfont.c
++++ b/pango/pangocairo-fcfont.c
+@@ -86,7 +86,8 @@ pango_cairo_fc_font_create_base_metrics_for_context (PangoCairoFont *cfont,
+       metrics->ascent = PANGO_PIXELS_CEIL (metrics->ascent) * PANGO_SCALE;
+       metrics->descent = PANGO_PIXELS_CEIL (metrics->descent) * PANGO_SCALE;
+       metrics->height = PANGO_PIXELS_CEIL (metrics->height) * PANGO_SCALE;
+-      metrics->underline_position = PANGO_PIXELS_CEIL (metrics->underline_position) * PANGO_SCALE;
++      /* To the nearest pixel, as GDI rounds it: the ceiling would bring it closer to the text. */
++      metrics->underline_position = PANGO_PIXELS (metrics->underline_position) * PANGO_SCALE;
+       metrics->underline_thickness = PANGO_PIXELS_CEIL (metrics->underline_thickness) * PANGO_SCALE;
+       metrics->strikethrough_position = PANGO_PIXELS_CEIL (metrics->strikethrough_position) * PANGO_SCALE;
+       metrics->strikethrough_thickness = PANGO_PIXELS_CEIL (metrics->strikethrough_thickness) * PANGO_SCALE;

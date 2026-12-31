@@ -10,9 +10,9 @@ button {
   background-repeat: no-repeat;
   background-position: 0 0, 100% 0, 0 100%, 100% 100%, calc(100% - 8px) 0, 8px 0,
     calc(100% - 8px) 100%, 8px 100%, 0 9px, 100% 9px, 8px 9px;
-  background-size: 8px 9px, 8px 9px, 8px 9px, 8px 9px, calc(50% - 7.5px) 9px,
-    calc(50% - 8.5px) 9px, calc(50% - 7.5px) 9px, calc(50% - 8.5px) 9px, 8px calc(100% - 18px),
-    8px calc(100% - 18px), calc(100% - 16px) calc(100% - 18px);
+  background-size: 8px 9px, 8px 9px, 8px 9px, 8px 9px, round(up, 50% - 8px, 1px) 9px,
+    round(down, 50% - 8px, 1px) 9px, round(up, 50% - 8px, 1px) 9px, round(down, 50% - 8px, 1px) 9px,
+    8px calc(100% - 18px), 8px calc(100% - 18px), calc(100% - 16px) calc(100% - 18px);
   background-image: url("../luna/button-normal-top-left.png"),
     url("../luna/button-normal-top-right.png"),
     url("../luna/button-normal-bottom-left.png"),
@@ -26,12 +26,7 @@ button {
     url("../luna/button-normal-middle.png");
 }
 
-/* The default (and focused) button: blue inside. The dotted focus rectangle is 3px in. */
-button:focus-visible {
-  box-shadow: none;
-}
-
-button:focus-visible,
+/* The default (and focused) button: blue inside. */
 button.default {
   background-image: url("../luna/button-default-top-left.png"),
     url("../luna/button-default-top-right.png"),
@@ -44,10 +39,6 @@ button.default {
     url("../luna/button-default-left.png"),
     url("../luna/button-default-right.png"),
     url("../luna/button-default-middle.png");
-}
-
-button:focus-visible {
-  outline-offset: -4px;
 }
 
 button:hover {
@@ -91,6 +82,97 @@ button:disabled {
     url("../luna/button-disabled-left.png"),
     url("../luna/button-disabled-right.png"),
     url("../luna/button-disabled-middle.png");
+}
+
+/* The focus rectangle, dotted, 3px in: XP XORs every other pixel of a checkerboard with the
+ * button face. Over the bitmap go black dots, and over them the bitmap's edge XORed, which shows
+ * only there, as it's darker than the bitmap (lighten). The far sides' dots have a layer for odd
+ * sizes and one for even, as check boxes' (gtk.css). No second blend mode: GTK applies several in
+ * the reverse order. */
+button:focus-visible {
+  --focus-dots: repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, transparent 1px, transparent 2px);
+  outline: none;
+  box-shadow: none;
+  background-blend-mode: lighten, lighten, lighten, lighten, normal, normal, normal, normal,
+    normal, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal,
+    normal, normal;
+  background-position: 3px 3px, 3px 3px, 3px calc(100% - 3px), calc(100% - 3px) 3px, 3px 3px,
+    3px 3px, 3px calc(100% - 3px), 3px calc(100% - 3px), calc(100% - 3px) 3px,
+    calc(100% - 3px) 3px, 0 0, 100% 0, 0 100%, 100% 100%, calc(100% - 8px) 0, 8px 0,
+    calc(100% - 8px) 100%, 8px 100%, 0 9px, 100% 9px, 8px 9px;
+  background-size: calc(100% - 6px) 1px, 1px calc(100% - 6px), calc(100% - 6px) 1px,
+    1px calc(100% - 6px), calc(100% - 6px) 1px, 1px calc(100% - 6px),
+    calc(100% - 6px) calc(100% - 6px - round(down, 100% - 6px, 2px)),
+    calc(100% - 6px) calc(100% - 5px - round(down, 100% - 5px, 2px)),
+    calc(100% - 6px - round(down, 100% - 6px, 2px)) calc(100% - 6px),
+    calc(100% - 5px - round(down, 100% - 5px, 2px)) calc(100% - 6px),
+    8px 9px, 8px 9px, 8px 9px, 8px 9px, round(up, 50% - 8px, 1px) 9px,
+    round(down, 50% - 8px, 1px) 9px, round(up, 50% - 8px, 1px) 9px, round(down, 50% - 8px, 1px) 9px,
+    8px calc(100% - 18px), 8px calc(100% - 18px), calc(100% - 16px) calc(100% - 18px);
+  background-image: url("../luna/button-default-focus-top.png"),
+    url("../luna/button-default-focus-left.png"),
+    url("../luna/button-default-focus-bottom.png"),
+    url("../luna/button-default-focus-right.png"),
+    var(--focus-dots), url("../luna/button-default-top-left.png"),
+    url("../luna/button-default-top-right.png"),
+    url("../luna/button-default-bottom-left.png"),
+    url("../luna/button-default-bottom-right.png"),
+    url("../luna/button-default-top-end.png"),
+    url("../luna/button-default-top.png"),
+    url("../luna/button-default-bottom-end.png"),
+    url("../luna/button-default-bottom.png"),
+    url("../luna/button-default-left.png"),
+    url("../luna/button-default-right.png"),
+    url("../luna/button-default-middle.png");
+}
+
+/* Over orange, whose XORed blue is lighter than the bitmap's, the dots have the colours
+ * themselves, the sides' their middle's (and nothing to lighten: with none first, GTK draws no
+ * layer at all). */
+button:focus-visible:hover {
+  background-image: image(transparent), image(transparent), image(transparent),
+    image(transparent),
+    repeating-linear-gradient(to right, transparent 0, transparent 1px, #113151 1px, #113151 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #1721b8 1px, #1721b8 2px),
+    repeating-linear-gradient(to right, transparent 0, transparent 1px, #145be8 1px, #145be8 2px),
+    repeating-linear-gradient(to right, #145be8 0, #145be8 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #1721b8 1px, #1721b8 2px),
+    repeating-linear-gradient(to bottom, #1721b8 0, #1721b8 1px, transparent 1px, transparent 2px),
+    url("../luna/button-hot-top-left.png"),
+    url("../luna/button-hot-top-right.png"),
+    url("../luna/button-hot-bottom-left.png"),
+    url("../luna/button-hot-bottom-right.png"),
+    url("../luna/button-hot-top-end.png"),
+    url("../luna/button-hot-top.png"),
+    url("../luna/button-hot-bottom-end.png"),
+    url("../luna/button-hot-bottom.png"),
+    url("../luna/button-hot-left.png"),
+    url("../luna/button-hot-right.png"),
+    url("../luna/button-hot-middle.png");
+}
+
+button:focus-visible:active,
+button:focus-visible:checked {
+  background-image: url("../luna/button-pressed-focus-top.png"),
+    url("../luna/button-pressed-focus-left.png"),
+    url("../luna/button-pressed-focus-bottom.png"),
+    url("../luna/button-pressed-focus-right.png"),
+    var(--focus-dots), url("../luna/button-pressed-top-left.png"),
+    url("../luna/button-pressed-top-right.png"),
+    url("../luna/button-pressed-bottom-left.png"),
+    url("../luna/button-pressed-bottom-right.png"),
+    url("../luna/button-pressed-top-end.png"),
+    url("../luna/button-pressed-top.png"),
+    url("../luna/button-pressed-bottom-end.png"),
+    url("../luna/button-pressed-bottom.png"),
+    url("../luna/button-pressed-left.png"),
+    url("../luna/button-pressed-right.png"),
+    url("../luna/button-pressed-middle.png");
 }
 
 /* Scroll bars' arrow buttons: GTK 4's scroll bars have none, so the bitmaps are drawn at the
@@ -201,15 +283,6 @@ notebook.frame > header.top > tabs > tab {
   padding: 3px 6px 2px;
 }
 
-/* XP draws the last tab, unless it's selected, 1px narrower than it is, and the bitmap's last
- * column again in the column left over (seen with two tabs: the last may be the one right of
- * the selected one). */
-notebook.frame > header.top > tabs > tab:last-child:not(:checked) {
-  background-color: #f1efdf;
-  background-position: 0 0, calc(100% - 1px) 0, 6px 0;
-  background-size: 6px 100%, 6px 100%, calc(100% - 13px) 100%;
-}
-
 notebook.frame > header.top > tabs > tab:hover {
   background-image: url("../luna/tab-hot-left.png"), url("../luna/tab-hot-right.png"),
     url("../luna/tab-hot-middle.png");
@@ -232,6 +305,27 @@ notebook.frame > header.top > tabs > tab:first-child:checked {
 notebook.frame > header.top > tabs > tab:disabled {
   background-image: url("../luna/tab-disabled-left.png"), url("../luna/tab-disabled-right.png"),
     url("../luna/tab-disabled-middle.png");
+}
+
+/* XP draws the last tab, unless it's selected, from another bitmap ([Tab.TabItemRightEdge]),
+ * 2px narrower and with a middle whose last sixth is a shade darker at the bottom (seen with two
+ * tabs: the last may be the one right of the selected one). */
+notebook.frame > header.top > tabs > tab:last-child:not(:checked) {
+  background-position: 0 0, 100% 0, calc(100% - 6px) 0, 6px 0;
+  background-size: 6px 100%, 6px 100%, round(down, (100% - 12px) / 6 + 0.5px, 1px) 100%,
+    calc(100% - 12px) 100%;
+  background-image: url("../luna/tab-last-normal-left.png"), url("../luna/tab-last-normal-right.png"),
+    url("../luna/tab-last-normal-middle-end.png"), url("../luna/tab-last-normal-middle.png");
+}
+
+notebook.frame > header.top > tabs > tab:last-child:hover:not(:checked) {
+  background-image: url("../luna/tab-last-hot-left.png"), url("../luna/tab-last-hot-right.png"),
+    url("../luna/tab-last-hot-middle-end.png"), url("../luna/tab-last-hot-middle.png");
+}
+
+notebook.frame > header.top > tabs > tab:last-child:disabled:not(:checked) {
+  background-image: url("../luna/tab-last-disabled-left.png"), url("../luna/tab-last-disabled-right.png"),
+    url("../luna/tab-last-disabled-middle-end.png"), url("../luna/tab-last-disabled-middle.png");
 }
 
 /* The pane ([Tab.Pane]), 20px down, in nine pieces: corners and ends as they are, the rest

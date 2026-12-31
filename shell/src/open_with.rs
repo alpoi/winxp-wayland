@@ -275,9 +275,7 @@ pub fn choose(owner: Option<&gtk::Window>, files: Vec<gio::File>) {
         fixed.put(&entry, 27.0, 265.0);
         entry
     });
-    let always = gtk::CheckButton::with_mnemonic(
-        "_Always use the selected program to open this kind of file",
-    );
+    let always = dialogs::check_box("_Always use the selected program to open this kind of file");
     always.set_size_request(303, 16);
     always.set_active(unknown);
     always.set_sensitive(!nameless);

@@ -181,7 +181,7 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
         145,
         147,
     );
-    let show = gtk::CheckButton::with_mnemonic("S_how extracted files");
+    let show = dialogs::check_box("S_how extracted files");
     show.set_size_request(200, 16);
     show.set_active(true);
     done.put(&show, 145.0, 171.0);

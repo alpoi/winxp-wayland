@@ -68,8 +68,6 @@ radio:disabled,
 check:checked,
 radio:checked,
 check:indeterminate {
-  min-width: 13px;
-  min-height: 13px;
   border: none;
   border-radius: 0;
   box-shadow: none;
@@ -77,6 +75,11 @@ check:indeterminate {
   -gtk-icon-source: none;
 }
 
+check,
+radio {
+  min-width: 13px;
+  min-height: 13px;
+}
 
 check {
   background-image: url("luna/check-unchecked-normal.png");

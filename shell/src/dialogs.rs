@@ -10,6 +10,18 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::{launch_uri, message_box, spawn};
 
+/// A check box (or radio button, once in a group), with an access key in its label. GTK stretches
+/// the label over the whole control; XP's focus rectangle, which the GTK theme draws round the
+/// label, goes round the text.
+pub fn check_box(label: &str) -> gtk::CheckButton {
+    let check = gtk::CheckButton::with_mnemonic(label);
+    if let Some(label) = check.last_child() {
+        label.set_halign(gtk::Align::Start);
+        label.set_valign(gtk::Align::Center);
+    }
+    check
+}
+
 /// XP's Run dialog (shell32's RunFileDlg), laid out as XP's: each control at its place and size
 /// in the 341x154 client area (dev/vm/xp.sh probe windows, tools/scenes/run). labwc puts the
 /// window at the work area's bottom left, as XP does (compositor/labwc/rc.xml). `keyboard` says

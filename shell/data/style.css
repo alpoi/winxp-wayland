@@ -835,15 +835,18 @@ popover.group-menu > contents {
   color: #000080;
   text-decoration: underline;
 }
-/* The GTK theme's labels are a pixel right of XP's (plan/gtk.md). */
-.open-with checkbutton > label, .message-box checkbutton > label {
-  margin-left: -1px;
-}
 
-/* Run As (run_as.rs). Its box is level with the first of its label's five lines. */
-.run-as checkbutton > label {
-  margin-left: -1px;
+/* Run As (run_as.rs). XP counts the focus rectangle's dots from the control's corner, so in its
+ * radio buttons, 21px high, they are the other pixels than in the GTK theme's check boxes. */
+.run-as checkbutton:not(.protect):focus-visible > label {
+  background-image: repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, transparent 1px, transparent 2px);
 }
+/* Its box is level with the first of its label's five lines. */
 .run-as .protect > check {
   margin-bottom: 50px;
 }

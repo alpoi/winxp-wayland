@@ -19,7 +19,7 @@ use gtk::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 
 use crate::desktop::themed;
-use crate::dialogs::static_gicon;
+use crate::dialogs::{check_box, static_gicon};
 use crate::spawn;
 
 thread_local! {
@@ -494,9 +494,8 @@ pub enum Unknown {
 pub async fn ask_unknown(name: &str) -> Unknown {
     let window = gtk::Window::new();
     let context = window.pango_context();
-    let web =
-        gtk::CheckButton::with_mnemonic("Use the _Web service to find the appropriate program");
-    let list = gtk::CheckButton::with_mnemonic("_Select the program from a list");
+    let web = check_box("Use the _Web service to find the appropriate program");
+    let list = check_box("_Select the program from a list");
     list.set_group(Some(&web));
     web.set_active(true);
     for choice in [&web, &list] {

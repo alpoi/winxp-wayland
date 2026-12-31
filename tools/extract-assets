@@ -462,6 +462,14 @@ else
       read -r name cols rows <<< "$piece"
       save_luna "$GTK_DIR" "BLUE_BUTTON_BMP=button-$state-$name.png --frame $frame/5 --cols $cols --rows $rows"
     done
+    # The focus rectangle's dots, 3px in from each side: the bitmap there XORed with the button
+    # face, as DrawFocusRect does.
+    if [[ $state =~ ^(pressed|default)$ ]]; then
+      for piece in "top 8:9 3:4" "bottom 8:9 19:20" "left 3:4 3:20" "right 16:17 3:20"; do
+        read -r name cols rows <<< "$piece"
+        save_luna "$GTK_DIR" "BLUE_BUTTON_BMP=button-$state-focus-$name.png --frame $frame/5 --cols $cols --rows $rows --xor ece9d8"
+      done
+    fi
     frame=$((frame + 1))
   done
   # Check boxes and radio buttons, 13x13 at 96 dpi, never stretched: 12 and 8 frames, the
@@ -520,10 +528,12 @@ else
   # color. Chunks are the first 6 columns (or rows) of a 10x12 bitmap, 2px apart: a tile of 8.
   # GTK 3 draws the track whole, as a border image; GTK 4 in pieces, as its border image's
   # stretched slices blend with their neighbours. Its edges are 4px, but 3px at the far end.
-  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal.png"
-  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical.png"
+  # The end the chunks run to is shaded along its length, which XP draws unstretched: it is cut
+  # to the 11px of a bar 18px thick, as XP's dialogs have.
+  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACK_BMP=progress-track-horizontal.png --rows 0:15,16:19"
+  save_luna "$GTK_DIR" "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical.png --cols 0:15,16:19"
   for piece in \
-    "top-left 0:4 0:4" "top 4:5 0:4" "top-right 5:9 0:4" "left 0:4 4:5" "right 5:9 4:5" \
+    "top-left 0:4 0:4" "top 4:5 0:4" "top-right 5:9 0:4" "left 0:4 4:5" "right 5:9 4:15" \
     "bottom-left 0:4 16:19" "bottom 4:5 16:19" "bottom-right 5:9 16:19"
   do
     read -r name cols rows <<< "$piece"
@@ -531,14 +541,14 @@ else
   done
   for piece in \
     "top-left 0:4 0:4" "top 4:5 0:4" "top-right 16:19 0:4" "left 0:4 4:5" "right 16:19 4:5" \
-    "bottom-left 0:4 5:9" "bottom 4:5 5:9" "bottom-right 16:19 5:9"
+    "bottom-left 0:4 5:9" "bottom 4:15 5:9" "bottom-right 16:19 5:9"
   do
     read -r name cols rows <<< "$piece"
     save_luna "$GTK_DIR" "BLUE_PROGRESSTRACKVERT_BMP=progress-track-vertical-$name.png --cols $cols --rows $rows"
   done
   save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNK_BMP=progress-chunk-horizontal.png --cols 0:6 --width 8"
   save_luna "$GTK_DIR" "BLUE_PROGRESSCHUNKVERT_BMP=progress-chunk-vertical.png --rows 0:6 --height 8"
-  # Tabs ([Tab.TabItem]; its left-edge, right-edge and top variants are the same bitmap): 5
+  # Tabs ([Tab.TabItem]; its left-edge and top variants are the same bitmap): 5
   # frames of 18x18, normal, hot, selected, disabled and focused, within SizingMargins 6. A tab
   # is 18px tall, so unstretched; the selected one is 22, fitted here by each pixel's centre
   # (measured on Taskbar and Start Menu Properties). Its middle columns are alike, so one
@@ -551,6 +561,14 @@ else
       read -r name cols <<< "$piece"
       save_luna "$GTK_DIR" "BLUE_TABITEM_BMP=tab-$state-$name.png --frame $frame/5 --cols $cols --rows $rows"
     done
+    # The last tab ([Tab.TabItemRightEdge]) ends 2px short, and the last of its 6 middle columns
+    # is a shade darker at the bottom. Selected, it isn't drawn with this one.
+    if [[ $state != selected ]]; then
+      for piece in "left 0:6" "middle 6:7" "middle-end 11:12" "right 12:18"; do
+        read -r name cols <<< "$piece"
+        save_luna "$GTK_DIR" "BLUE_TABITEMRIGHT_BMP=tab-last-$state-$name.png --frame $frame/5 --cols $cols"
+      done
+    fi
     frame=$((frame + 1))
   done
   # The tab control's pane ([Tab.Pane]): 48x48 within SizingMargins 2, 4, 2, 4; its edges are

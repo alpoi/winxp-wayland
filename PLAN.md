@@ -53,16 +53,15 @@ A task is about one session. The first one is next, unless the user names anothe
 ### 5. Programs look like XP's
 
 1. [text-smoothing](plan/session.md#text-smoothing): dark text as light as GDI's
-2. [gtk-fixes](plan/gtk.md#gtk-fixes): the differences CSS can reach
-3. [gtk-states](plan/gtk.md#gtk-states): pressed, hot and focused
-4. [gtk-widgets](plan/gtk.md#gtk-widgets): lists, GTK 3's combo boxes and notebooks, the rest
-5. [qt-focus-cues](plan/qt.md#qt-focus-cues): access keys and focus hidden until the keyboard is used
-6. [qt-fixes](plan/qt.md#qt-fixes): the differences the style can reach
-7. [qt-inputs](plan/qt.md#qt-inputs): buttons, edits, spin boxes, sliders, combo boxes, bars
-8. [qt-menus-toolbars](plan/qt.md#qt-menus-toolbars): menus, tool bars, tooltips
-9. [qt-views](plan/qt.md#qt-views): lists, trees, tables, headers
-10. [qt-tabs](plan/qt.md#qt-tabs): the rest of their states
-11. [qt-mirrored](plan/qt.md#qt-mirrored): right-to-left
+2. [gtk-states](plan/gtk.md#gtk-states): pressed, hot and focused
+3. [gtk-widgets](plan/gtk.md#gtk-widgets): lists, GTK 3's combo boxes and notebooks, the rest
+4. [qt-focus-cues](plan/qt.md#qt-focus-cues): access keys and focus hidden until the keyboard is used
+5. [qt-fixes](plan/qt.md#qt-fixes): the differences the style can reach
+6. [qt-inputs](plan/qt.md#qt-inputs): buttons, edits, spin boxes, sliders, combo boxes, bars
+7. [qt-menus-toolbars](plan/qt.md#qt-menus-toolbars): menus, tool bars, tooltips
+8. [qt-views](plan/qt.md#qt-views): lists, trees, tables, headers
+9. [qt-tabs](plan/qt.md#qt-tabs): the rest of their states
+10. [qt-mirrored](plan/qt.md#qt-mirrored): right-to-left
 
 ### 6. Polish
 

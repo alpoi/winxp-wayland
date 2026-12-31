@@ -7,9 +7,34 @@
 
 @import url("../common.css");
 
-/* Check boxes and radio buttons: the label 4px after the 13px box, as XP's text. */
+/* Check boxes and radio buttons: the label 3px after the 13px box, as XP's text. */
 checkbutton {
-  border-spacing: 4px;
+  border-spacing: 3px;
+}
+
+/* Focused, XP's dotted rectangle a pixel round the label. XP XORs every other pixel of a
+ * checkerboard with the dialog's colour, which leaves black on it. The far sides' dots depend on
+ * whether the size is odd or even: each has a layer for both, one of them 0px
+ * thick (by round(): GTK gets mod() of a percentage wrong). GTK's own
+ * dotted outline is of round, smoothed dots, and starts them elsewhere on buttons. */
+checkbutton > label {
+  margin: -1px;
+  padding: 1px;
+}
+
+checkbutton:focus-visible > label {
+  background-repeat: no-repeat;
+  background-image: repeating-linear-gradient(to right, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to right, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to right, transparent 0, transparent 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, transparent 1px, transparent 2px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #000000 1px, #000000 2px);
+  background-position: 0 0, 0 0, 0 100%, 0 100%, 100% 0, 100% 0;
+  background-size: 100% 1px, 1px 100%, 100% calc(100% - 2px - round(down, 100% - 2px, 2px)),
+    100% calc(100% - 1px - round(down, 100% - 1px, 2px)),
+    calc(100% - 2px - round(down, 100% - 2px, 2px)) 100%,
+    calc(100% - 1px - round(down, 100% - 1px, 2px)) 100%;
 }
 
 check,
@@ -38,7 +63,7 @@ popover.background > arrow {
 
 popover.background > contents {
   padding: 2px;
-  box-shadow: 4px 4px 4px -2px rgba(0, 0, 0, 0.45);
+  box-shadow: 4.5px 4.5px 4px -2.5px rgba(0, 0, 0, 0.5);
 }
 
 /* Menus: XP's flat menus (FlatMenu 1). A 1px border and 2px of padding; items 17px tall, their
@@ -159,6 +184,9 @@ tooltip {
 dropdown > button,
 dropdown > button:hover,
 dropdown > button:focus-visible,
+dropdown > button:focus-visible:hover,
+dropdown > button:focus-visible:active,
+dropdown > button:focus-visible:checked,
 dropdown > button:active,
 dropdown > button:checked {
   margin: 0;
@@ -181,6 +209,22 @@ dropdown > button > box > stack > row {
 dropdown > button:focus > box > stack > row {
   background-color: #316ac5;
   color: #ffffff;
+}
+
+/* Its focus rectangle, XORed with the selection's colour and its white text's in turn. */
+dropdown > button:focus-visible > box > stack > row {
+  background-repeat: no-repeat;
+  background-image: repeating-linear-gradient(to right, #ce953a 0, #ce953a 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #ce953a 0, #ce953a 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, #ce953a 0, #ce953a 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, #000000 0, #000000 1px, #ce953a 1px, #ce953a 2px),
+    repeating-linear-gradient(to bottom, #ce953a 0, #ce953a 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, #ce953a 1px, #ce953a 2px);
+  background-position: 0 0, 0 0, 0 100%, 0 100%, 100% 0, 100% 0;
+  background-size: 100% 1px, 1px 100%, 100% calc(100% - 2px - round(down, 100% - 2px, 2px)),
+    100% calc(100% - 1px - round(down, 100% - 1px, 2px)),
+    calc(100% - 2px - round(down, 100% - 2px, 2px)) 100%,
+    calc(100% - 1px - round(down, 100% - 1px, 2px)) 100%;
 }
 
 dropdown > button > box > arrow {

@@ -48,6 +48,29 @@ button:disabled {
   background-image: url("../luna/button-disabled-middle.png");
 }
 
+/* Check boxes' and radio buttons' focus rectangle, round the label alone. GTK 3 draws it round
+ * the whole button, so the box hangs out of the button's left side; its width is padding, as GTK
+ * warns when a box's margins leave less than its min-width. Without one, it takes
+ * indicator-size's. */
+checkbutton,
+radiobutton {
+  -GtkCheckButton-indicator-size: 0;
+  margin-left: 16px;
+}
+
+checkbutton check,
+radiobutton radio {
+  min-width: 0;
+  margin-left: -16px;
+  padding-left: 13px;
+}
+
+checkbutton:focus,
+radiobutton:focus {
+  outline: 1px dotted #000000;
+  outline-offset: 0;
+}
+
 /* Scroll bars' arrow buttons: GTK 3's steppers, 17x17 bitmaps. Not the push buttons' drawing.
  * GTK disables a stepper that can go no further, where XP keeps it: only a disabled scroll bar
  * greys its arrows. .up and .down are left and right in a horizontal scroll bar. */

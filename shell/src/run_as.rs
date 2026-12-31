@@ -63,7 +63,7 @@ pub fn open(owner: Option<&gtk::Window>, app: &gio_unix::DesktopAppInfo) {
 
     let me = glib::user_name().to_string_lossy().into_owned();
     let account = format!("{}\\{me}", glib::host_name()).replace('_', "__");
-    let current = gtk::CheckButton::with_mnemonic(&format!("_Current user ({account})"));
+    let current = dialogs::check_box(&format!("_Current user ({account})"));
     put(current.upcast_ref(), 12, 54, -1, 21);
     let protect = gtk::CheckButton::new();
     protect.add_css_class("protect");
@@ -78,7 +78,7 @@ pub fn open(owner: Option<&gtk::Window>, app: &gio_unix::DesktopAppInfo) {
     about.set_mnemonic_widget(Some(&protect));
     protect.set_child(Some(&about));
     put(protect.upcast_ref(), 29, 78, -1, -1);
-    let other = gtk::CheckButton::with_mnemonic("The _following user:");
+    let other = dialogs::check_box("The _following user:");
     other.set_group(Some(&current));
     put(other.upcast_ref(), 11, 164, -1, 21);
     current.set_active(true);

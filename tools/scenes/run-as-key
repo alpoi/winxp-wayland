@@ -9,6 +9,8 @@ sleep 1.5
 both move 700 300
 sleep 0.5
 diff frame 208 124 384 80
+# Up to the account's name, which differs.
+diff radio 232 206 66 22
 diff protect 208 228 384 89
 diff rest 208 372 384 73
 undo both key esc

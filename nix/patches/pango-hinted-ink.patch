@@ -1,0 +1,76 @@
+Count a glyph's hinted ink where GTK asks for its unhinted extents
+
+GTK 4 takes a text node's bounds from a copy of the font without hinting
+(gsk_get_glyph_string_extents), but draws the text with it, and a hinted glyph can reach a row
+higher than its outline. That row is then cut off when only the text is repainted, and left
+behind when the text changes or goes, as in a wizard whose pages change in place. For a font
+with hinted metrics but unhinted glyphs, as that copy is, add the hinted glyph's ink to the
+outline's. It is done here rather than in GTK to spare rebuilding GTK.
+
+Against Pango 1.58.2, after pango-underline-position.patch. Like Pango, this patch is licensed
+LGPL-2.1-or-later.
+
+diff --git a/pango/pangocairo-font.c b/pango/pangocairo-font.c
+index 4165a59..567e709 100644
+--- a/pango/pangocairo-font.c
++++ b/pango/pangocairo-font.c
+@@ -1318,6 +1318,51 @@ _pango_cairo_font_private_glyph_extents_cache_init (PangoCairoFontPrivate *cf_pr
+ }
+ 
+ 
++/* GTK takes the bounds of the text it draws, and repaints, from a copy of the font without
++ * hinting, but draws it hinted, and a hinted glyph can reach a pixel further than its outline.
++ * So count the hinted glyph in the ink of a font whose metrics are hinted but glyphs aren't.
++ */
++static void
++add_hinted_ink (cairo_scaled_font_t  *scaled_font,
++                cairo_glyph_t        *glyph,
++                cairo_text_extents_t *extents)
++{
++  cairo_font_options_t *options;
++  cairo_matrix_t font_matrix, ctm;
++  cairo_scaled_font_t *hinted;
++  cairo_text_extents_t ink;
++
++  options = cairo_font_options_create ();
++  cairo_scaled_font_get_font_options (scaled_font, options);
++
++  if (cairo_font_options_get_hint_style (options) == CAIRO_HINT_STYLE_NONE &&
++      cairo_font_options_get_hint_metrics (options) != CAIRO_HINT_METRICS_OFF)
++    {
++      cairo_font_options_set_hint_style (options, CAIRO_HINT_STYLE_FULL);
++      cairo_scaled_font_get_font_matrix (scaled_font, &font_matrix);
++      cairo_scaled_font_get_ctm (scaled_font, &ctm);
++      hinted = cairo_scaled_font_create (cairo_scaled_font_get_font_face (scaled_font),
++                                         &font_matrix, &ctm, options);
++      cairo_scaled_font_glyph_extents (hinted, glyph, 1, &ink);
++
++      if (cairo_scaled_font_status (hinted) == CAIRO_STATUS_SUCCESS &&
++          ink.width > 0 && ink.height > 0)
++        {
++          double x2 = MAX (extents->x_bearing + extents->width, ink.x_bearing + ink.width);
++          double y2 = MAX (extents->y_bearing + extents->height, ink.y_bearing + ink.height);
++
++          extents->x_bearing = MIN (extents->x_bearing, ink.x_bearing);
++          extents->y_bearing = MIN (extents->y_bearing, ink.y_bearing);
++          extents->width = x2 - extents->x_bearing;
++          extents->height = y2 - extents->y_bearing;
++        }
++
++      cairo_scaled_font_destroy (hinted);
++    }
++
++  cairo_font_options_destroy (options);
++}
++
+ /* Fills in the glyph extents cache entry
+  */
+ static void
+@@ -1334,6 +1379,7 @@ compute_glyph_extents (PangoCairoFontPrivate  *cf_priv,
+ 
+   cairo_scaled_font_glyph_extents (_pango_cairo_font_private_get_scaled_font (cf_priv),
+ 				   &cairo_glyph, 1, &extents);
++  add_hinted_ink (_pango_cairo_font_private_get_scaled_font (cf_priv), &cairo_glyph, &extents);
+ 
+   entry->glyph = glyph;
+   if (PANGO_GRAVITY_IS_VERTICAL (cf_priv->gravity))
