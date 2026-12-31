@@ -98,6 +98,8 @@ ICONS=(
   # shell32's questions': deleting for good (its light grey is the dialog's face in XP),
   # replacing, and moving a read-only file.
   "161@C0C0C0=winxp-delete" "146=winxp-replace" "148=winxp-move"
+  # And about taking its own icons off the desktop, which keeps the grey.
+  "161=winxp-delete-icon"
   # And about a shortcut whose file is gone.
   "134=winxp-shortcut-gone"
   # Run As's.

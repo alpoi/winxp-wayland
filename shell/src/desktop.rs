@@ -1,7 +1,8 @@
 //! The desktop: a surface below every window that draws the wallpaper and, over it, the
-//! desktop's icons as XP's does: My Documents, My Computer and the Recycle Bin, then what's in
-//! the desktop folder (`~/Desktop`). It draws the wallpaper itself, as XP's desktop list view
-//! does, because the rubber band and the focus rectangle invert the pixels under them.
+//! desktop's icons as XP's does: the Recycle Bin, with My Documents and My Computer if they're
+//! turned on (`own_names.rs`), then what's in the desktop folder (`~/Desktop`). It draws the
+//! wallpaper itself, as XP's desktop list view does, because the rubber band and the focus
+//! rectangle invert the pixels under them.
 //!
 //! It takes keyboard focus when clicked, as XP's desktop becomes the foreground window, so a
 //! click on the wallpaper deactivates the Start menu and closes it. As in XP, selected icons
@@ -10,7 +11,7 @@
 //! Icons are selected as in XP's list view, measured with `dev/vm/xp.sh probe items`: by
 //! clicking, with Ctrl to toggle one and Shift for a range, or with a rubber band. Selected
 //! icons are dragged together with Wayland's drag and drop: onto the desktop to move them, where
-//! they stay (`desktop_grid.rs`, kept in `$XDG_STATE_HOME/winxp-wayland/desktop-icons`); onto a
+//! they stay (`desktop_grid.rs`, kept in `$XDG_STATE_HOME/winxp-wayland/desktop-places`); onto a
 //! folder's icon or the Recycle Bin to move their files there; or into another program.
 //!
 //! F2, or a second click on the label of the one selected icon, renames it in a box over its
@@ -30,7 +31,7 @@ use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::balloon::Balloon;
-use crate::desktop_grid::{self, Cell, Grid, Insert};
+use crate::desktop_grid::{self, Cell, Grid, Insert, Place};
 use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
@@ -204,8 +205,8 @@ struct State {
     wallpaper: Option<cairo::ImageSurface>,
     /// The cells that fit, once the desktop has its size.
     grid: Option<Grid>,
-    /// Each icon's cell, by its key: the shown icons', and on startup the saved ones.
-    cells: HashMap<String, Cell>,
+    /// Each icon's place, by its key: the shown icons', and on startup the saved ones.
+    places: HashMap<String, Place>,
     /// What's dragged over the desktop, or from it.
     drag: Option<Dragged>,
     /// Whether dropping it where it is would copy it, unless a key says otherwise.
@@ -214,11 +215,7 @@ struct State {
     hover: Option<usize>,
     /// The URIs of the files cut to the clipboard, whose icons show faded.
     cut: BTreeSet<String>,
-    /// Arrange Icons By's Auto Arrange: the icons fill the cells in their order.
-    auto_arrange: bool,
-    /// The column Arrange Icons By last sorted by, which its menu marks while Auto Arrange is
-    /// on.
-    sorted: Column,
+    view: View,
     /// Where a drag with Auto Arrange on shows XP's insert mark: the top-left of its cell.
     mark: Option<(i32, i32)>,
     rename: Option<Rename>,
@@ -291,24 +288,20 @@ impl State {
         }
     }
 
-    /// The icons Shift+click selects from the anchor to `to`, as XP's list view does: every icon
-    /// between them across the rows, left to right and top to bottom; but only `to` when one is
-    /// to the left of the other and below it.
+    /// The icons Shift+click selects from the anchor to `to`.
     fn range(&self, to: usize) -> Vec<usize> {
-        let from = self.anchor.unwrap_or(to);
-        let cell = |i: usize| self.cells[&self.items[i].key];
-        let ((fc, fr), (tc, tr)) = (cell(from), cell(to));
-        if (fc < tc && fr > tr) || (fc > tc && fr < tr) {
-            return vec![to];
-        }
-        let key = |(c, r): Cell| (r, c);
-        let (lo, hi) = (
-            key(cell(from)).min(key(cell(to))),
-            key(cell(from)).max(key(cell(to))),
-        );
-        (0..self.items.len())
-            .filter(|&i| (lo..=hi).contains(&key(cell(i))))
-            .collect()
+        let bounds: Vec<Rect> = self.placed.iter().map(|p| p.bounds(false)).collect();
+        desktop_grid::range(&bounds, self.anchor.unwrap_or(to), to)
+    }
+
+    fn at(&self) -> Vec<Place> {
+        self.placed.iter().map(|p| (p.x, p.y)).collect()
+    }
+
+    /// Whether icons put somewhere snap to the grid: while they're hidden XP keeps them where
+    /// they were put, until they show.
+    fn snaps(&self) -> bool {
+        self.view.align && !self.view.hidden
     }
 
     /// Select from the anchor to `to`; with Ctrl, as well as what's selected.
@@ -569,7 +562,8 @@ pub fn build(app: &gtk::Application) {
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::Delete | gdk::Key::KP_Delete => {
-                    delete(&area, &s, shift);
+                    drop(s);
+                    delete(&area, &state, shift);
                     return glib::Propagation::Stop;
                 }
                 gdk::Key::Insert | gdk::Key::KP_Insert if ctrl => {
@@ -599,7 +593,7 @@ pub fn build(app: &gtk::Application) {
                     undo_last(&area);
                     return glib::Propagation::Stop;
                 }
-                gdk::Key::a | gdk::Key::A if ctrl => {
+                gdk::Key::a | gdk::Key::A if ctrl && !s.view.hidden => {
                     s.selected = (0..s.items.len()).collect();
                     area.queue_draw();
                     return glib::Propagation::Stop;
@@ -617,27 +611,14 @@ pub fn build(app: &gtk::Application) {
             let Some(i) = s.focused else {
                 return glib::Propagation::Proceed;
             };
-            // The nearest icon that way, in the same column or row.
-            let (col, row) = s.cells[&s.items[i].key];
-            let nearest = |along: fn(Cell) -> (i32, i32), sign: i32| {
-                let (line, at) = along((col, row));
-                s.items
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(j, item)| {
-                        let (l, a) = along(s.cells[&item.key]);
-                        (l == line && (a - at) * sign > 0).then_some(((a - at) * sign, j))
-                    })
-                    .min()
-                    .map(|(_, j)| j)
-            };
-            let next = match key {
-                gdk::Key::Up => nearest(|(c, r)| (c, r), -1),
-                gdk::Key::Down => nearest(|(c, r)| (c, r), 1),
-                gdk::Key::Left => nearest(|(c, r)| (r, c), -1),
-                gdk::Key::Right => nearest(|(c, r)| (r, c), 1),
+            let way = match key {
+                gdk::Key::Up => (0, -1),
+                gdk::Key::Down => (0, 1),
+                gdk::Key::Left => (-1, 0),
+                gdk::Key::Right => (1, 0),
                 _ => return glib::Propagation::Proceed,
             };
+            let next = desktop_grid::nearest(&s.at(), i, way);
             // Ctrl moves the focus alone, Shift selects the range to it.
             if let Some(j) = next {
                 s.focused = Some(j);
@@ -658,8 +639,8 @@ pub fn build(app: &gtk::Application) {
 
     {
         let mut s = state.borrow_mut();
-        s.cells = load_cells();
-        (s.auto_arrange, s.sorted) = load_view();
+        s.places = load_places();
+        s.view = load_view();
     }
     watch(&area, &state);
     reload(&area, &mut state.borrow_mut());
@@ -683,6 +664,9 @@ fn draw(
         }
     }
     cr.paint()?;
+    if state.view.hidden {
+        return Ok(());
+    }
     let layout = area.create_pango_layout(None);
     // Lit icons last, and the focused one last of all: their labels can cover the icons below.
     let rank = |i: usize| (state.look(i, active).lit, state.focused == Some(i));
@@ -969,9 +953,9 @@ fn rename_file(state: &mut State, key: &str, text: &str) -> Result<(), (&'static
 /// The file of the icon `key` was renamed, and is `file` now: it keeps its cell.
 fn has_new_name(state: &mut State, key: &str, file: &gio::File) {
     let new_key = file_ops::base_name(file);
-    if let Some(cell) = state.cells.remove(key) {
-        state.cells.insert(new_key.clone(), cell);
-        save_cells(&state.cells);
+    if let Some(place) = state.places.remove(key) {
+        state.places.insert(new_key.clone(), place);
+        save_places(&state.places);
     }
     if let Some(item) = state.items.iter_mut().find(|it| it.key == key) {
         item.key = new_key;
@@ -1175,32 +1159,30 @@ fn desktop_menu(
     let item =
         |label, enabled, action: Box<dyn Fn()>| Entry::Item(MenuItem::new(label, enabled, action));
     let off = |label| item(label, false, Box::new(|| {}));
-    let checked = |label| {
-        Entry::Item(MenuItem {
-            checked: true,
-            ..MenuItem::new(label, false, || {})
-        })
-    };
-    let (auto, sorted) = {
-        let s = state.borrow();
-        (s.auto_arrange, s.sorted)
-    };
+    let View {
+        auto_arrange: auto,
+        align,
+        hidden,
+        sorted,
+    } = state.borrow().view;
     let by = |label, column| {
         let (area, state) = (area.clone(), state.clone());
         Entry::Item(MenuItem {
-            bullet: auto && sorted == column,
-            ..MenuItem::new(label, true, move || {
+            bullet: auto && !hidden && sorted == column,
+            ..MenuItem::new(label, !hidden, move || {
                 arrange_by(&area, &mut state.borrow_mut(), column);
             })
         })
     };
-    let auto_arrange = Entry::Item(MenuItem {
-        checked: auto,
-        ..MenuItem::new("_Auto Arrange", true, {
-            let (area, state) = (area.clone(), state.clone());
-            move || toggle_auto_arrange(&area, &mut state.borrow_mut())
+    let toggle = |label, checked, enabled, toggle: fn(&gtk::DrawingArea, &mut State)| {
+        let (area, state) = (area.clone(), state.clone());
+        Entry::Item(MenuItem {
+            checked,
+            ..MenuItem::new(label, enabled, move || {
+                toggle(&area, &mut state.borrow_mut())
+            })
         })
-    });
+    };
     let refresh: Box<dyn Fn()> = Box::new({
         let (area, state) = (area.clone(), state.clone());
         move || reload(&area, &mut state.borrow_mut())
@@ -1216,10 +1198,16 @@ fn desktop_menu(
                 by("_Modified", Column::Modified),
                 Entry::Separator,
                 off("Show in _Groups"),
-                auto_arrange,
-                checked("A_lign to Grid"),
+                // XP grays and unchecks these while the icons are hidden.
+                toggle(
+                    "_Auto Arrange",
+                    auto && !hidden,
+                    !hidden,
+                    toggle_auto_arrange,
+                ),
+                toggle("A_lign to Grid", align && !hidden, !hidden, toggle_align),
                 Entry::Separator,
-                checked("Show _Desktop Icons"),
+                toggle("Show _Desktop Icons", !hidden, true, toggle_icons),
                 off("Lock Web _Items on Desktop"),
                 off("_Run Desktop Cleanup Wizard"),
             ],
@@ -1382,14 +1370,15 @@ fn created(
     at: (f64, f64),
 ) {
     let i = place_new(area, &mut state.borrow_mut(), file, at);
-    if let Some(i) = i {
+    // Not while the icons are hidden.
+    if let Some(i) = i.filter(|_| !state.borrow().view.hidden) {
         begin_rename(area, edit, state, i);
     }
 }
 
-/// Show the icon of a file just made from the menu opened at `at`: XP puts it in the cell nearest
-/// that point, as if its top-left corner were there, pushing other icons on (or with Auto Arrange
-/// on, last), and selects it alone.
+/// Show the icon of a file just made from the menu opened at `at`: XP puts its top-left corner
+/// there, or it in the cell nearest that, pushing other icons on (or with Auto Arrange on, last),
+/// and selects it alone.
 fn place_new(
     area: &gtk::DrawingArea,
     state: &mut State,
@@ -1399,9 +1388,14 @@ fn place_new(
     let key = file.basename()?.to_string_lossy().into_owned();
     reload(area, state);
     let &i = select_named(state, std::iter::once(&key)).first()?;
-    settle(state, &[(i, (at.0 as i32, at.1 as i32))], &[i]);
+    settle(state, &[(i, icon_at(at))], &[i]);
     area.queue_draw();
     Some(i)
+}
+
+/// Where XP puts an icon at a menu's point: its picture's top-left corner there.
+fn icon_at(at: (f64, f64)) -> Place {
+    (at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y)
 }
 
 /// New's Shortcut: an empty "New Shortcut" on the desktop at once, and the wizard, whose shortcut
@@ -1423,9 +1417,9 @@ fn new_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64, f
     shortcut_wizard::open(&window, file, move |key| {
         let mut s = state.borrow_mut();
         let replaced = s.items.iter().any(|it| it.key == key);
-        if let Some(cell) = s.cells.remove(&placeholder).filter(|_| !replaced) {
-            s.cells.insert(key.to_owned(), cell);
-            save_cells(&s.cells);
+        if let Some(place) = s.places.remove(&placeholder).filter(|_| !replaced) {
+            s.places.insert(key.to_owned(), place);
+            save_places(&s.places);
             // It stays selected, if it was.
             if let Some(item) = s.items.iter_mut().find(|it| it.key == placeholder) {
                 item.key = key.to_owned();
@@ -1476,10 +1470,10 @@ fn icon_menu(
     });
     let delete = item(
         "_Delete",
-        s.items[i].file.is_some(),
+        true,
         Box::new({
             let (area, state) = (area.clone(), state.clone());
-            move || delete(&area, &state.borrow(), false)
+            move || delete(&area, &state, false)
         }),
     );
     let key = s.items[i].key.clone();
@@ -1563,7 +1557,7 @@ fn icon_menu(
             }
             entries.extend([Entry::Separator, create]);
             if chosen().all(Item::renames) {
-                entries.extend([off("_Delete"), rename]);
+                entries.extend([delete, rename]);
             }
         }
         _ => {
@@ -1951,7 +1945,7 @@ fn add_band(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
         let state = state.clone();
         move |_, x, y| {
             let mut s = state.borrow_mut();
-            if hit(&s, x, y).is_none() {
+            if !s.view.hidden && hit(&s, x, y).is_none() {
                 s.band = Some(Band {
                     from: (x, y),
                     to: (x, y),
@@ -2088,7 +2082,7 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
     arrange(area, state);
 }
 
-/// XP's own icons, then the desktop folder's, folders first, each by name (StrCmpLogicalW).
+/// XP's own icons that show, then the desktop folder's, folders first, each by name (StrCmpLogicalW).
 fn items() -> Vec<Item> {
     let documents = documents_dir();
     let mut items = vec![
@@ -2129,6 +2123,7 @@ fn items() -> Vec<Item> {
             info: None,
         },
     ];
+    items.retain(|item| item.key == RECYCLE_BIN || own_names::shown(&item.key));
     let dir = desktop_dir();
     // XP's desktop is a folder that is always there.
     if let Err(e) = dir.make_directory_with_parents(None::<&gio::Cancellable>)
@@ -2400,7 +2395,7 @@ fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
     let Some(grid) = state.grid else {
         return;
     };
-    state.sorted = column;
+    state.view.sorted = column;
     save_view(state);
     // `items` are already in XP's order by name, so a stable sort keeps ties by name.
     let size = |item: &Item| match &item.info {
@@ -2435,57 +2430,78 @@ fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
         })
     });
     let keys: Vec<&str> = order.iter().map(|&i| state.items[i].key.as_str()).collect();
-    let mut cells = vec![(0, 0); order.len()];
-    for (&i, cell) in order
-        .iter()
-        .zip(desktop_grid::place(grid, &keys, &HashMap::new()))
-    {
-        cells[i] = cell;
+    let sorted = desktop_grid::auto_place(grid, &keys, &HashMap::new());
+    let mut places = vec![(0, 0); order.len()];
+    for (&i, cell) in order.iter().zip(sorted) {
+        places[i] = desktop_grid::origin(cell);
     }
-    set_cells(state, &cells);
+    set_places(state, &places);
     area.queue_draw();
 }
 
-/// Put each icon in its cell: where it was, or the first free one; with Auto Arrange on, in
-/// their order. Their cells are saved when that changes them.
+/// Put each icon in its place: where it was, or the first free cell; with Auto Arrange on, in
+/// their order. Their places are saved when that changes them.
 fn arrange(area: &gtk::DrawingArea, state: &mut State) {
     let Some(grid) = state.grid else {
         return;
     };
-    let keys: Vec<&str> = state.items.iter().map(|i| i.key.as_str()).collect();
-    let cells = if state.auto_arrange {
-        desktop_grid::auto_place(grid, &keys, &state.cells)
+    let places = if state.view.auto_arrange {
+        let keys: Vec<&str> = state.items.iter().map(|i| i.key.as_str()).collect();
+        desktop_grid::origins(&desktop_grid::auto_place(grid, &keys, &state.places))
     } else {
-        desktop_grid::place(grid, &keys, &state.cells)
+        let height = |p: &Placed| p.bounds(false).height;
+        let icons: Vec<(&str, i32)> = (state.items.iter().zip(&state.placed))
+            .map(|(item, p)| (item.key.as_str(), height(p)))
+            .collect();
+        desktop_grid::place(grid, state.snaps(), &icons, &state.places)
     };
-    set_cells(state, &cells);
+    set_places(state, &places);
     area.queue_draw();
 }
 
-/// Give the icons `cells`, and save them if they changed. XP forgets the places of icons
+/// Give the icons `places`, and save them if they changed. XP forgets the places of icons
 /// that are gone.
-fn set_cells(state: &mut State, cells: &[Cell]) {
-    let known: HashMap<String, Cell> = state
+fn set_places(state: &mut State, places: &[Place]) {
+    let known: HashMap<String, Place> = state
         .items
         .iter()
-        .zip(cells)
-        .map(|(item, &cell)| (item.key.clone(), cell))
+        .zip(places)
+        .map(|(item, &place)| (item.key.clone(), place))
         .collect();
-    for (placed, &cell) in state.placed.iter_mut().zip(cells) {
-        (placed.x, placed.y) = desktop_grid::origin(cell);
+    for (placed, &place) in state.placed.iter_mut().zip(places) {
+        (placed.x, placed.y) = place;
     }
-    if known != state.cells {
-        state.cells = known;
-        save_cells(&state.cells);
+    if known != state.places {
+        state.places = known;
+        save_places(&state.places);
     }
 }
 
 /// Turned on, Auto Arrange fills the cells with the icons in the order their cells had, down
 /// the columns; turned off, they stay. Saved, as XP keeps it.
 fn toggle_auto_arrange(area: &gtk::DrawingArea, state: &mut State) {
-    state.auto_arrange = !state.auto_arrange;
+    state.view.auto_arrange = !state.view.auto_arrange;
     save_view(state);
     arrange(area, state);
+}
+
+/// Turned on, Align to Grid snaps every icon to the grid; turned off, they stay.
+fn toggle_align(area: &gtk::DrawingArea, state: &mut State) {
+    state.view.align = !state.view.align;
+    save_view(state);
+    settle(state, &[], &[]);
+    area.queue_draw();
+}
+
+/// Show Desktop Icons. Hidden, none are selected, and what was put on the desktop meanwhile snaps
+/// to the grid once they show.
+fn toggle_icons(area: &gtk::DrawingArea, state: &mut State) {
+    state.view.hidden = !state.view.hidden;
+    save_view(state);
+    state.selected.clear();
+    (state.focused, state.anchor) = (None, None);
+    settle(state, &[], &[]);
+    area.queue_draw();
 }
 
 const COLUMNS: [(Column, &str); 4] = [
@@ -2499,17 +2515,42 @@ fn view_path() -> std::path::PathBuf {
     crate::state_path("desktop-view")
 }
 
-/// The saved view: whether Auto Arrange is on, and the column last sorted by, as
-/// `auto-arrange on` and `sort name` lines.
-fn load_view() -> (bool, Column) {
+/// What Arrange Icons By sets.
+#[derive(Clone, Copy)]
+struct View {
+    /// The icons fill the cells in their order.
+    auto_arrange: bool,
+    /// Icons snap to the grid.
+    align: bool,
+    /// Show Desktop Icons is off.
+    hidden: bool,
+    /// The column last sorted by, which the menu marks while Auto Arrange is on.
+    sorted: Column,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View {
+            auto_arrange: false,
+            align: true,
+            hidden: false,
+            sorted: Column::Name,
+        }
+    }
+}
+
+/// The saved view: `auto-arrange on`, `align on`, `icons on` (or `off`) and `sort name` lines.
+fn load_view() -> View {
     let text = std::fs::read_to_string(view_path()).unwrap_or_default();
-    let mut view = (false, Column::Name);
+    let mut view = View::default();
     for line in text.lines() {
         match line.split_once(' ') {
-            Some(("auto-arrange", on)) => view.0 = on == "on",
+            Some(("auto-arrange", on)) => view.auto_arrange = on == "on",
+            Some(("align", on)) => view.align = on == "on",
+            Some(("icons", on)) => view.hidden = on != "on",
             Some(("sort", name)) => {
                 if let Some(&(column, _)) = COLUMNS.iter().find(|(_, n)| *n == name) {
-                    view.1 = column;
+                    view.sorted = column;
                 }
             }
             _ => {}
@@ -2519,45 +2560,55 @@ fn load_view() -> (bool, Column) {
 }
 
 fn save_view(state: &State) {
-    let on = if state.auto_arrange { "on" } else { "off" };
+    let view = &state.view;
+    let word = |on| if on { "on" } else { "off" };
     let sort = COLUMNS
         .iter()
-        .find(|(c, _)| *c == state.sorted)
+        .find(|(c, _)| *c == view.sorted)
         .map_or("name", |(_, n)| n);
-    crate::save_state(&view_path(), &format!("auto-arrange {on}\nsort {sort}\n"));
+    let text = format!(
+        "auto-arrange {}\nalign {}\nicons {}\nsort {sort}\n",
+        word(view.auto_arrange),
+        word(view.align),
+        word(!view.hidden),
+    );
+    crate::save_state(&view_path(), &text);
 }
 
-fn cells_path() -> std::path::PathBuf {
-    crate::state_path("desktop-icons")
+fn places_path() -> std::path::PathBuf {
+    crate::state_path("desktop-places")
 }
 
-/// The saved cells: a line per icon, its column, row and key.
-fn load_cells() -> HashMap<String, Cell> {
-    std::fs::read_to_string(cells_path())
+/// The saved places: a line per icon, its left and top edges and its key.
+fn load_places() -> HashMap<String, Place> {
+    std::fs::read_to_string(places_path())
         .unwrap_or_default()
         .lines()
         .filter_map(|line| {
             let mut parts = line.splitn(3, ' ');
-            let col = parts.next()?.parse().ok()?;
-            let row = parts.next()?.parse().ok()?;
-            Some((parts.next()?.to_owned(), (col, row)))
+            let x = parts.next()?.parse().ok()?;
+            let y = parts.next()?.parse().ok()?;
+            Some((parts.next()?.to_owned(), (x, y)))
         })
         .collect()
 }
 
-fn save_cells(cells: &HashMap<String, Cell>) {
-    let mut lines: Vec<String> = cells
+fn save_places(places: &HashMap<String, Place>) {
+    let mut lines: Vec<String> = places
         .iter()
         .filter(|(key, _)| !key.contains('\n'))
-        .map(|(key, (col, row))| format!("{col} {row} {key}\n"))
+        .map(|(key, (x, y))| format!("{x} {y} {key}\n"))
         .collect();
     lines.sort();
-    crate::save_state(&cells_path(), &lines.concat());
+    crate::save_state(&places_path(), &lines.concat());
 }
 
 /// The icon at a point: the focused one first, if selected, its whole label drawn over the
 /// others.
 fn hit(state: &State, x: f64, y: f64) -> Option<usize> {
+    if state.view.hidden {
+        return None;
+    }
     let focused = state
         .focused
         .filter(|&i| state.selected.contains(&i) && state.placed[i].hit(x, y, true));
@@ -2963,17 +3014,19 @@ fn dropped(
     {
         message_box::give_keyboard(&window);
     }
-    let mut s = state.borrow_mut();
-    if let Some(t) = drop_target(&s, at.0, at.1) {
-        dropped_into(area, &s, t, action);
+    let target = drop_target(&state.borrow(), at.0, at.1);
+    if let Some(t) = target {
+        dropped_into(area, state, t, action);
         return;
     }
+    let mut s = state.borrow_mut();
     let Some(drag) = &s.drag else {
         return;
     };
     let places: Vec<(i32, i32)> = match drag.from {
         Some(from) => {
-            let by = |to: f64, from: f64| (to - from).round() as i32;
+            // Between the pixels the pointer was on.
+            let by = |to: f64, from: f64| to.floor() as i32 - from.floor() as i32;
             let (dx, dy) = (by(at.0, from.0), by(at.1, from.1));
             let place = |i: usize| (s.placed[i].x + dx, s.placed[i].y + dy);
             in_order(&s).into_iter().map(place).collect()
@@ -3027,7 +3080,13 @@ fn dropped(
 }
 
 /// What's dragged, dropped into icon `t`.
-fn dropped_into(area: &gtk::DrawingArea, state: &State, t: usize, action: gdk::DragAction) {
+fn dropped_into(
+    area: &gtk::DrawingArea,
+    desktop: &Rc<RefCell<State>>,
+    t: usize,
+    action: gdk::DragAction,
+) {
+    let state = &desktop.borrow();
     let files = dragged_files(state);
     let own = own_dragged(state);
     let job = match &state.items[t].target {
@@ -3047,6 +3106,11 @@ fn dropped_into(area: &gtk::DrawingArea, state: &State, t: usize, action: gdk::D
         }
         Some(Target::Folder(dir)) if action == gdk::DragAction::COPY => Job::Copy(dir.clone()),
         Some(Target::Folder(dir)) => Job::Move(dir.clone()),
+        // It asks about them, and then about the files too.
+        Some(Target::Trash) if own => {
+            delete(area, desktop, false);
+            return;
+        }
         Some(Target::Trash) if !files.is_empty() => Job::Recycle,
         _ => return,
     };
@@ -3056,7 +3120,7 @@ fn dropped_into(area: &gtk::DrawingArea, state: &State, t: usize, action: gdk::D
 /// Move the selected icons to `places`, those of `in_order`; or with Auto Arrange on, to the insert
 /// mark at `at`.
 fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)], at: (f64, f64)) {
-    if state.auto_arrange {
+    if state.view.auto_arrange {
         let Some(grid) = state.grid else {
             return;
         };
@@ -3065,7 +3129,7 @@ fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)],
         if let Some(cells) = insertion(state, at.0, at.1)
             .and_then(|at| desktop_grid::insert(grid, &cells, &moved, at))
         {
-            set_cells(state, &cells);
+            set_places(state, &desktop_grid::origins(&cells));
         }
     } else {
         let moved: Vec<_> = in_order(state)
@@ -3077,21 +3141,20 @@ fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)],
     area.queue_draw();
 }
 
-/// Put icons with their top-left corners at places, `new` ones last in the list, where they push
-/// others on as XP's do.
-fn settle(state: &mut State, icons: &[(usize, (i32, i32))], new: &[usize]) {
-    let (Some(grid), false) = (state.grid, state.auto_arrange) else {
+/// Put icons with their top-left corners at places. With Align to Grid on, they snap to the grid,
+/// `new` ones last in the list, where they push others on as XP's do.
+fn settle(state: &mut State, icons: &[(usize, Place)], new: &[usize]) {
+    let (Some(grid), false) = (state.grid, state.view.auto_arrange) else {
         return;
     };
-    let mut at: Vec<(i32, i32)> = state
-        .items
-        .iter()
-        .map(|it| desktop_grid::origin(state.cells[&it.key]))
-        .collect();
+    let mut at = state.at();
     for &(i, place) in icons {
         at[i] = place;
     }
-    set_cells(state, &desktop_grid::settle(grid, &at, new));
+    if state.snaps() {
+        at = desktop_grid::origins(&desktop_grid::settle(grid, &at, new));
+    }
+    set_places(state, &at);
 }
 
 fn cell_of(p: &Placed) -> Cell {
@@ -3122,7 +3185,7 @@ fn insertion(state: &State, x: f64, y: f64) -> Option<Insert> {
 /// the icon they'd go before, or of the cell below the one they'd go after; nowhere where
 /// they'd go last, or where dropping them changes nothing.
 fn insert_mark(state: &State, x: f64, y: f64) -> Option<(i32, i32)> {
-    if !state.auto_arrange {
+    if !state.view.auto_arrange {
         return None;
     }
     let grid = state.grid?;
@@ -3220,16 +3283,19 @@ fn paste(
             here && at.is_some() && clip.cut && file.parent().is_some_and(home)
         });
         let moved = !stay.is_empty();
-        let mut pasted: Vec<(Option<Cell>, String)> = stay
+        let mut pasted: Vec<(Option<Place>, String)> = stay
             .iter()
             .filter_map(|file| {
                 let name = file.basename()?.to_string_lossy().into_owned();
-                Some((cell_on_desktop(&state.borrow(), file), name))
+                Some((place_on_desktop(&state.borrow(), file), name))
             })
             .collect();
-        let from: Vec<Option<Cell>> = {
+        let from: Vec<Option<Place>> = {
             let s = state.borrow();
-            files.iter().map(|file| cell_on_desktop(&s, file)).collect()
+            files
+                .iter()
+                .map(|file| place_on_desktop(&s, file))
+                .collect()
         };
         let done = file_ops::run(&window, files, job, Instant::now()).await;
         pasted.extend(done.into_iter().map(|(i, name)| (from[i], name)));
@@ -3241,18 +3307,18 @@ fn paste(
         let (true, Some(at)) = (here, at) else {
             return;
         };
-        let first = (at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
-        let (cells, names): (Vec<_>, Vec<_>) = pasted.into_iter().unzip();
-        let pasted: Vec<_> = spaced(&cells, first).into_iter().zip(names).collect();
+        let first = icon_at(at);
+        let (from, names): (Vec<_>, Vec<_>) = pasted.into_iter().unzip();
+        let pasted: Vec<_> = spaced(&from, first).into_iter().zip(names).collect();
         place_at(&area, &mut state.borrow_mut(), &pasted, !moved);
     });
 }
 
-/// The cell of a file's icon, if it's on the desktop.
-fn cell_on_desktop(state: &State, file: &gio::File) -> Option<Cell> {
+/// The place of a file's icon, if it's on the desktop.
+fn place_on_desktop(state: &State, file: &gio::File) -> Option<Place> {
     file.parent().filter(|dir| dir.equal(&desktop_dir()))?;
     let key = file.basename()?.to_string_lossy().into_owned();
-    state.cells.get(&key).copied()
+    state.places.get(&key).copied()
 }
 
 /// Select the icons of the files `names`, the first with the focus.
@@ -3260,7 +3326,9 @@ fn select_named<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) 
     let found: Vec<usize> = names
         .filter_map(|name| state.items.iter().position(|it| &it.key == name))
         .collect();
-    if let Some(&first) = found.first() {
+    if let Some(&first) = found.first()
+        && !state.view.hidden
+    {
         state.selected = found.iter().copied().collect();
         (state.focused, state.anchor) = (Some(first), Some(first));
     }
@@ -3270,24 +3338,23 @@ fn select_named<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) 
 /// With Auto Arrange on, new icons come after the others in the order they were made, not by name.
 fn put_last<'a>(state: &mut State, names: impl Iterator<Item = &'a String>) {
     for (n, name) in names.enumerate() {
-        // Past any cell of the grid; arranging gives it its own.
-        state.cells.insert(name.clone(), (i32::MAX, n as i32));
+        // Past the grid; arranging gives it its cell.
+        state.places.insert(name.clone(), (i32::MAX, n as i32));
     }
 }
 
-/// Where XP puts icons pasted together, the first's top-left corner at `first`, by the cells of
+/// Where XP puts icons pasted together, the first's top-left corner at `first`, by the places of
 /// what they're of: as far from it as those were from one another. From a folder's window without
 /// places, such as its Details, each a cell right and down from the one before.
-fn spaced(from: &[Option<Cell>], first: (i32, i32)) -> Vec<(i32, i32)> {
-    let from: Vec<Cell> = match from.iter().copied().collect() {
-        Some(cells) => cells,
-        None => (0..from.len() as i32).map(|n| (n, n)).collect(),
+fn spaced(from: &[Option<Place>], first: Place) -> Vec<Place> {
+    let from: Vec<Place> = match from.iter().copied().collect() {
+        Some(places) => places,
+        None => (0..from.len() as i32)
+            .map(|n| desktop_grid::origin((n, n)))
+            .collect(),
     };
     from.iter()
-        .map(|&(col, row)| {
-            let (dx, dy) = desktop_grid::origin((col - from[0].0, row - from[0].1));
-            (first.0 + dx, first.1 + dy)
-        })
+        .map(|&(x, y)| (first.0 + x - from[0].0, first.1 + y - from[0].1))
         .collect()
 }
 
@@ -3297,7 +3364,7 @@ fn place_at(area: &gtk::DrawingArea, state: &mut State, icons: &[((i32, i32), St
     if icons.is_empty() {
         return;
     }
-    if new && state.auto_arrange {
+    if new && state.view.auto_arrange {
         put_last(state, icons.iter().map(|(_, name)| name));
     }
     reload(area, state);
@@ -3315,17 +3382,23 @@ fn place_at(area: &gtk::DrawingArea, state: &mut State, icons: &[((i32, i32), St
 
 /// Show the files `names`, new on the desktop, in the first free cells in turn.
 fn show_in_turn(area: &gtk::DrawingArea, state: &mut State, names: &[String]) {
-    if state.auto_arrange {
+    if state.view.auto_arrange {
         put_last(state, names.iter());
     } else if let Some(grid) = state.grid {
-        // Those the desktop's watch already found have cells by their names' order.
+        // Those the desktop's watch already found have places by their names' order.
         for name in names {
-            state.cells.remove(name);
+            state.places.remove(name);
         }
+        let mut taken: Vec<Rect> = (state.items.iter().zip(&state.placed))
+            .filter(|(it, _)| state.places.contains_key(&it.key))
+            .map(|(_, p)| p.bounds(false))
+            .collect();
         for name in names {
-            let taken: Vec<Cell> = state.cells.values().copied().collect();
             if let Some(cell) = grid.first_free(&taken) {
-                state.cells.insert(name.clone(), cell);
+                taken.push(desktop_grid::bounds(cell));
+                state
+                    .places
+                    .insert(name.clone(), desktop_grid::origin(cell));
             }
         }
     }
@@ -3439,12 +3512,12 @@ fn paste_shortcut(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, at: (f64,
         let sources: Vec<Source> = clip.files.iter().cloned().map(Source::File).collect();
         let made = make_shortcuts(&area, &sources, &desktop_dir(), Naming::ShortcutTo);
         let mut s = state.borrow_mut();
-        let (cells, names): (Vec<_>, Vec<_>) = made
+        let (from, names): (Vec<_>, Vec<_>) = made
             .into_iter()
-            .map(|(i, name)| (cell_on_desktop(&s, &clip.files[i]), name))
+            .map(|(i, name)| (place_on_desktop(&s, &clip.files[i]), name))
             .unzip();
-        let first = (at.0 as i32 - ICON_X, at.1 as i32 - ICON_Y);
-        let pasted: Vec<_> = spaced(&cells, first).into_iter().zip(names).collect();
+        let first = icon_at(at);
+        let pasted: Vec<_> = spaced(&from, first).into_iter().zip(names).collect();
         place_at(&area, &mut s, &pasted, true);
     });
 }
@@ -3473,15 +3546,64 @@ fn watch_clipboard(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>) {
 /// Move the selected icons' files to the Recycle Bin, once the user says yes: XP's Delete, from
 /// the menu and the keyboard. Or `for_good`, delete them: Shift+Delete. Files dropped on the
 /// Recycle Bin go without asking, as in XP.
-fn delete(area: &gtk::DrawingArea, state: &State, for_good: bool) {
-    let files: Vec<gio::File> = in_order(state)
-        .into_iter()
-        .filter_map(|i| state.items[i].file.clone())
-        .collect();
+///
+/// Of XP's own icons it asks first, whether to take them off the desktop, and does nothing with the
+/// Recycle Bin selected. Then it asks about the files, whatever the answer was.
+fn delete(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, for_good: bool) {
+    let (own, files) = {
+        let s = state.borrow();
+        let own: Vec<(String, String)> = (s.selected.iter().map(|&i| &s.items[i]))
+            .filter(|it| it.file.is_none())
+            .map(|it| (it.key.clone(), it.name.clone()))
+            .collect();
+        (own, selected_files(&s))
+    };
     let Some(window) = area.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    glib::spawn_future_local(async move { ask_and_delete(&window, files, for_good).await });
+    if own.iter().any(|(key, _)| key == RECYCLE_BIN) {
+        return;
+    }
+    let (area, state) = (area.clone(), state.clone());
+    glib::spawn_future_local(async move {
+        if !own.is_empty() {
+            let text = about_own(&own, !files.is_empty());
+            if message_box::yes_to_delete(&window, "Confirm Delete", &text).await {
+                for (key, _) in &own {
+                    own_names::hide(key);
+                }
+                reload(&area, &mut state.borrow_mut());
+            }
+        }
+        ask_and_delete(&window, files, for_good).await;
+    });
+}
+
+/// What XP asks before it takes its own icons, by their keys and names, off the desktop, perhaps
+/// with `files`.
+fn about_own(own: &[(String, String)], files: bool) -> String {
+    let which = match own {
+        [(_, name)] if !files => format!("the {name} icon"),
+        _ => "these icons".to_owned(),
+    };
+    let documents = own.iter().any(|(key, _)| key == MY_DOCUMENTS);
+    let after = match (own.len(), documents, files) {
+        (1, true, _) => {
+            "The contents of this folder will not be deleted. You can restore this icon to the \
+             desktop using the Display control panel."
+        }
+        (1, false, false) => "To restore it later, go to Display in Control Panel.",
+        (1, false, true) => {
+            "One or more of the items you are about to delete cannot be restored from the Recycle \
+             Bin.\nTo restore them later, go to Display in Control Panel."
+        }
+        (_, _, false) => "To restore them later, go to Control Panel.",
+        (_, _, true) => {
+            "Some of the items you are about to delete cannot be restored from the Recycle Bin.\n\
+             To restore them later, go to Control Panel."
+        }
+    };
+    format!("Are you sure you want to delete {which} from your desktop?\n\n{after}")
 }
 
 /// Move files to the Recycle Bin or delete them `for_good`, once the user says yes.
@@ -3574,6 +3696,9 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
             return Vec::new();
         }
         let state = state.borrow();
+        if state.view.hidden {
+            return Vec::new();
+        }
         let active = widget
             .root()
             .and_downcast::<gtk::Window>()
@@ -3588,13 +3713,14 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
             .map(|(i, (p, item))| {
                 let selected = state.selected.contains(&i);
                 let focused = state.focused == Some(i);
-                let label = p.label_rect(selected && focused && active);
+                let whole = selected && focused && active;
+                let (label, bounds) = (p.label_rect(whole), p.bounds(whole));
                 let mut line = format!(
                     "item {},{} {}x{} icon {},{} {}x{} label {},{} {}x{}",
                     ox + p.x,
                     oy + p.y,
-                    CELL_WIDTH,
-                    label.y + label.height - p.y,
+                    bounds.width,
+                    bounds.height,
                     ox + p.x,
                     oy + p.y,
                     CELL_WIDTH,

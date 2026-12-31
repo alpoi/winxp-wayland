@@ -10,6 +10,9 @@ sleep 0.5
 both move 500 300
 sleep 0.5
 diff icons 0 0 240 570
-# Our desktop forgets the folders' places when the folders go; the desktop scene arranges XP's.
-undo vm drag 125 100 45 100
-undo sleep 0.5
+undo both click 600 300 right
+undo sleep 0.6
+undo both click 650 311
+undo sleep 0.6
+undo both click 500 311
+undo sleep 0.8

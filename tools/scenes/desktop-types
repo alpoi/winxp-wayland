@@ -20,6 +20,7 @@ xp click 650 311
 sleep 0.8
 xp click 500 311
 sleep 0.8
+vm run sh /mnt/winxp/dev/vm/own-icons.sh
 vm run sh /mnt/winxp/dev/vm/types-test.sh
 sleep 1.5
 vm click 600 300 right
@@ -51,3 +52,4 @@ undo sleep 0.8
 undo xp click 500 311
 undo sleep 0.8
 undo vm run sh /mnt/winxp/dev/vm/types-test.sh undo
+undo vm run sh /mnt/winxp/dev/vm/own-icons.sh undo

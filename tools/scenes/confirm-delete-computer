@@ -1,0 +1,12 @@
+# My Computer dropped on the Recycle Bin: XP asks before it takes it off the desktop.
+include desktop
+both click 40 96
+sleep 0.8
+both drag 40 96 40 178
+sleep 1
+both move 600 500
+sleep 0.3
+diff client 188 276 429 101
+undo both click 443 354
+undo sleep 0.8
+undo both click 600 300

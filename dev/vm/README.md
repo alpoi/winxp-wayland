@@ -53,6 +53,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `sh /mnt/winxp/dev/vm/photos-test.sh` | two pictures on the desktop, and a printer that prints to nowhere, with XP's paper and margins |
 | `sh /mnt/winxp/dev/vm/mail-test.sh` | a mail program that logs what it's given, as `xp.sh probe mail`, and targets in Send To's folder |
 | `sh /mnt/winxp/dev/vm/programs-test.sh` | six programs used as XP's most used, for the Start menu, or more pinned than fit |
+| `sh /mnt/winxp/dev/vm/own-icons.sh` | My Documents and My Computer on the desktop, which only shows the Recycle Bin by default |
 | `sh /mnt/winxp/dev/vm/recent-test.sh` | recent documents, as `xp.sh probe recent` |
 
 `ctl run` discards their output. To read it: `ctl run sh -c 'exec tray-test > /tmp/tray-test.log'`.

@@ -8,15 +8,16 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [desktop-view-options](plan/desktop.md#desktop-view-options): Align to Grid, Show Desktop Icons, which icons show, deleting XP's own
+1. [customize-desktop](plan/desktop.md#customize-desktop): the dialog that turns XP's own icons on
 2. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
 3. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
 4. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
 5. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
 6. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-7. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-8. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-9. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+7. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+8. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+9. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+10. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

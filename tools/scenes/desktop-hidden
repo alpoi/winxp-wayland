@@ -1,0 +1,27 @@
+# Arrange Icons By > Show Desktop Icons turned off: no icons, and in the menu what arranges them is
+# grayed and unchecked. (Lock Web Items on Desktop is grayed in ours alone, and Run Desktop Cleanup
+# Wizard until it's built.)
+include desktop
+both click 600 300 right
+sleep 0.6
+both click 650 311
+sleep 0.6
+both click 500 448
+sleep 0.8
+both click 600 300 right
+sleep 0.6
+both move 650 311
+sleep 1
+diff menu 602 300 162 150
+diff submenu 419 300 183 155
+diff left 0 0 400 570
+undo both key esc
+undo sleep 0.3
+undo both key esc
+undo sleep 0.3
+undo both click 600 300 right
+undo sleep 0.6
+undo both click 650 311
+undo sleep 0.6
+undo both click 500 448
+undo sleep 0.8

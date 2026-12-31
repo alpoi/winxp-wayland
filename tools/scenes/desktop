@@ -28,6 +28,7 @@ xp key ret
 sleep 3
 xp click 788 10
 sleep 1
+vm run sh /mnt/winxp/dev/vm/own-icons.sh
 # At once, so the desktop reads them together and places them by name, as XP's F5 does.
 vm run mkdir -p '/home/winxp/Desktop/A folder with a rather long name that wraps' '/home/winxp/Desktop/Lllllllllllllllllllllllllllllllllllll' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l' '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll' '/home/winxp/Desktop/New Folder' '/home/winxp/Desktop/Wxyz'
 sleep 1
@@ -71,3 +72,4 @@ undo vm run rmdir '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll l'
 undo vm run rmdir '/home/winxp/Desktop/lllllllllllllllllllllllllllllllllll ll'
 undo vm run rmdir '/home/winxp/Desktop/New Folder'
 undo vm run rmdir '/home/winxp/Desktop/Wxyz'
+undo vm run sh /mnt/winxp/dev/vm/own-icons.sh undo

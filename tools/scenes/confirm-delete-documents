@@ -1,0 +1,12 @@
+# My Documents dropped on the Recycle Bin.
+include desktop
+both click 40 15
+sleep 0.8
+both drag 40 15 40 178
+sleep 1
+both move 600 500
+sleep 0.3
+diff client 159 270 488 114
+undo both click 443 354
+undo sleep 0.8
+undo both click 600 300

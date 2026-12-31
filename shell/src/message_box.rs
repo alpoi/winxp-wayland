@@ -240,6 +240,15 @@ pub async fn yes(owner: &gtk::Window, title: &str, text: &str) -> bool {
     wait.await == 0
 }
 
+/// `yes`, about taking XP's own icons off the desktop: shell32's icon for deleting for good, and
+/// no sound. Esc and Close don't answer it.
+pub async fn yes_to_delete(owner: &gtk::Window, title: &str, text: &str) -> bool {
+    let (answered, wait) = answer_later();
+    let question = ("winxp-delete-icon", &["_Yes", "_No"][..]);
+    message(Some(owner), title, text, true, question, answered);
+    wait.await == 0
+}
+
 /// `yes`, as a program with Luna's buttons asks it.
 pub async fn yes_themed(owner: &gtk::Window, title: &str, text: &str) -> bool {
     let (answered, wait) = answer_later();

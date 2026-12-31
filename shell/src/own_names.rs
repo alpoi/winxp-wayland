@@ -2,6 +2,9 @@
 //! show. As in XP they're only labels: the documents folder keeps its name on the disk, and a
 //! name left empty gives XP's back. Kept in `$XDG_STATE_HOME/winxp-wayland/desktop-names`, a
 //! line per renamed icon: its key and, after a tab, its name.
+//!
+//! And which of the two the desktop shows: neither, as XP, until it's turned on. Kept beside it in
+//! `desktop-own-icons`, a line per icon shown, its key.
 
 /// The desktop icons that take a name, by their keys, and XP's names for them.
 const OWN: [(&str, &str); 2] = [(MY_DOCUMENTS, "My Documents"), (MY_COMPUTER, "My Computer")];
@@ -41,4 +44,26 @@ pub fn rename(key: &str, name: &str) {
     }
     let text: String = names.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect();
     crate::save_state(&path(), &text);
+}
+
+fn shown_path() -> std::path::PathBuf {
+    crate::state_path("desktop-own-icons")
+}
+
+fn all_shown() -> Vec<String> {
+    let text = std::fs::read_to_string(shown_path()).unwrap_or_default();
+    text.lines().map(str::to_owned).collect()
+}
+
+/// Whether the desktop shows the icon.
+pub fn shown(key: &str) -> bool {
+    all_shown().iter().any(|k| k == key)
+}
+
+/// Take the icon off the desktop.
+pub fn hide(key: &str) {
+    let mut shown = all_shown();
+    shown.retain(|k| k != key);
+    let text: String = shown.iter().map(|k| format!("{k}\n")).collect();
+    crate::save_state(&shown_path(), &text);
 }

@@ -1,12 +1,10 @@
 # Not a scene of its own: Wxyz, a and b on the desktop, for the scenes that delete and rename
 # them: XP's at 40,100, 40,180 and 40,260 (its a.txt and b.txt, whose extension it hides), ours
-# in the first free cells, 40,20, 40,100 and 40,180, once our own icons are out of the way (where
-# they already are, this drags nothing).
-# The desktop scenes leave XP's Recycle Bin at 40,180.
+# in the first free cells, 40,20, 40,100 and 40,180, once our Recycle Bin is out of the way, at
+# 200,182 (where it already is, this drags nothing).
+# The desktop scenes leave the Recycle Bin at 40,180.
 xp drag 40 180 40 20
-vm drag 40 20 120 101
-sleep 0.8
-vm drag 40 101 280 101
+vm drag 40 20 200 182
 sleep 0.8
 vm drag 40 182 200 182
 sleep 0.8

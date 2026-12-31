@@ -1,0 +1,33 @@
+# Arrange Icons By > Align to Grid turned off: icons go where they're dropped, to the pixel, over
+# one another and partly off the screen.
+include desktop
+both click 600 300 right
+sleep 0.6
+both click 650 311
+sleep 0.6
+both click 500 422
+sleep 0.8
+both drag 40 178 253 215
+sleep 0.5
+both drag 120 15 300 230
+sleep 0.5
+both drag 120 96 780 400
+sleep 0.5
+both drag 40 15 70 45
+sleep 0.5
+both click 600 300
+both move 600 100
+sleep 0.5
+diff desktop 0 0 800 570
+undo both click 600 300 right
+undo sleep 0.6
+undo both click 650 311
+undo sleep 0.6
+undo both click 500 422
+undo sleep 0.8
+undo both click 600 300 right
+undo sleep 0.6
+undo both click 650 311
+undo sleep 0.6
+undo both click 500 311
+undo sleep 0.8

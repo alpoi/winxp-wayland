@@ -225,9 +225,9 @@ impl Look {
     };
 }
 
-/// An icon placed in its cell, with the rectangles XP gives it (LVM_GETITEMRECT).
+/// An icon at its place, with the rectangles XP gives it (LVM_GETITEMRECT).
 pub struct Placed {
-    /// The cell's top-left corner.
+    /// Its top-left corner, its cell's with Align to Grid on.
     pub x: i32,
     pub y: i32,
     pub label: Label,
@@ -275,6 +275,17 @@ impl Placed {
     /// (`LVIR_ICON`, the cell's width by the space above the label), as XP's.
     pub fn menu_point(&self) -> (i32, i32) {
         (self.x + CELL_WIDTH / 2, self.y + (LABEL_Y - 2) / 2)
+    }
+
+    /// The item's bounds, `LVIR_BOUNDS`: the cell's width, down to the label's bottom.
+    pub fn bounds(&self, full: bool) -> Rect {
+        let label = self.label_rect(full);
+        Rect {
+            x: self.x,
+            y: self.y,
+            width: CELL_WIDTH,
+            height: label.y + label.height - self.y,
+        }
     }
 
     pub fn icon_rect(&self) -> Rect {
