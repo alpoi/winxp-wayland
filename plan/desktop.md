@@ -125,7 +125,7 @@ My Documents, My Computer and the Recycle Bin, then `~/Desktop`'s files and fold
 - **The Photo Printing Wizard:**
   - Install Printer and Printing Preferences open CUPS' own pages, and the wizard reads the printers again once it's back in front: there are no such dialogs here.
   - The selected paper has its own name; XP's test printer calls it "Unspecified".
-  - The preview's pictures: edges a pixel off in the 10 x 15 and wallet layouts (XP's rounding, which no rule tried fits), and where colours meet, by up to 142 levels in a row or column, as XP smooths scaled pictures and the printable area's outline otherwise. Picture Selection's, by 1 level, more in 5 pixels.
+  - The preview's pictures: edges a pixel off in the 10 x 15 and wallet layouts (XP's rounding, which no rule tried fits), and where colours meet, by up to 142 levels in a row or column, as XP smooths scaled pictures and the printable area's outline otherwise. Picture Selection's, by 1 level, and by 19 to 77 along their edges and where colours meet.
   - "Generating preview..." and "loading picture" don't show: ours draws the preview at once, and adds each picture once it's read.
   - The layout list's scroll thumb is a pixel shorter (rounding).
 - **Open With:**

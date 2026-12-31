@@ -423,8 +423,6 @@ impl List for Pictures {
                     edge(cr, HIGHLIGHT, ring, 1)?;
                     self.view.draw_focus(cr, ring)?;
                 }
-            } else {
-                edge(cr, FACE, square, 1)?;
             }
             let corner = Rect {
                 x: square.x + square.width - CORNER,
@@ -433,6 +431,9 @@ impl List for Pictures {
                 ..square
             };
             fill_rect(cr, WHITE, corner)?;
+            if i != self.selected.get() {
+                edge(cr, FACE, square, 1)?;
+            }
             self.draw_check(cr, corner.x + 2, corner.y + 2, tile.chosen.get())?;
         }
         Ok(())
