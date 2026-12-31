@@ -22,7 +22,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 VM = Path(__file__).resolve().parent.parent / "dev" / "vm"
-OWN = {"docs": "My Documents", "computer": "My Computer", "bin": "Recycle Bin"}
+OWN = {
+    "docs": "My Documents",
+    "computer": "My Computer",
+    "network": "My Network Places",
+    "bin": "Recycle Bin",
+}
 ITEM = re.compile(r'(?:item|^\d+) (\d+),(\d+) 80x\d+ icon .*"(.*)"$')
 
 

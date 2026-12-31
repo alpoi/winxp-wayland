@@ -6,18 +6,23 @@
 //! cross to the other column's nearest item; a letter picks the next item it starts, or the
 //! item it underlines.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gio_unix::prelude::*;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gio, glib, graphene};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
-use crate::{dialogs, home_uri, launch_uri, message_box, pins, recent, spawn, taskbar, usage};
+use crate::popup_menu::{self, Entry as MenuItem, Item as Choice};
+use crate::{
+    desktop, dialogs, file_clipboard, home_uri, launch_uri, message_box, pins, recent, spawn,
+    taskbar, tray, usage,
+};
 
 /// How many most-used programs XP lists by default.
 const MOST_USED: usize = 6;
@@ -233,7 +238,7 @@ impl Keys {
 impl StartMenu {
     pub fn new(app: &gtk::Application) -> Self {
         let window = gtk::ApplicationWindow::new(app);
-        window.add_css_class("start-menu");
+        window.add_css_class("start-window");
         window.init_layer_shell();
         window.set_namespace(Some("winxp-start-menu"));
         window.set_layer(Layer::Overlay);
@@ -244,6 +249,8 @@ impl StartMenu {
 
         let mut entries = Vec::new();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("start-menu");
+        root.set_hexpand(true);
         root.append(&user_pane());
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let Programs {
@@ -258,7 +265,10 @@ impl StartMenu {
         columns.append(&places);
         root.append(&columns);
         root.append(&log_off_pane(app, &mut entries));
-        window.set_child(Some(&root));
+        // The items' own menus open from what's around it, or they'd look as its items do.
+        let around = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        around.append(&root);
+        window.set_child(Some(&around));
 
         let items = Rc::new(Selection::default());
         let mut panes = Vec::new();
@@ -294,9 +304,15 @@ impl StartMenu {
         });
         window.add_controller(controller);
 
-        // Close when focus moves elsewhere, as XP's menu does.
-        window.connect_is_active_notify(|w| {
-            if !w.is_active() {
+        // Tells the item's own menus' Esc from a click.
+        message_box::follow_input(&window);
+        // Close when focus moves elsewhere, as XP's menu does, but to an item's own menu.
+        let asking = Rc::new(Cell::new(false));
+        for (button, key) in &named {
+            connect_place_menu(&window, &items, button, key, &asking);
+        }
+        window.connect_is_active_notify(move |w| {
+            if !w.is_active() && !asking.get() {
                 w.set_visible(false);
             }
         });
@@ -810,6 +826,140 @@ fn places_column(
     );
     let named = [(documents, MY_DOCUMENTS), (computer, MY_COMPUTER)];
     (column.upcast(), recent, named)
+}
+
+/// A right-click on My Documents or My Computer opens its menu, XP's items (`xp.sh probe items`).
+/// The item stays hot meanwhile, and the Start menu open afterwards, unless something was opened.
+/// `asking` is whether such a menu is open, which has the keyboard.
+/// Rename, which edits the name in place, is still to come.
+fn connect_place_menu(
+    window: &gtk::ApplicationWindow,
+    items: &Rc<Selection>,
+    button: &gtk::Button,
+    key: &'static str,
+    asking: &Rc<Cell<bool>>,
+) {
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .build();
+    let (window, items, asking) = (window.downgrade(), items.clone(), asking.clone());
+    click.connect_released(move |gesture, _, x, y| {
+        let (Some(window), Some(button)) = (window.upgrade(), gesture.widget()) else {
+            return;
+        };
+        let Some(around) = window.child() else {
+            return;
+        };
+        let at = graphene::Point::new(x as f32, y as f32);
+        let Some(at) = button.compute_point(&around, &at) else {
+            return;
+        };
+        // The window sits on the taskbar.
+        let (left, top) = tray::screen_origin(&around);
+        let origin = (left, top - taskbar::HEIGHT);
+        // Kept hot, as an item whose submenu is open.
+        button.add_css_class("open");
+        asking.set(true);
+        let chosen = Rc::new(Cell::new(false));
+        let menu = popup_menu::popup_at(
+            &around,
+            origin,
+            at.x().into(),
+            at.y().into(),
+            place_menu(&window, key, &chosen),
+            window.is_mnemonics_visible(),
+        );
+        let (button, items) = (button.downgrade(), Rc::downgrade(&items));
+        let (window, asking) = (window.downgrade(), asking.clone());
+        menu.connect_closed(move |_| {
+            asking.set(false);
+            // The keyboard and the pointer come back, unless they went elsewhere: a click beside
+            // both menus closes both.
+            let (window, chosen) = (window.clone(), chosen.clone());
+            glib::timeout_add_local_once(Duration::from_millis(100), move || {
+                let Some(w) = window.upgrade() else {
+                    return;
+                };
+                let inside = w.state_flags().contains(gtk::StateFlags::PRELIGHT);
+                let beside = !chosen.get() && !message_box::by_keyboard() && !inside;
+                if beside || !w.is_active() {
+                    w.set_visible(false);
+                }
+            });
+            let (Some(button), Some(items)) = (button.upgrade(), items.upgrade()) else {
+                return;
+            };
+            button.remove_css_class("open");
+            // Where the pointer is now, it tells itself as it moves.
+            if !button.state_flags().contains(gtk::StateFlags::PRELIGHT) {
+                items.select(None);
+            }
+        });
+    });
+    button.add_controller(click);
+}
+
+/// The menu's items. Choosing one that leaves the Start menu open says so in `chosen`.
+fn place_menu(
+    window: &gtk::ApplicationWindow,
+    key: &'static str,
+    chosen: &Rc<Cell<bool>>,
+) -> Vec<MenuItem> {
+    let off = |label| MenuItem::Item(Choice::new(label, false, || {}));
+    let documents = key == MY_DOCUMENTS;
+    let open = || {
+        let window = window.downgrade();
+        move || {
+            if let Some(w) = window.upgrade() {
+                w.set_visible(false);
+            }
+            if documents {
+                launch_uri(&desktop::documents_dir().uri());
+            } else {
+                launch_uri("file:///");
+            }
+        }
+    };
+    let mut entries = vec![
+        MenuItem::Item(Choice {
+            default: true,
+            ..Choice::new("_Open", true, open())
+        }),
+        MenuItem::Item(Choice::new("E_xplore", true, open())),
+        off("S_earch..."),
+    ];
+    if documents {
+        let (clipboard, chosen) = (window.clipboard(), chosen.clone());
+        entries.extend([
+            MenuItem::Separator,
+            MenuItem::Item(Choice::new("_Copy", true, move || {
+                chosen.set(true);
+                file_clipboard::set(&clipboard, &[desktop::documents_dir()], false);
+            })),
+        ]);
+    } else {
+        entries.extend([
+            off("Mana_ge"),
+            MenuItem::Separator,
+            off("Map _Network Drive..."),
+            off("D_isconnect Network Drive..."),
+        ]);
+    }
+    let (shown, chosen) = (own_names::shown(key), chosen.clone());
+    entries.extend([
+        MenuItem::Separator,
+        MenuItem::Item(Choice {
+            checked: shown,
+            ..Choice::new("_Show on Desktop", true, move || {
+                chosen.set(true);
+                desktop::show_own(&[(key, !shown)]);
+            })
+        }),
+        off("Rena_me"),
+        MenuItem::Separator,
+        off("P_roperties"),
+    ]);
+    entries
 }
 
 /// My Recent Documents: a place with XP's submenu arrow, which opens its submenu rather than

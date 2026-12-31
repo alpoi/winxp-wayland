@@ -8,7 +8,7 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [customize-desktop](plan/desktop.md#customize-desktop): the dialog that turns XP's own icons on
+1. [change-icon](plan/desktop.md#change-icon): other pictures for XP's own icons
 2. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
 3. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
 4. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents

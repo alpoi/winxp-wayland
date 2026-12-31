@@ -229,7 +229,7 @@ popover.tray-tip > contents {
 
 /* Start menu: [StartPanel*] in luna.msstyles. Positions are measured from XP's 380px-wide menu.
    As for the taskbar, the backgrounds are look-alikes that luna.rs replaces with the bitmaps. */
-.start-menu {
+.start-window, .start-menu {
   background: transparent;
 }
 .start-menu button {
@@ -687,14 +687,20 @@ popover.group-menu > contents {
   color: #fff;
 }
 
-/* Taskbar and Start Menu Properties (properties.rs), in "MS Shell Dlg": Microsoft Sans Serif.
+/* Taskbar and Start Menu Properties (properties.rs) and Desktop Items (desktop_items.rs), whose
+   lists are XP's list views, white in a 1px border, in "MS Shell Dlg": Microsoft Sans Serif.
    Its group boxes' labels (group_box.rs) are XP's blue; its previews sit in a 1px sunken edge,
    the shadow's colour above and left, white below and right. */
-.taskbar-properties label {
+.taskbar-properties label, .desktop-items label, .desktop-items .list {
   font-family: "Microsoft Sans Serif";
 }
-.taskbar-properties .group-box > label {
+.taskbar-properties .group-box > label, .desktop-items .group-box > label {
   color: #0046D5;
+}
+.desktop-items .view {
+  padding: 1px;
+  background: #FFFFFF;
+  border: 1px solid #7F9DB9;
 }
 .taskbar-properties .preview {
   border: 1px solid #FFFFFF;

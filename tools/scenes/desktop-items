@@ -1,0 +1,28 @@
+# Desktop Items, from Display Properties' Desktop tab, or ours from the desktop's Properties. XP
+# puts each new Display Properties 22px right and 29 down from the last, so the two are moved to
+# where the first goes.
+both click 600 450 right
+sleep 0.8
+both key r
+sleep 1.5
+xp probe move '#32770' 22 29
+xp click 92 69
+sleep 0.8
+xp key alt-d
+sleep 1.5
+xp probe move '#32770' 51 58
+# The focus' dots drawn again where the dialog is now.
+both key tab
+both key shift-tab
+both move 700 500
+sleep 0.5
+diff tabs 60 94 92 24
+diff icons 71 120 337 75
+diff list 75 218 329 91
+diff buttons 215 312 194 28
+diff cleanup 71 349 337 107
+diff ok 263 480 156 23
+undo both key esc
+undo sleep 0.6
+undo xp key esc
+undo sleep 0.6

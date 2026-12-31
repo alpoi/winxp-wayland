@@ -35,6 +35,7 @@ use crate::desktop_grid::{self, Cell, Grid, Insert, Place};
 use crate::desktop_icon::{
     self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
+use crate::desktop_items;
 use crate::extraction_wizard;
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
@@ -42,7 +43,7 @@ use crate::file_types::{self, Verb};
 use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::open_with;
-use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
+use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::pins;
 use crate::popup_menu::{self, Entry, Item as MenuItem};
 use crate::print;
@@ -77,6 +78,9 @@ pub const REFUSED_TIME: Duration = Duration::from_secs(10);
 
 /// The Recycle Bin's key, as `own_names`'.
 const RECYCLE_BIN: &str = "/Recycle Bin";
+
+/// What My Network Places opens.
+const NETWORK: &str = "network:///";
 
 /// What's read of the desktop folder's files.
 pub const LISTED: &str = "standard::*,time::modified,time::modified-usec";
@@ -1148,8 +1152,8 @@ fn open_menu(
     popup_menu::popup_at(area, (0, 0), at.0, at.1, entries, keyboard);
 }
 
-/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. Properties, still
-/// to come, would be the display's.
+/// The desktop's own menu, XP's items (`xp.sh probe items`), opened at `at`. XP's Properties are
+/// the display's, still to come, whose Customize Desktop opens Desktop Items; ours opens that.
 fn desktop_menu(
     area: &gtk::DrawingArea,
     edit: &RenameBox,
@@ -1164,6 +1168,7 @@ fn desktop_menu(
         align,
         hidden,
         sorted,
+        ..
     } = state.borrow().view;
     let by = |label, column| {
         let (area, state) = (area.clone(), state.clone());
@@ -1243,7 +1248,15 @@ fn desktop_menu(
             new_menu(area, edit, state, at),
         )),
         Entry::Separator,
-        off("P_roperties"),
+        item("P_roperties", true, {
+            let area = area.clone();
+            Box::new(move || {
+                let window = area.root().and_downcast::<gtk::Window>();
+                if let Some(app) = window.and_then(|w| w.application()) {
+                    desktop_items::open(&app);
+                }
+            })
+        }),
     ]);
     entries
 }
@@ -1388,6 +1401,7 @@ fn place_new(
     let key = file.basename()?.to_string_lossy().into_owned();
     reload(area, state);
     let &i = select_named(state, std::iter::once(&key)).first()?;
+    put_by_hand(state);
     settle(state, &[(i, icon_at(at))], &[i]);
     area.queue_draw();
     Some(i)
@@ -1533,14 +1547,15 @@ fn icon_menu(
     };
     let mut entries = vec![open];
     match s.items[lead].key.as_str() {
-        own @ (MY_DOCUMENTS | MY_COMPUTER | RECYCLE_BIN) => {
+        own @ (MY_DOCUMENTS | MY_COMPUTER | MY_NETWORK_PLACES | RECYCLE_BIN) => {
             entries.push(explore);
             match own {
+                MY_NETWORK_PLACES => entries.push(off("Search for _Computers...")),
                 MY_DOCUMENTS => entries.push(off("S_earch...")),
                 MY_COMPUTER => entries.extend([off("S_earch..."), off("Mana_ge")]),
                 _ => entries.push(empty_bin()),
             }
-            if own == MY_COMPUTER && s.selected.len() == 1 {
+            if matches!(own, MY_COMPUTER | MY_NETWORK_PLACES) && s.selected.len() == 1 {
                 entries.extend([
                     Entry::Separator,
                     off("Map _Network Drive..."),
@@ -1570,6 +1585,13 @@ fn icon_menu(
                     explore,
                     off("S_earch..."),
                     off("Mana_ge"),
+                    Entry::Separator,
+                    off("Map _Network Drive..."),
+                    off("D_isconnect Network Drive..."),
+                ]),
+                (_, Some(MY_NETWORK_PLACES)) => entries.extend([
+                    explore,
+                    off("Search for _Computers..."),
                     Entry::Separator,
                     off("Map _Network Drive..."),
                     off("D_isconnect Network Drive..."),
@@ -2111,6 +2133,18 @@ fn items() -> Vec<Item> {
             info: None,
         },
         Item {
+            key: MY_NETWORK_PLACES.into(),
+            name: own_names::name(MY_NETWORK_PLACES),
+            icon: themed("network-workgroup"),
+            open: Open::Uri(NETWORK.into()),
+            folder: true,
+            shortcut: None,
+            place: Some(MY_NETWORK_PLACES),
+            file: None,
+            target: Some(Target::Nowhere),
+            info: None,
+        },
+        Item {
             key: RECYCLE_BIN.into(),
             name: "Recycle Bin".into(),
             icon: themed(recycle_bin::icon()),
@@ -2167,7 +2201,10 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
                 let icon = themed(recycle_bin::icon());
                 (Open::Uri(uri), Target::Trash, Some(RECYCLE_BIN), icon)
             }
-            DesktopEntry::Link { uri, .. } => (Open::Uri(uri), Target::Nowhere, None, icon),
+            DesktopEntry::Link { uri, .. } => {
+                let place = (uri == NETWORK).then_some(MY_NETWORK_PLACES);
+                (Open::Uri(uri), Target::Nowhere, place, icon)
+            }
             // Opening it says so.
             DesktopEntry::Gone { .. } => {
                 (Open::Uri(file.uri().into()), Target::Nowhere, None, icon)
@@ -2396,6 +2433,7 @@ fn arrange_by(area: &gtk::DrawingArea, state: &mut State, column: Column) {
         return;
     };
     state.view.sorted = column;
+    state.view.moved = false;
     save_view(state);
     // `items` are already in XP's order by name, so a stable sort keeps ties by name.
     let size = |item: &Item| match &item.info {
@@ -2526,6 +2564,8 @@ struct View {
     hidden: bool,
     /// The column last sorted by, which the menu marks while Auto Arrange is on.
     sorted: Column,
+    /// An icon was put somewhere by hand since.
+    moved: bool,
 }
 
 impl Default for View {
@@ -2535,11 +2575,13 @@ impl Default for View {
             align: true,
             hidden: false,
             sorted: Column::Name,
+            moved: false,
         }
     }
 }
 
-/// The saved view: `auto-arrange on`, `align on`, `icons on` (or `off`) and `sort name` lines.
+/// The saved view: `auto-arrange on`, `align on`, `icons on`, `moved on` (or `off`) and `sort name`
+/// lines.
 fn load_view() -> View {
     let text = std::fs::read_to_string(view_path()).unwrap_or_default();
     let mut view = View::default();
@@ -2548,6 +2590,7 @@ fn load_view() -> View {
             Some(("auto-arrange", on)) => view.auto_arrange = on == "on",
             Some(("align", on)) => view.align = on == "on",
             Some(("icons", on)) => view.hidden = on != "on",
+            Some(("moved", on)) => view.moved = on == "on",
             Some(("sort", name)) => {
                 if let Some(&(column, _)) = COLUMNS.iter().find(|(_, n)| *n == name) {
                     view.sorted = column;
@@ -2567,10 +2610,11 @@ fn save_view(state: &State) {
         .find(|(c, _)| *c == view.sorted)
         .map_or("name", |(_, n)| n);
     let text = format!(
-        "auto-arrange {}\nalign {}\nicons {}\nsort {sort}\n",
+        "auto-arrange {}\nalign {}\nicons {}\nmoved {}\nsort {sort}\n",
         word(view.auto_arrange),
         word(view.align),
         word(!view.hidden),
+        word(view.moved),
     );
     crate::save_state(&view_path(), &text);
 }
@@ -3120,6 +3164,7 @@ fn dropped_into(
 /// Move the selected icons to `places`, those of `in_order`; or with Auto Arrange on, to the insert
 /// mark at `at`.
 fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)], at: (f64, f64)) {
+    put_by_hand(state);
     if state.view.auto_arrange {
         let Some(grid) = state.grid else {
             return;
@@ -3139,6 +3184,14 @@ fn move_icons(area: &gtk::DrawingArea, state: &mut State, places: &[(i32, i32)],
         settle(state, &moved, &[]);
     }
     area.queue_draw();
+}
+
+/// Icons are put where the user says: showing XP's own then doesn't sort them (`show_own`).
+fn put_by_hand(state: &mut State) {
+    if !state.view.moved {
+        state.view.moved = true;
+        save_view(state);
+    }
 }
 
 /// Put icons with their top-left corners at places. With Align to Grid on, they snap to the grid,
@@ -3364,6 +3417,7 @@ fn place_at(area: &gtk::DrawingArea, state: &mut State, icons: &[((i32, i32), St
     if icons.is_empty() {
         return;
     }
+    put_by_hand(state);
     if new && state.view.auto_arrange {
         put_last(state, icons.iter().map(|(_, name)| name));
     }
@@ -3405,6 +3459,25 @@ fn show_in_turn(area: &gtk::DrawingArea, state: &mut State, names: &[String]) {
     reload(area, state);
 }
 
+/// Put XP's own icons on the desktop, or take them off it, by their keys: Show on Desktop, and
+/// Desktop Items' OK. XP then sorts all the icons again, unless one was moved by hand since they
+/// last were: then the others stay, and what's new takes the first free cells.
+pub fn show_own(icons: &[(&str, bool)]) {
+    own_names::show(icons);
+    let Some((Some(area), state)) = DESKTOP.with_borrow(|d| {
+        d.as_ref()
+            .map(|(area, state)| (area.upgrade(), state.clone()))
+    }) else {
+        return;
+    };
+    let mut state = state.borrow_mut();
+    reload(&area, &mut state);
+    if !state.view.moved {
+        let column = state.view.sorted;
+        arrange_by(&area, &mut state, column);
+    }
+}
+
 /// Undo put `files` back: those on the desktop take the first free cells in turn.
 pub fn came_back(files: &[gio::File]) {
     let Some((Some(area), state)) = DESKTOP.with_borrow(|d| {
@@ -3432,6 +3505,7 @@ fn sources(state: &State) -> Vec<Source> {
             source(item).map(Source::File).or_else(|| {
                 let (icon, uri) = match item.key.as_str() {
                     MY_COMPUTER => ("computer", "file:///"),
+                    MY_NETWORK_PLACES => ("network-workgroup", NETWORK),
                     RECYCLE_BIN => ("user-trash", recycle_bin::URI),
                     _ => return None,
                 };
@@ -3569,9 +3643,8 @@ fn delete(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, for_good: bool) {
         if !own.is_empty() {
             let text = about_own(&own, !files.is_empty());
             if message_box::yes_to_delete(&window, "Confirm Delete", &text).await {
-                for (key, _) in &own {
-                    own_names::hide(key);
-                }
+                let off: Vec<_> = own.iter().map(|(key, _)| (key.as_str(), false)).collect();
+                own_names::show(&off);
                 reload(&area, &mut state.borrow_mut());
             }
         }

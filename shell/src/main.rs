@@ -14,6 +14,7 @@ mod columns;
 mod desktop;
 mod desktop_grid;
 mod desktop_icon;
+mod desktop_items;
 mod dialogs;
 mod extraction_wizard;
 mod file_clipboard;

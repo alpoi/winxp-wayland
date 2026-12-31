@@ -96,6 +96,11 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Taskbar and Start Menu Properties" skipTaskbar="yes">
       <action name="MoveTo" x="-1" y="110" />
     </windowRule>
+    <!-- XP opens Desktop Items 29px right and down from Display Properties, whose first place is
+         22,29: its client area at 54,87. -->
+    <windowRule identifier="org.winxp_wayland.Shell" title="Desktop Items" skipTaskbar="yes">
+      <action name="MoveTo" x="50" y="57" />
+    </windowRule>
     <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
          are centred, and some another pixel, which their IDs say. -->
     <windowRule identifier="winxp-message-box*" skipTaskbar="yes">

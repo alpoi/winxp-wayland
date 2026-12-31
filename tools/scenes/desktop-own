@@ -1,0 +1,34 @@
+# All of XP's own icons, ticked in Desktop Items: with none moved by hand, they're sorted again,
+# above the Recycle Bin. (XP waits for Display Properties' OK, ours has none.) Unticked again
+# afterwards.
+include desktop-items
+both click 90 151
+both click 90 173
+both click 250 151
+sleep 0.3
+both click 301 491
+sleep 0.8
+xp key ret
+sleep 1
+both click 600 300
+both move 700 500
+sleep 0.5
+diff icons 0 0 80 330
+undo both click 600 450 right
+undo sleep 0.8
+undo both key r
+undo sleep 1.5
+undo xp probe move '#32770' 22 29
+undo xp click 92 69
+undo sleep 0.8
+undo xp key alt-d
+undo sleep 1.5
+undo xp probe move '#32770' 51 58
+undo both click 90 151
+undo both click 90 173
+undo both click 250 151
+undo sleep 0.3
+undo both click 301 491
+undo sleep 0.8
+undo xp key ret
+undo sleep 1

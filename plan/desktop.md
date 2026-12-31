@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `desktop_items.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`. Scenes: `desktop*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`.
 
-The Recycle Bin, My Documents and My Computer if they're turned on, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -23,17 +23,18 @@ The Recycle Bin, My Documents and My Computer if they're turned on, then `~/Desk
 - **check** Undoing what was done to several files when some are gone (ours: an error, and nothing is undone), a deletion whose folder is gone (ours: an error), and the renaming of My Computer or My Documents (ours: not on Undo's list).
 - **check** A picture with transparent parts sent smaller by Mail Recipient (ours: on white, as a JPEG).
 
-### customize-desktop
+### change-icon
 
-- **build** Desktop Items, the dialog of Display Properties' Customize Desktop: which of XP's own icons show, and their pictures (ours: only the Recycle Bin, as XP by default, and no way to turn the other two on, or on again once deleted, but the shell's file `desktop-own-icons`, as `dev/vm/own-icons.sh` writes it). **check** first whether the Start menu's My Documents and My Computer have Show on Desktop in their menus, and what it does.
+- **build** Desktop Items' Change Icon..., the dialog that picks a picture out of a file, and Restore Default (ours: disabled; XP's are too while no picture is selected).
 
 ### desktop-cleanup
 
-- **build** The Desktop Cleanup Wizard, of Arrange Icons By's Run Desktop Cleanup Wizard (ours: disabled), which moves unused shortcuts to a folder, Unused Desktop Shortcuts.
+- **build** The Desktop Cleanup Wizard, of Arrange Icons By's Run Desktop Cleanup Wizard (ours: disabled), which moves unused shortcuts to a folder, Unused Desktop Shortcuts. In Desktop Items too, its box and Clean Desktop Now (ours: disabled, the box clear).
 
 ### desktop-properties
 
 - **build** Properties, for the desktop, files, folders and the system icons.
+- **fix** The desktop's Properties opens Desktop Items, whose OK shows the icons. XP's opens Display Properties, whose Desktop tab's Customize Desktop... opens it, and whose OK or Apply shows them.
 - **ask** What Search (a ZIP file's too), Sharing and Security, Manage, and Map and Disconnect Network Drive should open.
 
 ### desktop-right-drag
@@ -82,6 +83,7 @@ The Recycle Bin, My Documents and My Computer if they're turned on, then `~/Desk
 
 ### desktop-arrange
 
+- **check** Showing or hiding XP's own icons with Auto Arrange on, once icons were dragged into another order (ours: the new one goes last), and after arranging by another column (ours: sorted by that again).
 - **check** Why XP's label shadows get darker, by up to 62 levels, on My Computer and the Recycle Bin when a file below them is Ctrl+clicked (ours: unchanged; scene `desktop-menu-mixed`). Perhaps XP draws them again over the old ones.
 - **check** The order XP puts the shortcuts in that Create Shortcut makes to its own icons and files together. For My Documents, My Computer, the Recycle Bin and Folder: Folder's, My Computer's, My Documents', the Recycle Bin's, perhaps by name (ours: in the selection's order).
 - **check** Where XP puts a new item when the cell nearest the menu's point is taken (ours: the first free cell).
@@ -97,6 +99,9 @@ The Recycle Bin, My Documents and My Computer if they're turned on, then `~/Desk
 ## Accepted
 
 - Arrange Icons By's Lock Web Items on Desktop is always disabled: ours has no web items to lock (the user's choice). XP's is enabled while the icons are hidden (scene `desktop-hidden`).
+- **Desktop Items:**
+  - The Web tab's list is empty and all in it disabled, for the same reason; XP lists My Current Home Page.
+  - The list's scroll thumb is a pixel shorter, and its pictures differ by 1 level in places (rounding); the "M" of "My" has a pixel more (FreeType against GDI).
 - While the icons are hidden, dragging the wallpaper shows XP's "no" pointer: Internet Explorer draws it then, and drags it as a picture. Ours keeps the arrow.
 - Undoing a deletion when another file has taken the name: XP replaces that one without asking, and it's lost; ours goes to the Recycle Bin.
 - **Rounding:** a shortcut's icons in the question about replacing it, by 1 in under half their pixels, 2 at most; the icons' shadow, by 1 level in about half its pixels (XP's blur isn't exactly a count of the box's pixels, and no simple weighting fits it); a selected icon's tint, by 1; a cut icon, by 1 in most of its opaque pixels, 2 at most (XP's blend: colour premultiplied twice, at half opacity; no integer rounding of it fits exactly); the menus' drop shadow, by 1 or 2 in most of its pixels.

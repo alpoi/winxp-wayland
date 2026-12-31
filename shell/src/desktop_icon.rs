@@ -188,6 +188,8 @@ pub struct Look {
     pub cut: bool,
     /// The icon in a drag image, whose opacity is the caller's.
     pub dragged: bool,
+    /// In a window's list: the unselected label black, without shadow.
+    pub on_white: bool,
 }
 
 impl Look {
@@ -197,6 +199,7 @@ impl Look {
         full: false,
         cut: false,
         dragged: false,
+        on_white: false,
     };
     /// A selected icon; only the focused one shows its whole label.
     pub const SELECTED: Look = Look {
@@ -205,6 +208,7 @@ impl Look {
         full: true,
         cut: false,
         dragged: false,
+        on_white: false,
     };
     /// The icon a drag would drop into (LVIS_DROPHILITED): lit, its label as unselected.
     pub const DROP_TARGET: Look = Look {
@@ -213,6 +217,7 @@ impl Look {
         full: false,
         cut: false,
         dragged: false,
+        on_white: false,
     };
     /// XP's drag image, before its opacity: the label as selected, the icon not; only the
     /// focused icon's label whole.
@@ -222,6 +227,7 @@ impl Look {
         full: true,
         cut: false,
         dragged: true,
+        on_white: false,
     };
 }
 
@@ -397,7 +403,8 @@ impl Placed {
         )?;
         {
             let tc = cairo::Context::new(&text)?;
-            tc.set_source_rgb(1.0, 1.0, 1.0);
+            let white = if look.on_white && !look.lit { 0.0 } else { 1.0 };
+            tc.set_source_rgb(white, white, white);
             for (i, (line, width)) in label.lines.iter().enumerate() {
                 // Each line centred in the widest, as DrawText's DT_CENTER puts it.
                 let x = PAD_X + (label.width - width) / 2 + margin;
@@ -407,7 +414,7 @@ impl Placed {
                 pangocairo::functions::show_layout(&tc, layout);
             }
         }
-        if !look.lit {
+        if !look.lit && !look.on_white {
             add_shadow(&mut text)?;
         }
         cr.set_source_surface(&text, (rect.x - margin).into(), (rect.y - margin).into())?;

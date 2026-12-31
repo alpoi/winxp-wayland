@@ -207,7 +207,7 @@ pub fn popup(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, entries: Vec<Entry>
 /// (TrackPopupMenu): its top-left corner at the point, or its right edge or its bottom there
 /// when it would go off the screen. `origin` is `parent`'s top-left corner on the screen. Its
 /// submenus open beside their items as XP's do. Opened from the keyboard, it and its submenus
-/// underline their mnemonics, as XP's.
+/// underline their mnemonics, as XP's. Returns its popover, which says when it closes.
 pub fn popup_at(
     parent: &impl IsA<gtk::Widget>,
     origin: (i32, i32),
@@ -215,8 +215,9 @@ pub fn popup_at(
     y: f64,
     entries: Vec<Entry>,
     keyboard: bool,
-) {
-    open_at(parent.upcast_ref(), origin, x, y, entries, keyboard);
+) -> gtk::Popover {
+    let menu = open_at(parent.upcast_ref(), origin, x, y, entries, keyboard);
+    menu.popover.clone()
 }
 
 /// Open a menu as [popup_at] does from the keyboard, with its first item selected, enabled or

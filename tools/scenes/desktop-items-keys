@@ -1,0 +1,8 @@
+# Desktop Items by the keyboard: Down twice goes from its first box to My Network Places, without
+# ticking it.
+include desktop-items
+both key down
+both key down
+sleep 0.4
+diff icons 71 120 337 75
+diff list 75 218 329 91

@@ -1,0 +1,19 @@
+# Show on Desktop, in the Start menu's My Computer's menu: the Start menu stays, and My Computer
+# goes above the Recycle Bin. Chosen again, it's ticked, and takes it off.
+both click 40 585
+sleep 1
+both click 263 298 right
+sleep 0.8
+both click 320 429
+sleep 0.8
+both click 263 298 right
+sleep 0.8
+both move 600 300
+sleep 0.5
+diff computer 0 0 80 60
+diff menu 263 298 179 186
+diff item 195 284 68 28
+undo both click 320 429
+undo sleep 0.6
+undo both key esc
+undo sleep 0.4

@@ -15,12 +15,13 @@ Hold a button with `down` on both VMs.
 - **check** Focus on a button other than the default (XP takes the default look off the default button; ours keeps it).
 - **check** The default button once the focus goes to a check box: XP's blue changes, by up to 19 levels (scene `open-with-tab`); ours doesn't.
 - **check** The drop-down button's hot, pressed and disabled states.
-- **check** The focus rectangle of a check box on a notebook's page: ours is black, as on a dialog.
+- **fix** The focus rectangle of a check box on a notebook's page: ours is black, as on a dialog; XP's dots invert the page, so differ by up to 38 levels (scene `desktop-items`).
 - **check** The focus rectangle of Run As's Protect box: which pixels its dots are.
 
 ### gtk-widgets
 
 - **build** GTK 3's notebooks (unstyled).
+- **fix** XP's tabs are at least 42px wide, the title 6px in; ours fit the title (Desktop Items sets its own).
 - **check** GTK 3's combo boxes; GTK 3's and the deprecated GTK 4 ones without an entry.
 - **check** A drop-down list long enough to scroll.
 - **check** Lists, and every widget not in the scenes above.

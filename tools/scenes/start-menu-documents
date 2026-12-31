@@ -1,0 +1,13 @@
+# The Start menu's My Documents, right-clicked: its menu, the item still lit.
+both click 40 585
+sleep 1
+both click 263 178 right
+sleep 0.8
+both move 600 300
+sleep 0.5
+diff menu 263 178 127 152
+diff item 195 164 68 28
+undo both key esc
+undo sleep 0.4
+undo both key esc
+undo sleep 0.4

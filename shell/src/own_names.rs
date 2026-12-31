@@ -1,15 +1,20 @@
-//! The names the user gave My Documents and My Computer, which the desktop and the Start menu
-//! show. As in XP they're only labels: the documents folder keeps its name on the disk, and a
+//! The names the user gave My Documents, My Computer and My Network Places, which the desktop and
+//! the Start menu show. As in XP they're only labels: the documents folder keeps its name on the disk, and a
 //! name left empty gives XP's back. Kept in `$XDG_STATE_HOME/winxp-wayland/desktop-names`, a
 //! line per renamed icon: its key and, after a tab, its name.
 //!
-//! And which of the two the desktop shows: neither, as XP, until it's turned on. Kept beside it in
+//! And which of them the desktop shows: none, as XP, until it's turned on. Kept beside it in
 //! `desktop-own-icons`, a line per icon shown, its key.
 
 /// The desktop icons that take a name, by their keys, and XP's names for them.
-const OWN: [(&str, &str); 2] = [(MY_DOCUMENTS, "My Documents"), (MY_COMPUTER, "My Computer")];
+const OWN: [(&str, &str); 3] = [
+    (MY_DOCUMENTS, "My Documents"),
+    (MY_COMPUTER, "My Computer"),
+    (MY_NETWORK_PLACES, "My Network Places"),
+];
 pub const MY_DOCUMENTS: &str = "/My Documents";
 pub const MY_COMPUTER: &str = "/My Computer";
+pub const MY_NETWORK_PLACES: &str = "/My Network Places";
 
 fn path() -> std::path::PathBuf {
     crate::state_path("desktop-names")
@@ -60,10 +65,11 @@ pub fn shown(key: &str) -> bool {
     all_shown().iter().any(|k| k == key)
 }
 
-/// Take the icon off the desktop.
-pub fn hide(key: &str) {
+/// Put icons on the desktop, or take them off it, by their keys.
+pub fn show(icons: &[(&str, bool)]) {
     let mut shown = all_shown();
-    shown.retain(|k| k != key);
+    shown.retain(|k| !icons.iter().any(|(key, _)| k == key));
+    shown.extend(icons.iter().filter(|(_, on)| *on).map(|(k, _)| (*k).into()));
     let text: String = shown.iter().map(|k| format!("{k}\n")).collect();
     crate::save_state(&shown_path(), &text);
 }
