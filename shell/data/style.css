@@ -702,6 +702,12 @@ popover.group-menu > contents {
   background: #FFFFFF;
   border: 1px solid #7F9DB9;
 }
+/* Change Icon's list box (change_icon.rs). */
+.icon-list {
+  padding: 1px;
+  background: #FFFFFF;
+  border: 1px solid #7F9DB9;
+}
 .taskbar-properties .preview {
   border: 1px solid #FFFFFF;
   border-top-color: #ACA899;

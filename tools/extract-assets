@@ -24,6 +24,8 @@
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
+#   <dest>/winxp/icons/      the programs whose icons Change Icon offers, whole: shell32.dll,
+#                            explorer.exe and mydocs.dll
 #   <dest>/icons/winxp/      an icon theme of XP's shell icons, and XP's pointers as cursors
 set -euo pipefail
 
@@ -158,7 +160,7 @@ DRAG_CURSORS=(
   "ole32.dll:4=dnd-link"
 )
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,/^set /{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 # Case-insensitive lookup of a file name anywhere under $SRC
 find_file() { find "$SRC" -type f -iname "$1" -print -quit; }
@@ -231,6 +233,7 @@ FONT_DIR="$DATA/fonts/winxp"
 SOUND_DIR="$DATA/sounds/winxp"
 LUNA_DIR="$DATA/winxp/luna"
 PICTURE_DIR="$DATA/winxp/user-pictures"
+PROGRAM_DIR="$DATA/winxp/icons"
 ICON_DIR="$DATA/icons/winxp"
 FRAME_DIR="$DATA/themes/Luna-Blue/labwc"
 
@@ -267,7 +270,7 @@ esac
 [[ -d "$SRC" ]] || { echo "not a directory: $SRC"; exit 1; }
 
 # Only our own subfolders: --to may name a folder that holds other things.
-rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$ICON_DIR" "$FRAME_DIR"
+rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$PROGRAM_DIR" "$ICON_DIR" "$FRAME_DIR"
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
@@ -781,6 +784,9 @@ else
   save_luna "$LUNA_DIR" "BLUE_BUTTON_BMP=turn-off-cancel-focused.png --frame 4/5 \
 --rows 0:9,10:11,12:13,14:23 --cols 0:8,8:9*11,9:10*11,10:11*11,11:12*11,12:20 --focus-rect 3,3,56,16"
 fi
+
+echo "Programs with icons -> $PROGRAM_DIR"
+for file in shell32.dll explorer.exe mydocs.dll; do copy_one "$file" "$PROGRAM_DIR/$file"; done
 
 echo "Icons -> $ICON_DIR"
 if ! command -v python3 >/dev/null; then

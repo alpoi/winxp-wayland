@@ -9,6 +9,7 @@ mod log;
 mod all_programs;
 mod balloon;
 mod browse;
+mod change_icon;
 mod clock;
 mod columns;
 mod desktop;
@@ -23,12 +24,14 @@ mod file_progress;
 mod file_types;
 mod group_box;
 mod group_menu;
+mod icon_file;
 mod idle;
 mod luna;
 mod mail;
 mod message_box;
 mod notifications;
 mod open_with;
+mod own_icons;
 mod own_names;
 mod photo_layouts;
 mod photo_lists;
@@ -192,6 +195,7 @@ fn icon_theme() {
     if extracted && let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_icon_theme_name(Some("winxp"));
     }
+    own_icons::look_here();
 }
 
 fn load_css() {

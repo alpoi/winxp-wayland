@@ -30,7 +30,7 @@ use crate::balloon::Balloon;
 use crate::desktop::{self, Listed, themed};
 use crate::desktop_icon::{Rect, focus_rect};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
-use crate::{dialogs, luna, message_box};
+use crate::{dialogs, luna, message_box, own_icons};
 
 /// Its client area, as it opens.
 const SIZE: (i32, i32) = (318, 288);
@@ -745,7 +745,7 @@ impl Browse {
                 Some(i),
                 Listed {
                     name: own_names::name(MY_DOCUMENTS),
-                    icon: themed("folder-documents"),
+                    icon: own_icons::icon("folder-documents"),
                     folder: true,
                     shortcut: false,
                     file: documents.clone(),
@@ -757,7 +757,7 @@ impl Browse {
                 Some(i),
                 Listed {
                     name: own_names::name(MY_COMPUTER),
-                    icon: themed("computer"),
+                    icon: own_icons::icon("computer"),
                     folder: true,
                     shortcut: false,
                     file: root,

@@ -43,6 +43,7 @@ use crate::file_types::{self, Verb};
 use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::open_with;
+use crate::own_icons;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::pins;
 use crate::popup_menu::{self, Entry, Item as MenuItem};
@@ -1709,7 +1710,7 @@ fn send_to(area: &gtk::DrawingArea, state: &Rc<RefCell<State>>, s: &State) -> Ve
         mail,
         own(
             &own_names::name(MY_DOCUMENTS),
-            themed("folder-documents"),
+            own_icons::icon("folder-documents"),
             Box::new(documents),
         ),
     ]);
@@ -2111,7 +2112,7 @@ fn items() -> Vec<Item> {
         Item {
             key: MY_DOCUMENTS.into(),
             name: own_names::name(MY_DOCUMENTS),
-            icon: themed("folder-documents"),
+            icon: own_icons::icon("folder-documents"),
             open: Open::Uri(documents.uri().into()),
             folder: true,
             shortcut: None,
@@ -2123,7 +2124,7 @@ fn items() -> Vec<Item> {
         Item {
             key: MY_COMPUTER.into(),
             name: own_names::name(MY_COMPUTER),
-            icon: themed("computer"),
+            icon: own_icons::icon("computer"),
             open: Open::Uri("file:///".into()),
             folder: true,
             shortcut: None,
@@ -2135,7 +2136,7 @@ fn items() -> Vec<Item> {
         Item {
             key: MY_NETWORK_PLACES.into(),
             name: own_names::name(MY_NETWORK_PLACES),
-            icon: themed("network-workgroup"),
+            icon: own_icons::icon("network-workgroup"),
             open: Open::Uri(NETWORK.into()),
             folder: true,
             shortcut: None,
@@ -2203,6 +2204,10 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
             }
             DesktopEntry::Link { uri, .. } => {
                 let place = (uri == NETWORK).then_some(MY_NETWORK_PLACES);
+                let icon = match place {
+                    Some(_) => own_icons::icon("network-workgroup"),
+                    None => icon,
+                };
                 (Open::Uri(uri), Target::Nowhere, place, icon)
             }
             // Opening it says so.
@@ -2233,8 +2238,8 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
             .map(gio::File::for_path);
         let place = to.as_ref().and_then(shortcut::place);
         let icon = match place {
-            Some(MY_COMPUTER) => themed("computer"),
-            Some(MY_DOCUMENTS) => themed("folder-documents"),
+            Some(MY_COMPUTER) => own_icons::icon("computer"),
+            Some(MY_DOCUMENTS) => own_icons::icon("folder-documents"),
             // By its own name, as the link's may be without the extension.
             _ => file_icon(
                 to.as_ref()
@@ -3475,6 +3480,17 @@ pub fn show_own(icons: &[(&str, bool)]) {
     if !state.view.moved {
         let column = state.view.sorted;
         arrange_by(&area, &mut state, column);
+    }
+}
+
+/// Desktop Items' OK changed the icons' pictures.
+pub fn show_pictures() {
+    let desktop = DESKTOP.with_borrow(|d| {
+        let (area, state) = d.as_ref()?;
+        Some((area.upgrade()?, state.clone()))
+    });
+    if let Some((area, state)) = desktop {
+        reload(&area, &mut state.borrow_mut());
     }
 }
 

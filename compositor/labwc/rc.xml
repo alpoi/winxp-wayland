@@ -101,6 +101,11 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Desktop Items" skipTaskbar="yes">
       <action name="MoveTo" x="50" y="57" />
     </windowRule>
+    <!-- And Change Icon (shell/src/change_icon.rs) 63px right of it and 94 down: its client area
+         at 117,181. -->
+    <windowRule identifier="winxp-change-icon" skipTaskbar="yes">
+      <action name="MoveTo" x="113" y="151" />
+    </windowRule>
     <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
          are centred, and some another pixel, which their IDs say. -->
     <windowRule identifier="winxp-message-box*" skipTaskbar="yes">

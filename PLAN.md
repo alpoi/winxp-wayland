@@ -8,16 +8,15 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [change-icon](plan/desktop.md#change-icon): other pictures for XP's own icons
-2. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
-3. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-4. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-5. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-6. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-7. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-8. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-9. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-10. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+1. [desktop-properties](plan/desktop.md#desktop-properties): Properties, and the menus' system tools
+2. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+3. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+4. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+5. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+6. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+7. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+8. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+9. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
 
 ### 2. The taskbar and windows are complete
 

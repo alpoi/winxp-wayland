@@ -17,6 +17,7 @@ use gtk::{gdk, gio, glib, graphene};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
+use crate::own_icons;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry as MenuItem, Item as Choice};
 use crate::{
@@ -375,6 +376,13 @@ impl StartMenu {
             if let Some(label) = item_label(button) {
                 label.set_text(&name);
             }
+            let icon = match *key {
+                MY_DOCUMENTS => "folder-documents",
+                _ => "computer",
+            };
+            if let Some(image) = item_image(button) {
+                image.set_from_gicon(&own_icons::icon(icon));
+            }
         }
     }
 
@@ -516,6 +524,10 @@ fn item(
 /// The label of a button `item` made.
 fn item_label(button: &gtk::Button) -> Option<gtk::Label> {
     button.child()?.last_child()?.first_child().and_downcast()
+}
+
+fn item_image(button: &gtk::Button) -> Option<gtk::Image> {
+    button.child()?.first_child().and_downcast()
 }
 
 /// A pinned program: the user's default handler for `scheme`, as XP pins the default browser
@@ -767,7 +779,7 @@ fn places_column(
     let label = "My Documents";
     let uri = special_dir_uri(glib::UserDirectory::Documents);
     let documents = item(
-        &themed("folder-documents"),
+        &own_icons::icon("folder-documents"),
         24,
         label,
         None,
@@ -793,7 +805,7 @@ fn places_column(
         add(button, label);
     }
     let label = "My Computer";
-    let computer = item(&themed("computer"), 24, label, None, true, |_| {
+    let computer = item(&own_icons::icon("computer"), 24, label, None, true, |_| {
         launch_uri("file:///")
     });
     add(computer.clone(), label);

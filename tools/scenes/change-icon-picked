@@ -1,0 +1,21 @@
+# Pictures picked in Change Icon, by a double-click for the Recycle Bin (full) and with Enter for
+# My Network Places, show in Desktop Items' list. Cancelled afterwards, so not kept.
+include desktop-items
+both click 339 236
+sleep 0.3
+both click 264 326
+sleep 1
+both click 220 325 --double
+sleep 0.6
+both click 264 236
+sleep 0.3
+both click 264 326
+sleep 1
+both click 148 280
+sleep 0.2
+both key ret
+sleep 0.6
+both move 700 500
+sleep 0.4
+diff list 75 218 329 91
+diff buttons 215 312 194 28

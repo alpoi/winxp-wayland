@@ -1035,6 +1035,30 @@ static void cmd_message(int argc, WCHAR **argv, WCHAR **rest) {
     else say(L"error: no message box\n");
 }
 
+/* A list box's visible items: its messages need no memory of its own process. */
+static void listbox_items(HWND w) {
+    int i, count = (int)send(w, LB_GETCOUNT, 0, 0), selected = (int)send(w, LB_GETCURSEL, 0, 0);
+    DWORD style = GetWindowLongW(w, GWL_STYLE);
+    RECT client;
+    GetClientRect(w, &client);
+    say(L"%d items, top %d, caret %d\n", count, (int)send(w, LB_GETTOPINDEX, 0, 0),
+        (int)send(w, LB_GETCARETINDEX, 0, 0));
+    for (i = 0; i < count; i++) {
+        RECT rc, seen;
+        if (send(w, LB_GETITEMRECT, i, (LPARAM)&rc) == LB_ERR) continue;
+        if (!IntersectRect(&seen, &rc, &client)) continue;
+        say(L"%d ", i);
+        item_rect(w, &rc);
+        if (i == selected) say(L" selected");
+        /* An owner-drawn one's text is its program's own data. */
+        if (!(style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) || (style & LBS_HASSTRINGS)) {
+            if (send(w, LB_GETTEXTLEN, i, 0) < 1024 && send(w, LB_GETTEXT, i, (LPARAM)text) >= 0)
+                say(L" \"%s\"", text);
+        }
+        say(L"\n");
+    }
+}
+
 static void cmd_items(int argc, WCHAR **argv) {
     static WCHAR cls[64];
     struct remote r;
@@ -1050,10 +1074,14 @@ static void cmd_items(int argc, WCHAR **argv) {
         menu_items(w);
         return;
     }
+    if (!lstrcmpW(cls, L"ListBox")) {
+        listbox_items(w);
+        return;
+    }
     if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32") &&
         lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"SysTreeView32")) {
-        say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32, SysTreeView32 "
-            L"and menus (#32768), not %s\n",
+        say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32, SysTreeView32, "
+            L"ListBox and menus (#32768), not %s\n",
             cls);
         return;
     }

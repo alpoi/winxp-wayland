@@ -1,7 +1,7 @@
 //! XP's Desktop Items, the dialog of Display Properties' Customize Desktop: which of XP's own icons
 //! the desktop shows (own_names.rs), and their pictures. OK shows them at once, where XP waits for
-//! Display Properties'. Change Icon, Restore Default and the Desktop Cleanup Wizard are still to
-//! come, so disabled, and so is the Web tab: we have no web pages on the desktop.
+//! Display Properties'. The Desktop Cleanup Wizard is still to come, so disabled, and so is the Web
+//! tab: we have no web pages on the desktop.
 //!
 //! Laid out as XP's, each control at its place and size in the 371x423 client area (`xp.sh probe
 //! windows`, scenes `desktop-items*`), in "MS Shell Dlg", which GDI gives as Microsoft Sans Serif.
@@ -19,12 +19,13 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 
 use crate::browse::{COMMAND, WHITE, search, set_color};
-use crate::desktop::{self, pixbuf, themed};
+use crate::desktop::{self, pixbuf};
 use crate::desktop_icon::{CELL_WIDTH, ICON_SIZE, Label, Look, Placed, focus_rect};
-use crate::dialogs::{check_box, close_on_escape};
+use crate::dialogs::{check_box, close_on_escape, keep_access_keys};
 use crate::group_box::GroupBox;
-use crate::message_box;
+use crate::own_icons::{self, Picked};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
+use crate::{change_icon, message_box};
 
 /// From one picture to the next, and how wide each is.
 const PITCH: i32 = 75;
@@ -53,7 +54,7 @@ pub fn open(app: &gtk::Application) {
         .build();
     window.add_css_class("desktop-items");
     let keyboard = message_box::by_keyboard();
-    window.set_mnemonics_visible(keyboard);
+    keep_access_keys(&window, keyboard);
     window.set_focus_visible(keyboard);
     message_box::follow_input(&window);
     OPEN.with(|open| open.set(Some(&window)));
@@ -88,8 +89,11 @@ pub fn open(app: &gtk::Application) {
     ok.connect_clicked({
         let close = close.clone();
         move |_| {
-            // Its list lives as long as the dialog.
-            let _ = &pictures;
+            let changes = pictures.changes.take();
+            if !changes.is_empty() {
+                own_icons::pick(&changes);
+                desktop::show_pictures();
+            }
             let changed: Vec<_> = (icons.iter())
                 .map(|(key, check)| (*key, check.is_active()))
                 .filter(|&(key, on)| own_names::shown(key) != on)
@@ -171,8 +175,9 @@ fn general_page() -> (gtk::Fixed, Icons, Rc<Pictures>) {
     LIST.set(Rc::downgrade(&pictures));
     let boxes = icons.each_ref().map(|(_, check)| check.clone());
     one_stop(&boxes, &pictures.area);
-    button(&page, "C_hange Icon...", 155, 198, (90, 24)).set_sensitive(false);
-    button(&page, "Re_store Default", 251, 198, (90, 24)).set_sensitive(false);
+    let change = button(&page, "C_hange Icon...", 155, 198, (90, 24));
+    let restore = button(&page, "Re_store Default", 251, 198, (90, 24));
+    pictures.connect_buttons(&change, &restore);
 
     group_box(&page, "Desktop cleanup", 237, 99);
     let cleanup = "Desktop cleanup moves unused desktop items to a folder.";
@@ -259,9 +264,51 @@ fn one_stop(checks: &[gtk::CheckButton; 3], list: &gtk::DrawingArea) {
     }
 }
 
+/// Have `button` look like the default one until Tab is pressed or another button is, though
+/// Enter still presses OK: XP forgets to take it back when a button gives the list the focus.
+fn look_default(button: &gtk::Button, window: &gtk::Window) {
+    const DEFAULT: &str = "default";
+    let looks = |button: &gtk::Widget, on: bool| {
+        if on {
+            button.add_css_class(DEFAULT);
+        } else {
+            button.remove_css_class(DEFAULT);
+        }
+    };
+    if let Some(row) = button.parent() {
+        let mut child = row.first_child();
+        while let Some(widget) = child {
+            looks(&widget, widget == *button);
+            child = widget.next_sibling();
+        }
+    }
+    let Some(ok) = window.default_widget() else {
+        return;
+    };
+    looks(&ok, false);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let button = button.downgrade();
+    keys.connect_key_pressed(move |keys, key, _, _| {
+        if matches!(key, gdk::Key::Tab | gdk::Key::ISO_Left_Tab) {
+            if let Some(button) = button.upgrade() {
+                looks(button.upcast_ref(), false);
+            }
+            looks(&ok, true);
+            if let Some(window) = keys.widget() {
+                window.remove_controller(keys);
+            }
+        }
+        glib::Propagation::Proceed
+    });
+    window.add_controller(keys);
+}
+
 struct Picture {
     name: String,
-    icon: Option<Pixbuf>,
+    /// The icon theme's name for it.
+    own: &'static str,
+    icon: RefCell<Option<Pixbuf>>,
     placed: Placed,
 }
 
@@ -270,6 +317,10 @@ struct Pictures {
     area: gtk::DrawingArea,
     across: gtk::Adjustment,
     pictures: Vec<Picture>,
+    /// The pictures picked since the dialog opened, or none for its own, by their names.
+    changes: RefCell<Vec<(&'static str, Option<Picked>)>>,
+    /// Change Icon and Restore Default, for a picture selected.
+    buttons: RefCell<Vec<gtk::Button>>,
     /// The one with the focus, and whether it's selected: not once the list is clicked beside them.
     focused: Cell<usize>,
     selected: Cell<bool>,
@@ -303,7 +354,8 @@ impl Pictures {
         let pictures: Vec<Picture> = (0..)
             .zip(icons)
             .map(|(i, (name, icon))| Picture {
-                icon: pixbuf(&theme, &themed(icon), ICON_SIZE),
+                own: icon,
+                icon: RefCell::new(pixbuf(&theme, &own_icons::icon(icon), ICON_SIZE)),
                 placed: Placed {
                     x: i * PITCH + (WIDTH - CELL_WIDTH) / 2,
                     y: 0,
@@ -319,6 +371,8 @@ impl Pictures {
             area,
             across: gtk::Adjustment::new(0.0, 0.0, wide, STEP, page, page),
             pictures,
+            changes: RefCell::default(),
+            buttons: RefCell::default(),
             focused: Cell::new(0),
             selected: Cell::new(true),
             cues: Cell::new(false),
@@ -368,7 +422,7 @@ impl Pictures {
                 let x = x + list.across.value();
                 match list.pictures.iter().position(|p| p.placed.hit(x, y, false)) {
                     Some(i) => list.select(i),
-                    None => list.selected.set(false),
+                    None => list.set_selected(false),
                 }
                 list.area.queue_draw();
             }
@@ -418,10 +472,63 @@ impl Pictures {
     /// Select a picture, and scroll as little as shows it all.
     fn select(&self, i: usize) {
         self.focused.set(i);
-        self.selected.set(true);
+        self.set_selected(true);
         self.dotted_at.set(self.across.value() as i32);
         let left = f64::from(i as i32 * PITCH);
         self.across.clamp_page(left, left + f64::from(WIDTH));
+        self.area.queue_draw();
+    }
+
+    fn set_selected(&self, selected: bool) {
+        self.selected.set(selected);
+        for button in self.buttons.borrow().iter() {
+            button.set_sensitive(selected);
+        }
+    }
+
+    fn connect_buttons(self: &Rc<Self>, change: &gtk::Button, restore: &gtk::Button) {
+        self.buttons.replace(vec![change.clone(), restore.clone()]);
+        let weak = Rc::downgrade(self);
+        change.connect_clicked(move |button| {
+            let (Some(list), Some(window)) = (
+                weak.upgrade(),
+                button.root().and_downcast::<gtk::ApplicationWindow>(),
+            ) else {
+                return;
+            };
+            // As XP, from the picture the desktop has, not one picked since.
+            let i = list.focused.get();
+            let first = own_icons::source(list.pictures[i].own);
+            let weak = weak.clone();
+            change_icon::open(window.upcast_ref(), first, move |picked| {
+                if let Some(list) = weak.upgrade() {
+                    list.change(i, Some(picked));
+                }
+            });
+            // The list has the focus once it closes.
+            list.area.grab_focus();
+            look_default(button, window.upcast_ref());
+        });
+        let weak = Rc::downgrade(self);
+        restore.connect_clicked(move |button| {
+            if let Some(list) = weak.upgrade() {
+                list.change(list.focused.get(), None);
+                list.area.grab_focus();
+                if let Some(window) = button.root().and_downcast::<gtk::Window>() {
+                    look_default(button, &window);
+                }
+            }
+        });
+    }
+
+    /// Show another picture, which OK keeps.
+    fn change(&self, i: usize, picked: Option<Picked>) {
+        let picture = &self.pictures[i];
+        let icon = own_icons::preview(picture.own, picked.as_ref(), ICON_SIZE);
+        picture.icon.replace(icon);
+        let mut changes = self.changes.borrow_mut();
+        changes.retain(|(own, _)| *own != picture.own);
+        changes.push((picture.own, picked));
         self.area.queue_draw();
     }
 
@@ -449,7 +556,8 @@ impl Pictures {
                 on_white: true,
                 ..look
             };
-            (picture.placed).draw(cr, &layout, (picture.icon.as_ref(), None), look)?;
+            let icon = picture.icon.borrow();
+            (picture.placed).draw(cr, &layout, (icon.as_ref(), None), look)?;
             if focused && self.cues.get() {
                 let mut rect = picture.placed.label_rect(look.full);
                 rect.x -= self.dotted_at.get();

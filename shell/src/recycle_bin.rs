@@ -8,7 +8,7 @@ use gtk::{gio, glib};
 
 use crate::file_ops::{self, Recycled};
 use crate::message_box::{self, Answer, Deleted, Question};
-use crate::{desktop, spawn, undo};
+use crate::{desktop, own_icons, spawn, undo};
 
 pub const URI: &str = "trash:///";
 
@@ -19,13 +19,13 @@ pub fn dir() -> gio::File {
     gio::File::for_uri(URI)
 }
 
-/// Its icon, empty or full.
+/// Its icon's name, empty or full.
 pub fn icon() -> &'static str {
-    if is_full() {
+    own_icons::name(if is_full() {
         "user-trash-full"
     } else {
         "user-trash"
-    }
+    })
 }
 
 /// Whether it holds anything, as gvfs counts it.

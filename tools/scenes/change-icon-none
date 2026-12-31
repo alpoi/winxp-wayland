@@ -1,0 +1,17 @@
+# Change Icon's first file without icons: it says so, and goes back to shell32's.
+include desktop-items
+both click 339 236
+sleep 0.3
+both click 264 326
+sleep 1
+xp type 'C:\WINDOWS\win.ini'
+vm type '/etc/os-release'
+both key ret
+sleep 1
+diff icon 245 285 45 36
+diff text 300 314 262 18
+diff button 360 338 85 26
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5

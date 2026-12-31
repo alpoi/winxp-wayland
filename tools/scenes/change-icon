@@ -1,0 +1,16 @@
+# Change Icon, from Desktop Items, for the full Recycle Bin, whose icon is shell32's, a column
+# right of the first that show. The file's path differs, so it's emptied: XP reads a new file only
+# once the list gets the focus.
+include desktop-items
+both click 339 236
+sleep 0.3
+both click 264 326
+sleep 1
+both key delete
+both move 700 500
+sleep 0.4
+diff top 117 181 290 74
+diff list 128 257 268 199
+diff buttons 233 466 170 35
+undo both key esc
+undo sleep 0.5
