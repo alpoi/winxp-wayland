@@ -17,6 +17,15 @@ use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME};
 
 use crate::Error;
 
+/// The shell's fontconfig file, of Display Properties' Effects (shell/src/font_smoothing.rs).
+fn fonts_conf() -> std::path::PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| glib::home_dir().join(".local/state"))
+        .join("winxp-wayland/fonts.conf")
+}
+
 const INTERFACE: &str = "org.gnome.desktop.interface";
 
 /// Each setting GTK 3 reads from dconf on Wayland, as it's named in XSETTINGS: its schema and
@@ -115,6 +124,8 @@ pub struct XSettings {
     /// The property's serial, and each setting's value and the serial it last changed at.
     serial: Cell<u32>,
     values: RefCell<Vec<(&'static str, Value, u32)>>,
+    /// Watches `fonts_conf`.
+    fonts: Option<gio::FileMonitor>,
     /// Another program took the selection over.
     lost: Cell<bool>,
 }
@@ -170,6 +181,9 @@ impl XSettings {
             schemas,
             serial: Cell::new(0),
             values: RefCell::default(),
+            fonts: gio::File::for_path(fonts_conf())
+                .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+                .ok(),
             lost: Cell::new(false),
         };
         settings.publish(conn)?;
@@ -195,6 +209,9 @@ impl XSettings {
         for schema in &self.schemas {
             let changed = changed.clone();
             schema.connect_changed(None, move |_, _| changed());
+        }
+        if let Some(fonts) = &self.fonts {
+            fonts.connect_changed(move |_, _, _, _| changed());
         }
     }
 
@@ -278,6 +295,16 @@ impl XSettings {
                 continue;
             };
             values.push((name, value));
+        }
+
+        // GTK 3 reads fontconfig's files anew when this changes, as GNOME's settings daemon has it.
+        let changed = std::fs::metadata(fonts_conf())
+            .and_then(|file| file.modified())
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
+        if let Some(changed) = changed {
+            let seconds = i32::try_from(changed.as_secs()).unwrap_or(i32::MAX);
+            values.push(("Fontconfig/Timestamp", Value::Int(seconds)));
         }
 
         // Text rendering, from the interface's enums, as GTK 3's update_xft_settings.

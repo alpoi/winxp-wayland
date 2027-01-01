@@ -7,6 +7,7 @@
 # cursors that invert the screen, as XP's I-beam does (patches/wlroots-cursor-invert.patch), and
 # the keyboard in drags (patches/wlroots-drag-actions.patch).
 {
+  fontconfig,
   labwc,
   pango,
   wlroots_0_20,
@@ -36,5 +37,7 @@ in
       ../compositor/labwc/patches/dnd.patch
       ../compositor/labwc/patches/shortcut-start.patch
       ../compositor/labwc/patches/screen-saver.patch
+      ../compositor/labwc/patches/font-reload.patch
     ];
+    buildInputs = old.buildInputs ++ [ fontconfig ];
   })

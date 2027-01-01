@@ -58,6 +58,13 @@ fi
 # fonts thinner and blurrier. The shell sets the same for GTK (shell/src/main.rs). And without
 # kerning, which GDI's text calls don't do: Tahoma's pairs, such as "r.", would move glyphs off
 # XP's (Pango reads the features from fontconfig).
+# Display Properties' Effects then sets another way to smooth them, or none, in a file of its own
+# (shell/src/font_smoothing.rs), there from the start so that programs watch it.
+smoothing="${XDG_STATE_HOME:-$HOME/.local/state}/winxp-wayland/fonts.conf"
+if [ ! -e "$smoothing" ]; then
+    mkdir -p "${smoothing%/*}"
+    echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig/>' > "$smoothing"
+fi
 conf="${XDG_RUNTIME_DIR:-/tmp}/winxp-fonts.conf"
 base="${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}"
 # Started from inside a session, don't include ourselves.
@@ -77,6 +84,7 @@ cat > "$conf" <<EOF
     <edit name="fontfeatures" mode="append"><string>-kern</string></edit>
   </match>
   $gasp
+  <include ignore_missing="yes">$smoothing</include>
 </fontconfig>
 EOF
 export FONTCONFIG_FILE="$conf"

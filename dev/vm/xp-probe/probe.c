@@ -347,6 +347,8 @@ static void cmd_params(void) {
     if (SystemParametersInfoW(SPI_GETFONTSMOOTHING, 0, &b, 0)) say(L"FontSmoothing %d\n", b);
     if (SystemParametersInfoW(SPI_GETFONTSMOOTHINGTYPE, 0, &u, 0))
         say(L"FontSmoothingType %u\n", u);
+    if (SystemParametersInfoW(SPI_GETFONTSMOOTHINGCONTRAST, 0, &u, 0))
+        say(L"FontSmoothingContrast %u\n", u);
     if (SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &b, 0)) say(L"KeyboardCues %d\n", b);
     if (SystemParametersInfoW(SPI_GETMENUANIMATION, 0, &b, 0)) say(L"MenuAnimation %d\n", b);
     if (SystemParametersInfoW(SPI_GETMENUFADE, 0, &b, 0)) say(L"MenuFade %d\n", b);
@@ -355,6 +357,21 @@ static void cmd_params(void) {
         say(L"ToolTipAnimation %d\n", b);
     if (SystemParametersInfoW(SPI_GETTOOLTIPFADE, 0, &b, 0)) say(L"ToolTipFade %d\n", b);
     say(L"DoubleClickTime %u\nCaretBlinkTime %u\n", GetDoubleClickTime(), GetCaretBlinkTime());
+}
+
+/* Effects' method to smooth screen fonts, until logoff, and everything drawn again with it. */
+static void cmd_smoothing(int argc, WCHAR **argv) {
+    const WCHAR *how = argc > 1 ? argv[1] : L"";
+    BOOL none = !lstrcmpW(how, L"none"), standard = !lstrcmpW(how, L"standard");
+    UINT_PTR type = standard ? FE_FONTSMOOTHINGSTANDARD : FE_FONTSMOOTHINGCLEARTYPE;
+    if (!none && !standard && lstrcmpW(how, L"cleartype")) {
+        say(L"smoothing none|standard|cleartype\n");
+        return;
+    }
+    if (!none) SystemParametersInfoW(SPI_SETFONTSMOOTHINGTYPE, 0, (void *)type, SPIF_SENDCHANGE);
+    SystemParametersInfoW(SPI_SETFONTSMOOTHING, !none, NULL, SPIF_SENDCHANGE);
+    RedrawWindow(NULL, NULL, NULL,
+                 RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
 
 /* --- Theme properties --- */
@@ -539,6 +556,16 @@ static void say_box(const WCHAR *name, const DWORD *a, const DWORD *b, int w, in
         say(L"%s %d,%d %dx%d\n", name, x0 - PAD, y0 - PAD, x1 - x0 + 1, y1 - y0 + 1);
 }
 
+/* `pixels FONT TEXT`: each row of the box drawn in, as its pixels' RRGGBB. */
+static void say_pixels(const DWORD *a, int w, int h) {
+    int x, y;
+    say(L"pixels %d,%d %dx%d\n", -PAD, -PAD, w, h);
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) say(L"%06x", a[y * w + x] & 0xffffff);
+        say(L"\n");
+    }
+}
+
 static void cmd_text(int argc, WCHAR **argv, WCHAR **rest) {
     static LOGFONTW f;
     static WCHAR plain[1024], face[LF_FACESIZE];
@@ -622,6 +649,7 @@ static void cmd_text(int argc, WCHAR **argv, WCHAR **rest) {
         a = draw_text(dc, s, w, h, DT_HIDEPREFIX);
         b = draw_text(dc2, s, w, h, 0);
         if (a) say_box(L"ink", a, NULL, w, h);
+        if (a && !lstrcmpW(argv[0], L"pixels")) say_pixels(a, w, h);
         if (a && b) say_box(L"underline", b, a, w, h);
         SelectObject(dc2, old2);
         DeleteDC(dc2);
@@ -1807,11 +1835,13 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"at")) cmd_at(argc, argv);
     else if (!lstrcmpW(argv[0], L"metrics")) cmd_metrics();
     else if (!lstrcmpW(argv[0], L"params")) cmd_params();
+    else if (!lstrcmpW(argv[0], L"smoothing")) cmd_smoothing(argc, argv);
     else if (!lstrcmpW(argv[0], L"colors")) cmd_colors();
     else if (!lstrcmpW(argv[0], L"keys")) cmd_keys(argc, argv);
     else if (!lstrcmpW(argv[0], L"locale")) cmd_locale(argc, argv);
     else if (!lstrcmpW(argv[0], L"theme")) cmd_theme(argc, argv);
-    else if (!lstrcmpW(argv[0], L"text")) cmd_text(argc, argv, rest);
+    else if (!lstrcmpW(argv[0], L"text") || !lstrcmpW(argv[0], L"pixels"))
+        cmd_text(argc, argv, rest);
     else if (!lstrcmpW(argv[0], L"items")) cmd_items(argc, argv);
     else if (!lstrcmpW(argv[0], L"controls")) cmd_controls(argc, argv);
     else if (!lstrcmpW(argv[0], L"foreground")) cmd_foreground(argc, argv);

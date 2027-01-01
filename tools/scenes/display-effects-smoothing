@@ -1,0 +1,14 @@
+# Effects' method to smooth screen fonts, its list open.
+include display-open
+both click 235 69
+sleep 0.8
+both click 361 391
+sleep 1
+both click 335 243
+sleep 0.6
+both move 700 500
+sleep 0.4
+diff smoothing 200 209 400 80
+undo both key esc
+undo both key esc
+undo sleep 0.6

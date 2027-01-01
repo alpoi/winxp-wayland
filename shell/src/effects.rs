@@ -1,6 +1,6 @@
-//! Appearance's Effects (themeui.dll's), over Display Properties, and what it sets: shadows under
-//! menus, and whether access keys and the focus show before the keyboard is used. Kept in
-//! `~/.local/state/winxp-wayland/effects`.
+//! Appearance's Effects (themeui.dll's), over Display Properties, and what it sets: how screen
+//! fonts are smoothed (font_smoothing.rs), shadows under menus, and whether access keys and the
+//! focus show before the keyboard is used. Kept in `~/.local/state/winxp-wayland/effects`.
 //!
 //! Laid out as XP's (`xp.sh probe windows`, scenes `display-effects*`), in "MS Shell Dlg 2", which
 //! GDI gives as Tahoma. What can't be set yet is disabled, and shows how it is. Its OK only counts
@@ -13,10 +13,14 @@ use gtk::prelude::*;
 
 use crate::dialogs::{self, check_box};
 use crate::display_properties::button;
+use crate::font_smoothing::Smoothing;
 use crate::{message_box, notifications};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Effects {
+    /// Whether screen fonts are smoothed, and by which method: kept though they aren't, as XP does.
+    pub smooth: bool,
+    pub cleartype: bool,
     /// Under menus and tooltips.
     pub shadows: bool,
     /// Whether access keys and the focus are hidden until the keyboard is used.
@@ -41,6 +45,8 @@ thread_local! {
 
 impl Effects {
     const XP: Self = Self {
+        smooth: true,
+        cleartype: false,
         shadows: true,
         hide_keys: true,
     };
@@ -50,6 +56,8 @@ impl Effects {
         for (name, value) in text.lines().filter_map(|line| line.split_once('\t')) {
             let on = value == "on";
             match name {
+                "smooth-fonts" => kept.smooth = on,
+                "cleartype" => kept.cleartype = on,
                 "shadows" => kept.shadows = on,
                 "hide-keys" => kept.hide_keys = on,
                 _ => {}
@@ -61,7 +69,9 @@ impl Effects {
     fn text(self) -> String {
         let on = |on| if on { "on" } else { "off" };
         format!(
-            "shadows\t{}\nhide-keys\t{}\n",
+            "smooth-fonts\t{}\ncleartype\t{}\nshadows\t{}\nhide-keys\t{}\n",
+            on(self.smooth),
+            on(self.cleartype),
             on(self.shadows),
             on(self.hide_keys)
         )
@@ -70,6 +80,15 @@ impl Effects {
     pub fn keep(self) {
         crate::save_state(&crate::state_path("effects"), &self.text());
         self.set();
+        self.smoothing().apply();
+    }
+
+    fn smoothing(self) -> Smoothing {
+        match (self.smooth, self.cleartype) {
+            (false, _) => Smoothing::None,
+            (true, false) => Smoothing::Standard,
+            (true, true) => Smoothing::ClearType,
+        }
     }
 
     fn set(self) {
@@ -96,7 +115,9 @@ impl Effects {
 /// Set what's kept, as the session starts.
 pub fn start() {
     let text = std::fs::read_to_string(crate::state_path("effects")).unwrap_or_default();
-    Effects::parse(&text).set();
+    let kept = Effects::parse(&text);
+    kept.set();
+    kept.smoothing().start();
 }
 
 /// What's set.
@@ -128,9 +149,10 @@ pub fn open(owner: &gtk::Window, effects: Effects, accepted: impl Fn(Effects) + 
     let combo = |names: &[&str], y: i32| {
         let combo = gtk::DropDown::from_strings(names);
         combo.set_size_request(120, 21);
-        combo.set_sensitive(false);
         notifications::without_scroll_bar(&combo);
+        dialogs::combo_keys(&combo);
         fixed.put(&combo, 30.0, y.into());
+        combo
     };
     // Menus and tooltips open at once.
     check(
@@ -140,15 +162,19 @@ pub fn open(owner: &gtk::Window, effects: Effects, accepted: impl Fn(Effects) + 
         false,
     )
     .set_sensitive(false);
-    combo(&["Fade effect", "Scroll effect"], 31);
-    check(
+    combo(&["Fade effect", "Scroll effect"], 31).set_sensitive(false);
+    let smooth = check(
         "U_se the following method to smooth edges of screen fonts:",
         57,
         330,
-        true,
-    )
-    .set_sensitive(false);
-    combo(&["Standard", "ClearType"], 76);
+        effects.smooth,
+    );
+    let method = combo(&["Standard", "ClearType"], 76);
+    method.set_selected(effects.cleartype.into());
+    smooth
+        .bind_property("active", &method, "sensitive")
+        .sync_create()
+        .build();
     check("Us_e large icons", 109, 330, false).set_sensitive(false);
     let shadows = check("Show sh_adows under menus", 132, 330, effects.shadows);
     check("Show _window contents while dragging", 154, 330, true).set_sensitive(false);
@@ -161,10 +187,12 @@ pub fn open(owner: &gtk::Window, effects: Effects, accepted: impl Fn(Effects) + 
     let ok = button(&fixed, "OK", 242, 254, 75);
     let cancel = button(&fixed, "Cancel", 323, 254, 75);
 
-    let first = shadows.clone();
+    let first = smooth.clone();
     let weak = window.downgrade();
     ok.connect_clicked(move |_| {
         let chosen = Effects {
+            smooth: smooth.is_active(),
+            cleartype: method.selected() == 1,
             shadows: shadows.is_active(),
             hide_keys: hide_keys.is_active(),
         };
@@ -211,8 +239,13 @@ mod tests {
     #[test]
     fn keeps_what_is_set() {
         assert_eq!(Effects::parse(""), Effects::XP);
-        for (shadows, hide_keys) in [(true, false), (false, true), (false, false)] {
-            let kept = Effects { shadows, hide_keys };
+        for bits in 0..16 {
+            let kept = Effects {
+                smooth: bits & 1 != 0,
+                cleartype: bits & 2 != 0,
+                shadows: bits & 4 != 0,
+                hide_keys: bits & 8 != 0,
+            };
             assert_eq!(Effects::parse(&kept.text()), kept);
         }
     }

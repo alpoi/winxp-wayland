@@ -4,6 +4,7 @@
   lib,
   stdenv,
   cmake,
+  fontconfig,
   qt6,
 }:
 
@@ -16,7 +17,10 @@ stdenv.mkDerivation {
   };
   strictDeps = true;
   nativeBuildInputs = [ cmake ];
-  buildInputs = [ qt6.qtbase ];
+  buildInputs = [
+    qt6.qtbase
+    fontconfig
+  ];
   # A plugin, not a program: nothing to wrap.
   dontWrapQtApps = true;
 }

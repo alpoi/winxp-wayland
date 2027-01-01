@@ -35,6 +35,7 @@ mod file_progress;
 mod file_properties;
 mod file_types;
 mod file_view;
+mod font_smoothing;
 mod group_box;
 mod group_menu;
 mod hot_key;
@@ -192,7 +193,7 @@ fn window_menu(tasks: &tasks::Tasks, args: &[String]) {
 }
 
 /// Render text the way XP does: grayscale antialiasing with full hinting, whatever the
-/// desktop's font settings say.
+/// desktop's font settings say, until Effects sets ClearType (font_smoothing.rs).
 fn font_rendering() {
     let Some(settings) = gtk::Settings::default() else {
         return;

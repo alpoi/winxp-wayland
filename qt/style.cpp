@@ -7,6 +7,7 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
+#include <QApplication>
 #include <QComboBox>
 #include <QFrame>
 #include <QGroupBox>
@@ -113,6 +114,23 @@ public:
                 box.setHeight(rect.height() - 1);
         }
         QProxyStyle::drawItemText(painter, box, flags, palette, enabled, text, role);
+    }
+
+    // The platform theme says that fonts are smoothed another way (theme.cpp), which changes
+    // nothing Qt draws windows again for.
+    void polish(QApplication *app) override
+    {
+        QProxyStyle::polish(app);
+        app->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (object == qApp && event->type() == QEvent::ThemeChange) {
+            for (QWidget *widget : QApplication::allWidgets())
+                widget->update();
+        }
+        return QProxyStyle::eventFilter(object, event);
     }
 
     void polish(QWidget *widget) override

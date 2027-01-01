@@ -4,8 +4,18 @@
 #include <QtGui/private/qgenericunixtheme_p.h>
 #include <QtGui/qpa/qplatformthemeplugin.h>
 
+#include <QtGui/private/qfont_p.h>
+#include <QtGui/qpa/qwindowsysteminterface.h>
+
+#include <QDir>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFont>
+#include <QGuiApplication>
 #include <QPalette>
+#include <QWindow>
+
+#include <fontconfig/fontconfig.h>
 
 namespace {
 
@@ -64,6 +74,15 @@ QPalette xpPalette()
     return p;
 }
 
+// The shell's fontconfig file, which says how to smooth fonts (shell/src/font_smoothing.rs).
+QString fontsConf()
+{
+    QString state = qEnvironmentVariable("XDG_STATE_HOME");
+    if (!QDir::isAbsolutePath(state))
+        state = QDir::homePath() + QLatin1String("/.local/state");
+    return state + QLatin1String("/winxp-wayland/fonts.conf");
+}
+
 class WinXPTheme : public QGenericUnixTheme
 {
 public:
@@ -75,6 +94,18 @@ public:
           m_dockTitle(xpFont("Tahoma", 8.25, QFont::Bold)),
           m_palette(xpPalette())
     {
+        // The folder: the shell replaces the file, which ends a watch on it.
+        const QFileInfo conf(fontsConf());
+        m_fontsChanged = conf.lastModified();
+        // Once the program has its event dispatcher, which comes after its theme.
+        QMetaObject::invokeMethod(
+            &m_later,
+            [this, folder = conf.path()] {
+                auto watcher = new QFileSystemWatcher({folder}, &m_later);
+                QObject::connect(watcher, &QFileSystemWatcher::directoryChanged, watcher,
+                                 [this] { readFonts(); });
+            },
+            Qt::QueuedConnection);
     }
 
     const QPalette *palette(Palette type) const override
@@ -147,6 +178,22 @@ public:
     }
 
 private:
+    // Fonts are smoothed another way: have fontconfig read its files anew, and every font looked
+    // up and every window drawn again.
+    void readFonts()
+    {
+        const QDateTime changed = QFileInfo(fontsConf()).lastModified();
+        if (changed == m_fontsChanged)
+            return;
+        m_fontsChanged = changed;
+        FcInitReinitialize();
+        // Not clear(): that misses what fonts have kept from before an earlier one.
+        QFontCache::cleanup();
+        QWindowSystemInterface::handleThemeChange();
+    }
+
+    QObject m_later;
+    QDateTime m_fontsChanged;
     QFont m_message, m_fixed, m_title, m_dockTitle;
     QPalette m_palette;
 };

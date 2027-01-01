@@ -98,10 +98,12 @@ params                    # non-client metrics and fonts, work area, menu and ef
 colors                    # system colors
 locale [LCID]             # the user's locale (or LCID's, 0x407 de-DE) and formats, and the clock's time and long date
 keys                      # what a hot key box calls each virtual key, and as an extended one
+smoothing cleartype       # Effects' method to smooth screen fonts (or standard, none), until logoff
 theme Window 1 1          # every theme property of a class, part and state, where it's set, and the part's sizes
 theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
 text menu '&All Programs' # GDI's metrics, advances, ink and mnemonic underline for a font: caption, smcaption, menu, status, message or icon
 text '"Trebuchet MS"' -13 700 0 Untitled - Notepad   # or a LOGFONT, "FACE" HEIGHT WEIGHT ITALIC; or theme CLASS PART STATE
+pixels menu Text          # the same, and each pixel GDI draws, black on white
 controls [SET] [close]    # open (or close) Win32's own controls at 100,100, at fixed values
 message 0x24 "Title" Some text   # open a message box (MessageBox's flags; "\n" for a new line) and print its tree; "message close"
 foreground HWND|CLASS     # ask a window (or the backmost of a class) forward: XP refuses, flashing its button

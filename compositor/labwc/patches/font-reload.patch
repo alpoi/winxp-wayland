@@ -1,0 +1,83 @@
+Read fontconfig's files anew on reconfiguring, if they have changed.
+
+The shell sets how fonts are smoothed in one of them (Display Properties' Effects,
+shell/src/font_smoothing.rs), and then sends SIGHUP, so that title bars follow.
+
+Against labwc 0.20.2, after screen-saver.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/include/common/font.h b/include/common/font.h
+index c5f7213..d95d556 100644
+--- a/include/common/font.h
++++ b/include/common/font.h
+@@ -59,4 +59,7 @@ void font_buffer_create(struct lab_data_buffer **buffer, int max_width,
+  */
+ void font_finish(void);
+ 
++/** font_reload - read fontconfig's files anew, if they have changed */
++void font_reload(void);
++
+ #endif /* LABWC_FONT_H */
+diff --git a/meson.build b/meson.build
+index 283cbb5..d7f1297 100644
+--- a/meson.build
++++ b/meson.build
+@@ -71,6 +71,7 @@ xml2 = dependency('libxml-2.0')
+ glib = dependency('glib-2.0')
+ cairo = dependency('cairo')
+ pangocairo = dependency('pangocairo')
++fontconfig = dependency('fontconfig')
+ input = dependency('libinput', version: '>=1.26', required: wlroots.get_variable('have_libinput_backend') == 'true')
+ pixman = dependency('pixman-1')
+ math = cc.find_library('m')
+@@ -170,6 +171,7 @@ labwc_deps = [
+   cairo,
+   drm,
+   pangocairo,
++  fontconfig,
+   input,
+   pixman,
+   math,
+diff --git a/src/common/font.c b/src/common/font.c
+index 53769bc..e58d406 100644
+--- a/src/common/font.c
++++ b/src/common/font.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include "common/font.h"
+ #include <cairo.h>
++#include <fontconfig/fontconfig.h>
+ #include <pango/pangocairo.h>
+ #include <wlr/util/log.h>
+ #include "common/graphic-helpers.h"
+@@ -192,3 +193,11 @@ font_finish(void)
+ {
+ 	pango_cairo_font_map_set_default(NULL);
+ }
++
++void
++font_reload(void)
++{
++	if (!FcConfigUptoDate(NULL) && FcInitReinitialize()) {
++		pango_cairo_font_map_set_default(NULL);
++	}
++}
+diff --git a/src/server.c b/src/server.c
+index d2eddc9..8aa508e 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -52,6 +52,7 @@
+ #endif
+ 
+ #include "action.h"
++#include "common/font.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/nag.h"
+@@ -98,6 +99,7 @@ reload_config_and_theme(void)
+ 	 */
+ 	desktop_cancel_pending_auto_raise();
+ 
++	font_reload();
+ 	scaled_buffer_invalidate_sharing();
+ 	rcxml_finish();
+ 	nag_reset();
