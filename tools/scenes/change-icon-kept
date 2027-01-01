@@ -1,22 +1,21 @@
 # Pictures picked in Change Icon for My Computer and the empty Recycle Bin, kept by Desktop Items'
-# OK, show on the desktop and in the Start menu. (XP waits for Display Properties' OK, ours has
-# none.) Restore Default gives them back afterwards.
+# OK, show on the desktop and in the Start menu. Restore Default gives them back afterwards.
 include desktop-items
-both click 114 236
+both click 114 281
 sleep 0.3
-both click 264 326
+both click 264 371
 sleep 1
-both click 220 325 --double
+both click 220 370 --double
 sleep 0.6
-both click 395 236
+both click 395 281
 sleep 0.3
-both click 264 326
+both click 264 371
 sleep 1
-both click 220 325 --double
+both click 220 370 --double
 sleep 0.6
-both click 301 491
+both click 301 536
 sleep 0.8
-xp key ret
+both click 217 462
 sleep 1
 both click 600 300
 both click 40 585
@@ -31,20 +30,19 @@ undo sleep 0.8
 undo both key r
 undo sleep 1.5
 undo xp probe move '#32770' 22 29
-undo xp click 92 69
+undo both click 92 69
 undo sleep 0.8
-undo xp key alt-d
+undo both key alt-d
 undo sleep 1.5
-undo xp probe move '#32770' 51 58
-undo both click 114 236
+undo both click 114 281
 undo sleep 0.3
-undo both click 360 326
+undo both click 360 371
 undo sleep 0.4
-undo both click 395 236
+undo both click 395 281
 undo sleep 0.3
-undo both click 360 326
+undo both click 360 371
 undo sleep 0.4
-undo both click 301 491
+undo both click 301 536
 undo sleep 0.8
-undo xp key ret
+undo both click 217 462
 undo sleep 1

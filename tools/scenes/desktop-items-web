@@ -1,11 +1,11 @@
 # Desktop Items' Web tab. XP lists the home page; ours has no web items, so all is disabled.
 include desktop-items
-both click 130 105
+both click 130 150
 both move 700 500
 sleep 0.6
-diff tabs 60 94 92 24
-diff heading 71 129 337 56
-diff pages 71 175 337 18
-diff prevent 71 312 337 30
-undo both click 85 105
+diff tabs 60 139 92 24
+diff heading 71 174 337 56
+diff pages 71 220 337 18
+diff prevent 71 357 337 30
+undo both click 85 150
 undo sleep 0.3

@@ -96,10 +96,15 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Taskbar and Start Menu Properties" skipTaskbar="yes">
       <action name="MoveTo" x="-1" y="110" />
     </windowRule>
-    <!-- XP opens Desktop Items 29px right and down from Display Properties, whose first place is
-         22,29: its client area at 54,87. -->
-    <windowRule identifier="org.winxp_wayland.Shell" title="Desktop Items" skipTaskbar="yes">
-      <action name="MoveTo" x="50" y="57" />
+    <!-- Display Properties (shell/src/display_properties.rs): XP's first place for a window, its
+         client area at 25,58. -->
+    <windowRule identifier="winxp-display-properties" skipTaskbar="yes">
+      <action name="MoveTo" x="21" y="28" />
+    </windowRule>
+    <!-- Desktop Items (shell/src/desktop_items.rs): 29px right of it and 74 down. labwc has centred
+         it over that one. -->
+    <windowRule identifier="winxp-desktop-items" skipTaskbar="yes">
+      <action name="MoveRelative" x="16" y="61" />
     </windowRule>
     <!-- Change Icon (shell/src/change_icon.rs): its client area 63px right of that of the window
          that opens it and 94 down. labwc has centred it over that one, here Desktop Items, then

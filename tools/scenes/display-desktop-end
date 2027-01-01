@@ -1,0 +1,8 @@
+# The list scrolled to its last by End, with the focus showing.
+include display-desktop
+both key end
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137

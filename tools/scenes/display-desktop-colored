@@ -1,0 +1,14 @@
+# A plain red desktop chosen. (Applied, the labels are white without a shadow: not here, as the
+# palette doesn't have Luna's blue, to put it back.)
+include display-desktop
+both click 80 303
+sleep 0.4
+both click 365 401
+sleep 0.6
+both click 342 449
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff side 326 290 80 125
+diff buttons 175 449 245 27

@@ -1,0 +1,9 @@
+# A pattern chosen, which XP tiles.
+include display-desktop
+both click 90 389
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137
+diff side 326 290 80 125

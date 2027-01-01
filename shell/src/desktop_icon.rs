@@ -188,8 +188,32 @@ pub struct Look {
     pub cut: bool,
     /// The icon in a drag image, whose opacity is the caller's.
     pub dragged: bool,
-    /// In a window's list: the unselected label black, without shadow.
-    pub on_white: bool,
+    /// What's behind the label.
+    pub ground: Ground,
+}
+
+/// What a label not selected is on, which decides its colour.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Ground {
+    /// A picture: white, with a shadow.
+    #[default]
+    Picture,
+    /// A dark colour: white, without one.
+    Dark,
+    /// A light colour, or a window's list: black, without one.
+    Light,
+}
+
+impl Ground {
+    /// A plain colour. XP's desktop goes by this sum, as seen with each of Display Properties'
+    /// twenty colours.
+    pub fn of([r, g, b]: [u8; 3]) -> Self {
+        if 2 * u32::from(r) + 5 * u32::from(g) + u32::from(b) > 1024 {
+            Self::Light
+        } else {
+            Self::Dark
+        }
+    }
 }
 
 impl Look {
@@ -199,7 +223,7 @@ impl Look {
         full: false,
         cut: false,
         dragged: false,
-        on_white: false,
+        ground: Ground::Picture,
     };
     /// A selected icon; only the focused one shows its whole label.
     pub const SELECTED: Look = Look {
@@ -208,7 +232,7 @@ impl Look {
         full: true,
         cut: false,
         dragged: false,
-        on_white: false,
+        ground: Ground::Picture,
     };
     /// The icon a drag would drop into (LVIS_DROPHILITED): lit, its label as unselected.
     pub const DROP_TARGET: Look = Look {
@@ -217,7 +241,7 @@ impl Look {
         full: false,
         cut: false,
         dragged: false,
-        on_white: false,
+        ground: Ground::Picture,
     };
     /// XP's drag image, before its opacity: the label as selected, the icon not; only the
     /// focused icon's label whole.
@@ -227,7 +251,7 @@ impl Look {
         full: true,
         cut: false,
         dragged: true,
-        on_white: false,
+        ground: Ground::Picture,
     };
 }
 
@@ -403,7 +427,8 @@ impl Placed {
         )?;
         {
             let tc = cairo::Context::new(&text)?;
-            let white = if look.on_white && !look.lit { 0.0 } else { 1.0 };
+            let black = look.ground == Ground::Light && !look.lit;
+            let white = if black { 0.0 } else { 1.0 };
             tc.set_source_rgb(white, white, white);
             for (i, (line, width)) in label.lines.iter().enumerate() {
                 // Each line centred in the widest, as DrawText's DT_CENTER puts it.
@@ -414,7 +439,7 @@ impl Placed {
                 pangocairo::functions::show_layout(&tc, layout);
             }
         }
-        if !look.lit && !look.on_white {
+        if !look.lit && look.ground == Ground::Picture {
             add_shadow(&mut text)?;
         }
         cr.set_source_surface(&text, (rect.x - margin).into(), (rect.y - margin).into())?;
@@ -516,7 +541,7 @@ fn add_shadow(surface: &mut cairo::ImageSurface) -> Result<(), cairo::Error> {
 /// outshine its alpha, as XP's does); elsewhere it's as drawn unselected. A cut icon and a drag
 /// image's, never tinted, have their colour premultiplied twice, as XP's (their see-through edges
 /// darker), to be drawn see-through.
-fn icon_surface(pixbuf: &Pixbuf, look: Look) -> Result<cairo::ImageSurface, cairo::Error> {
+pub fn icon_surface(pixbuf: &Pixbuf, look: Look) -> Result<cairo::ImageSurface, cairo::Error> {
     let selected = look.tinted && !look.cut;
     let (width, height) = (pixbuf.width(), pixbuf.height());
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)?;

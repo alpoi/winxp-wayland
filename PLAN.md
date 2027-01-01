@@ -8,20 +8,25 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [display-properties](plan/desktop.md#display-properties): the desktop's
-2. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
-3. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-4. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-5. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-6. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
-7. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-8. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-9. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-10. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-11. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
-12. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
-13. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
-14. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
+1. [open-dialog](plan/dialogs.md#open-dialog): what the Browse... buttons open
+2. [display-settings](plan/desktop.md#display-settings): the resolution
+3. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
+4. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
+5. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
+6. [display-themes](plan/desktop.md#display-themes): the whole look at once
+7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
+8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+10. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+11. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+12. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+13. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+14. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+15. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+16. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+17. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+18. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+19. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 

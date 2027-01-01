@@ -1,0 +1,9 @@
+# Position's list.
+include display-desktop
+both click 365 354
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff side 326 340 80 74
+undo both key esc
+undo sleep 0.4

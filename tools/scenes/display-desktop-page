@@ -1,0 +1,8 @@
+# Page Down twice, then Up.
+include display-desktop
+both key home
+both key pgdn
+both key pgdn
+both key up
+sleep 0.3
+diff list 46 272 274 137

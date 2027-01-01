@@ -1,15 +1,15 @@
 # Change Icon's list: a click on an icon that shows only in part scrolls to it, then Right scrolls
 # another column.
 include desktop-items
-both click 339 236
+both click 339 281
 sleep 0.3
-both click 264 326
+both click 264 371
 sleep 1
-both click 390 325
+both click 390 370
 sleep 0.3
 both key right
 both move 700 500
 sleep 0.4
-diff list 128 257 268 199
+diff list 128 302 268 199
 undo both key esc
 undo sleep 0.5

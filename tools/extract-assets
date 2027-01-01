@@ -58,7 +58,12 @@ WALLPAPERS=(
   "Bliss=bliss" "Ascent=ascent" "Autumn=autumn" "Azul=azul" "Crystal=crystal" "Follow=follow"
   "Friend=friend" "Home=home" "Moon flower=moon" "Peace=peace" "Power=power"
   "Purple flower=purplef" "Radiance=radiance" "Red moon desert=redmoon"
-  "Tulips=tulips" "Vortec space=vortec" "Wind=wind"
+  "Tulips=tulips" "Vortec space=vortec" "Wind=wind" "Ripple=ripple" "Stonehenge=stoneh"
+  "Windows XP=winxp"
+  # The patterns, which XP tiles.
+  "Blue Lace 16=blulac16" "Coffee Bean=coffeebn" "FeatherTexture=feather"
+  "Gone Fishing=gonefish" "Greenstone=grnstone" "Prairie Wind=prairie" "Rhododendron=rhody"
+  "River Sumida=rvrsumid" "Santa Fe Stucco=santafe" "Soap Bubbles=bubbles" "Zapotec=zapotec"
 )
 # The 48x48 pictures XP picks from for a new account (guest.bmp is the Guest account's).
 USER_PICTURES=(
@@ -77,6 +82,8 @@ ICONS=(
   "32=user-trash" "33=user-trash-full" "4=folder"
   # A program without an icon of its own.
   "3=application-x-executable"
+  # No picture, in Display Properties' list.
+  "200=winxp-no-picture"
   # Browse For Folder's: the desktop, the folder selected, and My Computer's drives.
   "35=user-desktop" "5=folder-open" "9=drive-harddisk" "8=drive-removable-media" "7=media-floppy"
   "12=media-optical"
@@ -278,6 +285,15 @@ rm -rf "$WALLPAPER_DIR" "$FONT_DIR" "$SOUND_DIR" "$LUNA_DIR" "$PICTURE_DIR" "$PR
 
 echo "Wallpapers -> $WALLPAPER_DIR"
 for w in "${WALLPAPERS[@]}"; do copy_wallpaper "$w"; done
+# XP's setup makes the CD's Bliss a bitmap, and Display Properties lists it with a bitmap's icon.
+if [[ -e "$WALLPAPER_DIR/Bliss.jpg" ]]; then
+  if python3 -I -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' \
+    "$WALLPAPER_DIR/Bliss.jpg" "$WALLPAPER_DIR/Bliss.bmp" 2>/dev/null; then
+    rm "$WALLPAPER_DIR/Bliss.jpg"
+  else
+    echo "  Bliss stays a .jpg: needs Pillow (run inside nix develop)"
+  fi
+fi
 
 echo "Fonts -> $FONT_DIR"
 for f in "${FONTS[@]}"; do copy_one "$f" "$FONT_DIR/$f"; done
@@ -715,6 +731,13 @@ else
   fi
   # The progress dialog of copying, moving, deleting and zipping files (shell/src/file_progress.rs): its
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
+  # The monitor of Display Properties' Desktop tab (shell/src/display_properties.rs).
+  themeui="$(find_file themeui.dll)"
+  if [[ -n "$themeui" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$themeui" 2 126 "$LUNA_DIR/display-monitor.png" --transparent FF00FF >/dev/null 2>&1; then
+    echo "  ok      display-monitor.png"
+  else
+    echo "  missing display-monitor.png"
+  fi
   shell32="$(find_file shell32.dll)"
   zipfldr="$(find_file zipfldr.dll)"
   # The Extraction Wizard's pictures (shell/src/extraction_wizard.rs). Its first page shows 305

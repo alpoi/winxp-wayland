@@ -687,20 +687,50 @@ popover.group-menu > contents {
   color: #fff;
 }
 
-/* Taskbar and Start Menu Properties (properties.rs) and Desktop Items (desktop_items.rs), whose
+/* Taskbar and Start Menu Properties (properties.rs), Display Properties
+   (display_properties.rs) and Desktop Items (desktop_items.rs), whose
    lists are XP's list views, white in a 1px border, in "MS Shell Dlg": Microsoft Sans Serif.
    Its group boxes' labels (group_box.rs) are XP's blue; its previews sit in a 1px sunken edge,
    the shadow's colour above and left, white below and right. */
-.taskbar-properties label, .desktop-items label, .desktop-items .list {
+.taskbar-properties label, .desktop-items label, .desktop-items .list,
+.display-properties label, .display-properties .list {
   font-family: "Microsoft Sans Serif";
 }
 .taskbar-properties .group-box > label, .desktop-items .group-box > label {
   color: #0046D5;
 }
-.desktop-items .view {
+.desktop-items .view, .display-properties box.view {
   padding: 1px;
   background: #FFFFFF;
   border: 1px solid #7F9DB9;
+}
+/* Its colour button (color_button.rs), which draws its palette, the edge too. */
+.color-button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+/* It draws its focus rectangle too, so what other buttons' is made of, the first ten (luna.css), is
+   out of sight. */
+.color-button:focus-visible {
+  background-position: -99px 0, -99px 0, -99px 0, -99px 0, -99px 0, -99px 0, -99px 0, -99px 0,
+    -99px 0, -99px 0, 0 0, 100% 0, 0 100%, 100% 100%, calc(100% - 8px) 0, 8px 0,
+    calc(100% - 8px) 100%, 8px 100%, 0 9px, 100% 9px, 8px 9px;
+  background-size: 1px 1px, 1px 1px, 1px 1px, 1px 1px, 1px 1px, 1px 1px, 1px 1px, 1px 1px, 1px 1px,
+    1px 1px, 8px 9px, 8px 9px, 8px 9px, 8px 9px, round(up, 50% - 8px, 1px) 9px,
+    round(down, 50% - 8px, 1px) 9px, round(up, 50% - 8px, 1px) 9px, round(down, 50% - 8px, 1px) 9px,
+    8px calc(100% - 18px), 8px calc(100% - 18px), calc(100% - 16px) calc(100% - 18px);
+}
+popover.color-palette {
+  background: none;
+  padding: 0;
+}
+popover.color-palette > contents {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 /* Files' Properties (file_properties.rs). */
 .file-properties.folder label, .file-properties.folder entry text {

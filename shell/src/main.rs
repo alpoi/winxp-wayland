@@ -7,16 +7,19 @@
 mod log;
 
 mod all_programs;
+mod background;
 mod balloon;
 mod browse;
 mod change_icon;
 mod clock;
+mod color_button;
 mod columns;
 mod desktop;
 mod desktop_grid;
 mod desktop_icon;
 mod desktop_items;
 mod dialogs;
+mod display_properties;
 mod extraction_wizard;
 mod file_clipboard;
 mod file_ops;

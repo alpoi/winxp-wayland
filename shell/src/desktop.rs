@@ -21,7 +21,6 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -30,12 +29,13 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+use crate::background::{self, Background};
 use crate::balloon::Balloon;
 use crate::desktop_grid::{self, Cell, Grid, Insert, Place};
 use crate::desktop_icon::{
-    self, CELL_HEIGHT, CELL_WIDTH, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
+    self, CELL_HEIGHT, CELL_WIDTH, Ground, ICON_SIZE, ICON_X, ICON_Y, Label, Look, Placed, Rect,
 };
-use crate::desktop_items;
+use crate::display_properties;
 use crate::extraction_wizard;
 use crate::file_clipboard;
 use crate::file_ops::{self, Job};
@@ -71,8 +71,6 @@ const DRAG_SOLID: i32 = 200;
 const DRAG_SIZE: i32 = 300;
 /// from this much of that opacity, as fitted to its screen.
 const DRAG_FADE: f64 = 0.7;
-/// The desktop's colour where there is no wallpaper: XP's default.
-const BACKGROUND: [u8; 3] = [0x3a, 0x6e, 0xa5];
 
 /// What a file's name can't hold, and what XP says of it, in a balloon as they're typed.
 pub const CANNOT_CONTAIN: &str =
@@ -212,7 +210,9 @@ struct State {
     /// What letting go of a selected icon does to the selection, unless it was dragged.
     pending: Option<Pending>,
     band: Option<Band>,
-    /// The wallpaper as the desktop shows it, at its size.
+    background: Background,
+    /// Its picture, and the whole of it as the desktop shows it, at its size.
+    picture: Option<Pixbuf>,
     wallpaper: Option<cairo::ImageSurface>,
     /// The cells that fit, once the desktop has its size.
     grid: Option<Grid>,
@@ -278,6 +278,15 @@ impl State {
         (self.pixbufs[i].as_ref(), arrow)
     }
 
+    /// Draw the wallpaper anew, `size` from the screen's top-left corner (the taskbar is below it).
+    fn paint_wallpaper(&mut self, on: &impl IsA<gtk::Widget>, size: (i32, i32)) {
+        let screen = background::screen(on).unwrap_or(size);
+        self.wallpaper = (self.background)
+            .paint(self.picture.as_ref(), size, screen)
+            .inspect_err(|e| log!("cannot draw the wallpaper: {e}"))
+            .ok();
+    }
+
     /// How icon `i` is drawn: `active` when the desktop has the focus.
     fn look(&self, i: usize, active: bool) -> Look {
         let look = if active && self.selected.contains(&i) {
@@ -295,6 +304,10 @@ impl State {
                 .file
                 .as_ref()
                 .is_some_and(|f| self.cut.contains(f.uri().as_str())),
+            ground: match self.picture {
+                Some(_) => Ground::Picture,
+                None => Ground::of(self.background.color),
+            },
             ..look
         }
     }
@@ -406,20 +419,18 @@ pub fn build(app: &gtk::Application) {
             }
         }
     });
-    let image = wallpaper_file().and_then(|path| {
-        Pixbuf::from_file(&path)
-            .inspect_err(|e| log!("cannot load {}: {e}", path.display()))
-            .ok()
-    });
+    {
+        let mut s = state.borrow_mut();
+        s.background = Background::kept();
+        s.picture = s.background.load();
+    }
     area.connect_resize({
         let state = state.clone();
         let window = window.clone();
         move |area, width, height| {
             let mut s = state.borrow_mut();
             s.grid = Some(Grid::new(width, height));
-            s.wallpaper = wallpaper(&window, image.as_ref(), width, height)
-                .inspect_err(|e| log!("cannot draw the wallpaper: {e}"))
-                .ok();
+            s.paint_wallpaper(&window, (width, height));
             arrange(area, &mut s);
         }
     });
@@ -678,7 +689,7 @@ fn draw(
     match &state.wallpaper {
         Some(wallpaper) => cr.set_source_surface(wallpaper, 0.0, 0.0)?,
         None => {
-            let [r, g, b] = BACKGROUND.map(|c| f64::from(c) / 255.0);
+            let [r, g, b] = state.background.color.map(|c| f64::from(c) / 255.0);
             cr.set_source_rgb(r, g, b);
         }
     }
@@ -708,50 +719,19 @@ fn draw(
     Ok(())
 }
 
-/// The wallpaper: Bliss if it was extracted (.bmp from an installed XP, .jpg from the CD), from
-/// the first data folder that has it.
-fn wallpaper_file() -> Option<PathBuf> {
-    glib::system_data_dirs().iter().find_map(|dir| {
-        ["Bliss.bmp", "Bliss.jpg"]
-            .iter()
-            .map(|name| dir.join("winxp/wallpaper").join(name))
-            .find(|path| path.is_file())
-    })
-}
-
-/// The wallpaper as the desktop shows it, `width` by `height` from the screen's top-left corner
-/// (the taskbar is below it): scaled to cover the whole screen, centred, or XP's blue.
-fn wallpaper(
-    window: &gtk::ApplicationWindow,
-    image: Option<&Pixbuf>,
-    width: i32,
-    height: i32,
-) -> Result<cairo::ImageSurface, cairo::Error> {
-    let surface = cairo::ImageSurface::create(cairo::Format::Rgb24, width, height)?;
-    let cr = cairo::Context::new(&surface)?;
-    let [r, g, b] = BACKGROUND.map(|c| f64::from(c) / 255.0);
-    cr.set_source_rgb(r, g, b);
-    cr.paint()?;
-    let Some(image) = image else {
-        return Ok(surface);
+/// Display Properties changed the background.
+pub fn show_background() {
+    let Some((Some(area), state)) = DESKTOP.with_borrow(|d| {
+        d.as_ref()
+            .map(|(area, state)| (area.upgrade(), state.clone()))
+    }) else {
+        return;
     };
-    let screen = window
-        .surface()
-        .and_then(|s| s.display().monitor_at_surface(&s))
-        .map_or((width, height), |m| {
-            (m.geometry().width(), m.geometry().height())
-        });
-    let (iw, ih) = (f64::from(image.width()), f64::from(image.height()));
-    let scale = (f64::from(screen.0) / iw).max(f64::from(screen.1) / ih);
-    cr.translate(
-        ((f64::from(screen.0) - iw * scale) / 2.0).round(),
-        ((f64::from(screen.1) - ih * scale) / 2.0).round(),
-    );
-    cr.scale(scale, scale);
-    cr.set_source_pixbuf(image, 0.0, 0.0);
-    cr.paint()?;
-    drop(cr);
-    Ok(surface)
+    let mut s = state.borrow_mut();
+    s.background = Background::kept();
+    s.picture = s.background.load();
+    s.paint_wallpaper(&area, (area.width(), area.height()));
+    area.queue_draw();
 }
 
 /// The box icons are renamed in, XP's Edit: hidden until an icon is renamed. Enter renames it,
@@ -1285,7 +1265,7 @@ fn desktop_menu(
             Box::new(move || {
                 let window = area.root().and_downcast::<gtk::Window>();
                 if let Some(app) = window.and_then(|w| w.application()) {
-                    desktop_items::open(&app);
+                    display_properties::open(&app);
                 }
             })
         }),

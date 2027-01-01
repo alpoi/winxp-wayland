@@ -98,6 +98,11 @@ pub fn start_group() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("start-group.png")).ok()
 }
 
+/// The monitor Display Properties shows the background on, from themeui.dll.
+pub fn display_monitor() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("display-monitor.png")).ok()
+}
+
 /// One of Taskbar and Start Menu Properties' previews, from explorer.exe.
 pub fn properties_preview(name: &str) -> Option<PathBuf> {
     dir()

@@ -9,9 +9,13 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 ### run-dialog
 
 - **check** The open drop-down list (GTK's popover).
-- **check** The Browse dialog (GTK's, not XP's).
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
+
+### open-dialog
+
+- **build** XP's Open dialog, as the Browse... of Run, Open With, Change Icon and Display Properties opens it: ours is GTK's, from the desktop portal.
+- **fix** Until then, what's behind shows through GTK's: its bars and side pane have no background, with their text white.
 
 ### turn-off-fade
 

@@ -1,0 +1,10 @@
+# Color's palette, its eighth colour pointed at.
+include display-desktop
+both click 365 401
+sleep 0.6
+both move 420 460
+both move 411 449
+sleep 0.5
+diff palette 326 410 102 154
+undo both key esc
+undo sleep 0.4

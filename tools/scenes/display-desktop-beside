@@ -1,0 +1,9 @@
+# The list clicked beside its names: none is selected, and the background stays.
+include display-desktop
+both click 200 340
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137
+diff buttons 175 449 245 27

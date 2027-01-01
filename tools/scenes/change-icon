@@ -2,15 +2,15 @@
 # right of the first that show. The file's path differs, so it's emptied: XP reads a new file only
 # once the list gets the focus.
 include desktop-items
-both click 339 236
+both click 339 281
 sleep 0.3
-both click 264 326
+both click 264 371
 sleep 1
 both key delete
 both move 700 500
 sleep 0.4
-diff top 117 181 290 74
-diff list 128 257 268 199
-diff buttons 233 466 170 35
+diff top 117 226 290 74
+diff list 128 302 268 199
+diff buttons 233 511 170 35
 undo both key esc
 undo sleep 0.5

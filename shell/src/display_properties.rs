@@ -1,0 +1,700 @@
+//! XP's Display Properties (desk.cpl's), from the desktop's menu: its Desktop tab, which sets the
+//! background (background.rs) and opens Desktop Items (desktop_items.rs). Its other tabs are
+//! still to come, so empty, and it opens on this one, where XP's opens on Themes.
+//!
+//! Laid out as XP's, each control at its place and size in the 398x423 client area (`xp.sh probe
+//! windows`, scenes `display-desktop*`), in "MS Shell Dlg", which GDI gives as Microsoft Sans
+//! Serif. The tab control is 386x380 at 6,7, its pages 378x354 at 10,29. The list is a list view
+//! of one column, drawn here, and does as it was seen to in XP:
+//!
+//! - A picture chosen gets its own position (`Position::of`), whatever was chosen for another.
+//!   Without one, the position is disabled, but stays.
+//! - A click beside the names leaves none selected, and the background as it was.
+//! - Anything chosen enables Apply, even what was there already.
+
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::time::Instant;
+
+use gtk::gdk_pixbuf::Pixbuf;
+use gtk::prelude::*;
+use gtk::{cairo, gdk, gio, glib};
+
+use crate::background::{self, Background, PREVIEW, Position};
+use crate::browse::{COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, scrolled_to, search, set_color};
+use crate::color_button::ColorButton;
+use crate::desktop::{self, file_icon, pixbuf, themed};
+use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::{desktop_items, dialogs, luna, message_box, notifications};
+
+/// The list's inside, beside its scroll bar.
+const VIEW: (i32, i32) = (251, 110);
+const ROW: i32 = 17;
+const ICON_X: i32 = 4;
+const LABEL_X: i32 = 20;
+const TEXT: (i32, i32) = (2, 2);
+const AROUND_TEXT: i32 = 8;
+/// The monitor on the page, and its screen in it.
+const MONITOR: (i32, i32) = (96, 16);
+const SCREEN: (i32, i32) = (16, 17);
+
+thread_local! {
+    /// The open dialog, which its window holds.
+    static OPEN: RefCell<Weak<Dialog>> = RefCell::default();
+}
+
+struct Dialog {
+    window: gtk::ApplicationWindow,
+    apply: gtk::Button,
+    monitor: gtk::DrawingArea,
+    list: Rc<List>,
+    position: gtk::DropDown,
+    position_label: gtk::Label,
+    /// What it shows, and its picture.
+    shown: RefCell<Background>,
+    picture: RefCell<Option<Pixbuf>>,
+    /// What Desktop Items' OK left for this one's: XP's own icons to show or not, by their keys.
+    icons: RefCell<Vec<(&'static str, bool)>>,
+    /// Whether the position is being set for a picture, not by the user.
+    setting: Cell<bool>,
+}
+
+/// Open the dialog, or bring it forward if it's open.
+pub fn open(app: &gtk::Application) {
+    if let Some(dialog) = OPEN.with_borrow(Weak::upgrade) {
+        dialog.window.present();
+        return;
+    }
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Display Properties")
+        .resizable(false)
+        .build();
+    window.add_css_class("display-properties");
+    let keyboard = message_box::by_keyboard();
+    dialogs::keep_access_keys(&window, keyboard);
+    dialogs::keep_focus(&window, keyboard);
+    message_box::follow_input(&window);
+
+    let fixed = gtk::Fixed::new();
+    fixed.set_size_request(398, 423);
+    let notebook = gtk::Notebook::new();
+    notebook.set_size_request(386, 380);
+    fixed.put(&notebook, 6.0, 7.0);
+    let ok = button(&fixed, "OK", 155, 393, 75);
+    let cancel = button(&fixed, "Cancel", 236, 393, 75);
+    let apply = button(&fixed, "_Apply", 317, 393, 75);
+    apply.set_sensitive(false);
+
+    let desktop = page();
+    let dialog = desktop_page(&desktop, window.clone(), apply);
+    for (page, title, width) in [
+        // XP's tabs are at least 42px wide, 6px of it before the title.
+        (page(), "Themes", 30),
+        (desktop, "Desktop", 30),
+        (page(), "Screen Saver", 30),
+        (page(), "Appearance", 30),
+        // XP's ends in a space.
+        (page(), "Settings", 42),
+    ] {
+        let label = gtk::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .width_request(width)
+            .build();
+        notebook.append_page(&page, Some(&label));
+    }
+
+    let weak = Rc::downgrade(&dialog);
+    dialog.apply.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.apply();
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    ok.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.apply();
+            dialog.window.close();
+        }
+    });
+    let weak = window.downgrade();
+    cancel.connect_clicked(move |_| {
+        if let Some(window) = weak.upgrade() {
+            window.close();
+        }
+    });
+    dialogs::close_on_escape(&window);
+
+    window.set_child(Some(&fixed));
+    window.set_default_widget(Some(&ok));
+    notebook.set_current_page(Some(1));
+    dialog.list.area.grab_focus();
+    OPEN.set(Rc::downgrade(&dialog));
+    window.connect_close_request({
+        let dialog = Cell::new(Some(dialog));
+        move |_| {
+            dialog.take();
+            glib::Propagation::Proceed
+        }
+    });
+    window.present();
+    // labwc places it by its ID (compositor/labwc/rc.xml).
+    if let Some(toplevel) = window
+        .surface()
+        .and_downcast::<gdk4_wayland::WaylandToplevel>()
+    {
+        toplevel.set_application_id("winxp-display-properties");
+    }
+}
+
+/// A page's controls are placed on it as XP's are on its page, from the page's corner.
+fn page() -> gtk::Fixed {
+    let page = gtk::Fixed::new();
+    page.set_size_request(378, 354);
+    page
+}
+
+fn button(on: &gtk::Fixed, label: &str, x: i32, y: i32, width: i32) -> gtk::Button {
+    let button = gtk::Button::with_mnemonic(label);
+    button.set_size_request(width, 23);
+    on.put(&button, x.into(), y.into());
+    button
+}
+
+fn label(on: &gtk::Fixed, text: &str, x: i32, y: i32, of: &impl IsA<gtk::Widget>) -> gtk::Label {
+    let label = gtk::Label::with_mnemonic(text);
+    label.set_mnemonic_widget(Some(of));
+    on.put(&label, x.into(), y.into());
+    label
+}
+
+/// Lay the Desktop tab out on its page.
+fn desktop_page(
+    page: &gtk::Fixed,
+    window: gtk::ApplicationWindow,
+    apply: gtk::Button,
+) -> Rc<Dialog> {
+    let shown = Background::kept();
+    if let Some(picture) = luna::display_monitor() {
+        let picture = gtk::Picture::for_paintable(&picture);
+        picture.set_can_shrink(false);
+        // Keeping its shape, GTK would make it a pixel wider: it rounds the width up.
+        picture.set_content_fit(gtk::ContentFit::Fill);
+        page.put(&picture, MONITOR.0.into(), MONITOR.1.into());
+    }
+    let monitor = gtk::DrawingArea::builder()
+        .content_width(PREVIEW.0)
+        .content_height(PREVIEW.1)
+        .build();
+    let (x, y) = (MONITOR.0 + SCREEN.0, MONITOR.1 + SCREEN.1);
+    page.put(&monitor, x.into(), y.into());
+
+    let list = List::new(shown.picture.clone());
+    label(page, "Bac_kground:", 11, 187, &list.area);
+    page.put(&list.view(), 11.0, 206.0);
+    let browse = button(page, "_Browse...", 293, 206, 75);
+    let position = gtk::DropDown::from_strings(&Position::ALL.map(|(_, name)| name));
+    position.set_size_request(75, 21);
+    notifications::without_scroll_bar(&position);
+    dialogs::combo_keys(&position);
+    let position_label = label(page, "_Position:", 293, 241, &position);
+    page.put(&position, 293.0, 257.0);
+    let color = ColorButton::new(shown.color);
+    label(page, "_Color:", 293, 288, &color.button);
+    page.put(&color.button, 293.0, 304.0);
+    let customize = button(page, "Customize _Desktop...", 11, 325, 135);
+
+    let dialog = Rc::new(Dialog {
+        window,
+        apply,
+        monitor,
+        list,
+        position,
+        position_label,
+        picture: RefCell::new(shown.load()),
+        shown: RefCell::new(shown),
+        icons: RefCell::default(),
+        setting: Cell::new(false),
+    });
+    dialog.show_position();
+
+    let weak = Rc::downgrade(&dialog);
+    dialog.monitor.set_draw_func(move |area, cr, _, _| {
+        if let Some(dialog) = weak.upgrade()
+            && let Err(e) = dialog.draw_screen(area, cr)
+        {
+            log!("cannot draw the background's preview: {e}");
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    dialog.list.connect(move |picture| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.choose(picture);
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    dialog.position.connect_selected_notify(move |position| {
+        let chosen = Position::ALL.get(position.selected() as usize);
+        if let (Some(dialog), Some((position, _))) = (weak.upgrade(), chosen)
+            && !dialog.setting.get()
+        {
+            dialog.shown.borrow_mut().position = *position;
+            dialog.changed();
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    // It holds itself, by its button, as long as that's there.
+    color.connect_chosen(move |color| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.shown.borrow_mut().color = color;
+            dialog.changed();
+        }
+    });
+    let held = RefCell::new(Some(color.clone()));
+    color.button.connect_destroy(move |_| {
+        held.take();
+    });
+    let weak = Rc::downgrade(&dialog);
+    browse.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.browse();
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    customize.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.customize();
+        }
+    });
+    dialog
+}
+
+impl Dialog {
+    /// Show what's been chosen, for Apply to keep.
+    fn changed(&self) {
+        self.monitor.queue_draw();
+        self.apply.set_sensitive(true);
+    }
+
+    /// A picture, or none, was chosen from the list.
+    fn choose(&self, picture: Option<PathBuf>) {
+        {
+            let mut shown = self.shown.borrow_mut();
+            shown.picture = picture;
+            let loaded = shown.load();
+            if let Some(loaded) = &loaded {
+                shown.position = Position::of(loaded);
+            }
+            self.picture.replace(loaded);
+        }
+        self.show_position();
+        self.changed();
+    }
+
+    fn show_position(&self) {
+        let shown = self.shown.borrow();
+        let at = Position::ALL.iter().position(|(p, _)| *p == shown.position);
+        self.setting.set(true);
+        self.position.set_selected(at.unwrap_or(0) as u32);
+        self.setting.set(false);
+        let any = shown.picture.is_some();
+        self.position.set_sensitive(any);
+        self.position_label.set_sensitive(any);
+    }
+
+    fn apply(&self) {
+        if !self.apply.is_sensitive() {
+            return;
+        }
+        self.shown.borrow().keep();
+        desktop::show_background();
+        let icons = self.icons.take();
+        if !icons.is_empty() {
+            desktop::show_own(&icons);
+        }
+        self.apply.set_sensitive(false);
+    }
+
+    fn draw_screen(
+        &self,
+        area: &gtk::DrawingArea,
+        cr: &cairo::Context,
+    ) -> Result<(), cairo::Error> {
+        let screen = background::screen(area).unwrap_or((800, 600));
+        let picture = self.picture.borrow();
+        let preview = self.shown.borrow().preview(picture.as_ref(), screen)?;
+        cr.set_source_surface(&preview, 0.0, 0.0)?;
+        cr.paint()
+    }
+
+    /// Have the picture chosen in a dialog, and put it in the list.
+    fn browse(self: &Rc<Self>) {
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Background Files"));
+        for suffix in background::SUFFIXES {
+            filter.add_suffix(suffix);
+        }
+        filters.append(&filter);
+        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
+        let dialog = gtk::FileDialog::builder()
+            .title("Browse")
+            .accept_label("Open")
+            .filters(&filters)
+            .build();
+        if let Some(pictures) = pictures {
+            dialog.set_initial_folder(Some(&gio::File::for_path(pictures)));
+        }
+        let weak = Rc::downgrade(self);
+        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |file| {
+            let path = file.ok().and_then(|file| file.path());
+            if let (Some(path), Some(dialog)) = (path, weak.upgrade()) {
+                dialog.list.add(path);
+            }
+        });
+    }
+
+    fn customize(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let icons = self.icons.borrow().clone();
+        desktop_items::open(self.window.upcast_ref(), &icons, move |icons| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.icons.replace(icons);
+                dialog.apply.set_sensitive(true);
+            }
+        });
+    }
+}
+
+struct Listed {
+    /// None for no picture.
+    picture: Option<PathBuf>,
+    name: String,
+    icon: Option<Pixbuf>,
+}
+
+impl Listed {
+    fn new(theme: &gtk::IconTheme, picture: Option<PathBuf>) -> Self {
+        let (name, icon) = match &picture {
+            Some(path) => {
+                let (kind, _) = gio::content_type_guess(Some(path), None::<&[u8]>);
+                let icon = file_icon(gio::content_type_get_icon(&kind));
+                (background::name(path), icon)
+            }
+            None => ("(None)".to_owned(), themed("winxp-no-picture")),
+        };
+        Self {
+            icon: pixbuf(theme, &icon, 16),
+            picture,
+            name,
+        }
+    }
+}
+
+type Chosen = Box<dyn Fn(Option<PathBuf>)>;
+
+/// The list of backgrounds.
+struct List {
+    area: gtk::DrawingArea,
+    /// In rows.
+    down: gtk::Adjustment,
+    rows: RefCell<Vec<Listed>>,
+    /// The row with the focus, and whether it's selected.
+    focused: Cell<usize>,
+    selected: Cell<bool>,
+    /// What was typed to search, and when.
+    typed: RefCell<(String, Option<Instant>)>,
+    chosen: RefCell<Option<Chosen>>,
+}
+
+impl List {
+    /// The list, `picture` selected in it.
+    fn new(picture: Option<PathBuf>) -> Rc<Self> {
+        let area = gtk::DrawingArea::builder()
+            .css_classes(["list"])
+            .focusable(true)
+            .content_width(VIEW.0)
+            .content_height(VIEW.1)
+            .build();
+        let theme = gtk::IconTheme::for_display(&area.display());
+        let mut pictures = background::pictures();
+        if let Some(picture) = &picture
+            && !pictures.contains(picture)
+        {
+            pictures.insert(place(&pictures, picture), picture.clone());
+        }
+        let rows: Vec<Listed> = std::iter::once(None)
+            .chain(pictures.into_iter().map(Some))
+            .map(|picture| Listed::new(&theme, picture))
+            .collect();
+        let focused = rows.iter().position(|row| row.picture == picture);
+        let list = Rc::new(Self {
+            area,
+            down: gtk::Adjustment::default(),
+            rows: RefCell::new(rows),
+            focused: Cell::new(focused.unwrap_or(0)),
+            selected: Cell::new(true),
+            typed: RefCell::default(),
+            chosen: RefCell::default(),
+        });
+        list.fit();
+        list.bring_in();
+        list
+    }
+
+    /// It in its edge, with its scroll bar.
+    fn view(&self) -> gtk::Box {
+        let view = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        view.add_css_class("view");
+        view.set_overflow(gtk::Overflow::Hidden);
+        view.append(&self.area);
+        let bar = gtk::Scrollbar::new(gtk::Orientation::Vertical, Some(&self.down));
+        view.append(&bar);
+        view
+    }
+
+    fn fit(&self) {
+        let (rows, page) = (self.rows.borrow().len() as i32, VIEW.1 / ROW);
+        let (upper, page) = (f64::from(rows), f64::from(page.min(rows)));
+        (self.down).configure(self.down.value(), 0.0, upper, 1.0, page, page);
+    }
+
+    fn bring_in(&self) {
+        let (top, page) = (self.down.value() as i32, self.down.page_size() as i32);
+        let row = self.focused.get() as i32;
+        self.down
+            .set_value(scrolled_to(top, page.max(1), row, row).into());
+    }
+
+    /// Put a picture in the list, if it isn't there, and choose it.
+    fn add(&self, picture: PathBuf) {
+        let at = {
+            let mut rows = self.rows.borrow_mut();
+            let there = (rows.iter()).position(|row| row.picture.as_ref() == Some(&picture));
+            there.unwrap_or_else(|| {
+                let pictures: Vec<PathBuf> =
+                    rows.iter().filter_map(|row| row.picture.clone()).collect();
+                let at = 1 + place(&pictures, &picture);
+                let theme = gtk::IconTheme::for_display(&self.area.display());
+                rows.insert(at, Listed::new(&theme, Some(picture)));
+                at
+            })
+        };
+        self.fit();
+        self.select(at);
+    }
+
+    fn select(&self, row: usize) {
+        self.focused.set(row);
+        self.selected.set(true);
+        self.bring_in();
+        self.area.queue_draw();
+        let picture = self.rows.borrow()[row].picture.clone();
+        if let Some(chosen) = &*self.chosen.borrow() {
+            chosen(picture);
+        }
+    }
+
+    fn connect(self: &Rc<Self>, chosen: impl Fn(Option<PathBuf>) + 'static) {
+        self.chosen.replace(Some(Box::new(chosen)));
+        let weak = Rc::downgrade(self);
+        self.area.set_draw_func(move |area, cr, _, _| {
+            if let Some(list) = weak.upgrade()
+                && let Err(e) = list.draw(area, cr)
+            {
+                log!("cannot draw the backgrounds: {e}");
+            }
+        });
+        self.area.connect_has_focus_notify(|area| area.queue_draw());
+        let area = self.area.downgrade();
+        self.down.connect_value_changed(move |down| {
+            let whole = down.value().round();
+            if whole != down.value() {
+                down.set_value(whole);
+            } else if let Some(area) = area.upgrade() {
+                area.queue_draw();
+            }
+        });
+
+        let press = gtk::GestureClick::new();
+        let weak = Rc::downgrade(self);
+        press.connect_pressed(move |_, _, x, y| {
+            if let Some(list) = weak.upgrade() {
+                list.area.grab_focus();
+                match list.at(x as i32, y as i32) {
+                    Some(row) if list.selected.get() && row == list.focused.get() => {}
+                    Some(row) => list.select(row),
+                    None => list.selected.set(false),
+                }
+                list.area.queue_draw();
+            }
+        });
+        self.area.add_controller(press);
+
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let down = self.down.clone();
+        scroll.connect_scroll(move |_, _, notches| {
+            down.set_value(down.value() + (notches * 3.0).round());
+            glib::Propagation::Stop
+        });
+        self.area.add_controller(scroll);
+
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, mods| match weak.upgrade() {
+            Some(list) if !mods.intersects(COMMAND) => list.key(key),
+            _ => glib::Propagation::Proceed,
+        });
+        self.area.add_controller(keys);
+    }
+
+    fn key(&self, key: gdk::Key) -> glib::Propagation {
+        use gdk::Key;
+        let (at, last) = (self.focused.get(), self.rows.borrow().len() - 1);
+        let (top, page) = (self.down.value() as usize, self.down.page_size() as usize);
+        let to = match key {
+            Key::Up | Key::KP_Up => at.saturating_sub(1),
+            Key::Down | Key::KP_Down => at + 1,
+            // To the view's end first, then by a view.
+            Key::Page_Up | Key::KP_Page_Up if at > top => top,
+            Key::Page_Up | Key::KP_Page_Up => at.saturating_sub(page - 1),
+            Key::Page_Down | Key::KP_Page_Down if at < top + page - 1 => top + page - 1,
+            Key::Page_Down | Key::KP_Page_Down => at + page - 1,
+            Key::Home | Key::KP_Home => 0,
+            Key::End | Key::KP_End => last,
+            _ => match key.to_unicode().filter(|c| !c.is_control()) {
+                Some(c) => match self.search(c) {
+                    Some(row) => row,
+                    None => return glib::Propagation::Stop,
+                },
+                None => return glib::Propagation::Proceed,
+            },
+        };
+        let to = to.min(last);
+        if to != at || !self.selected.get() {
+            self.select(to);
+        }
+        glib::Propagation::Stop
+    }
+
+    /// The row whose name begins with what's typed: the next one, or with more of its name typed,
+    /// perhaps the same.
+    fn search(&self, c: char) -> Option<usize> {
+        let mut typed = self.typed.borrow_mut();
+        let (text, when) = &mut *typed;
+        if when.is_none_or(|when| when.elapsed() > SEARCH_TIME) {
+            text.clear();
+        }
+        let from = self.focused.get() + usize::from(text.is_empty());
+        text.push(c);
+        *when = Some(Instant::now());
+        let rows = self.rows.borrow();
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        search(&names, from.min(names.len()), text)
+    }
+
+    /// A row's label, where it is in the list.
+    fn label(&self, row: usize) -> Rect {
+        let rows = self.rows.borrow();
+        let layout = self.area.create_pango_layout(Some(&rows[row].name));
+        Rect {
+            x: LABEL_X,
+            y: (row as i32 - self.down.value() as i32) * ROW,
+            width: layout.pixel_size().0 + AROUND_TEXT,
+            height: ROW,
+        }
+    }
+
+    /// The row whose icon or label is at a point.
+    fn at(&self, x: i32, y: i32) -> Option<usize> {
+        let row = self.down.value() as usize + (y.max(0) / ROW) as usize;
+        if row >= self.rows.borrow().len() {
+            return None;
+        }
+        let label = self.label(row);
+        (ICON_X..label.x + label.width).contains(&x).then_some(row)
+    }
+
+    fn draw(&self, area: &gtk::DrawingArea, cr: &cairo::Context) -> Result<(), cairo::Error> {
+        set_color(cr, WHITE);
+        cr.paint()?;
+        let window = area.root().and_downcast::<gtk::Window>();
+        let active = area.has_focus() && window.as_ref().is_some_and(|w| w.is_active());
+        let cues = window.is_some_and(|w| w.gets_focus_visible());
+        let rows = self.rows.borrow();
+        let shown = (VIEW.1 / ROW + 1) as usize;
+        for (i, row) in rows
+            .iter()
+            .enumerate()
+            .skip(self.down.value() as usize)
+            .take(shown)
+        {
+            let label = self.label(i);
+            let selected = self.selected.get() && i == self.focused.get();
+            if let Some(icon) = &row.icon {
+                let look = if selected {
+                    Look::SELECTED
+                } else {
+                    Look::NORMAL
+                };
+                let icon = icon_surface(icon, look)?;
+                cr.set_source_surface(&icon, ICON_X.into(), label.y.into())?;
+                cr.paint()?;
+            }
+            if selected {
+                set_color(cr, if active { HIGHLIGHT } else { FACE });
+                cr.rectangle(
+                    label.x.into(),
+                    label.y.into(),
+                    label.width.into(),
+                    label.height.into(),
+                );
+                cr.fill()?;
+            }
+            set_color(cr, if selected && active { WHITE } else { 0 });
+            cr.move_to((label.x + TEXT.0).into(), (label.y + TEXT.1).into());
+            let layout = area.create_pango_layout(Some(&row.name));
+            pangocairo::functions::show_layout(cr, &layout);
+            if active && cues && i == self.focused.get() {
+                focus_rect(cr, label)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where a picture goes among others, by name.
+fn place(pictures: &[PathBuf], picture: &std::path::Path) -> usize {
+    let name = |path: &std::path::Path| background::name(path).to_lowercase();
+    pictures.partition_point(|p| name(p) < name(picture))
+}
+
+/// For `winxp-shell --tree`: the backgrounds, if `widget` is their list, as `xp.sh probe items`
+/// gives them.
+pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
+    let dialog = OPEN.with_borrow(Weak::upgrade);
+    let Some(list) = dialog.map(|d| d.list.clone()) else {
+        return Vec::new();
+    };
+    if list.area.upcast_ref::<gtk::Widget>() != widget {
+        return Vec::new();
+    }
+    let rows = list.rows.borrow();
+    (0..rows.len())
+        .map(|i| {
+            let label = list.label(i);
+            let selected = list.selected.get() && i == list.focused.get();
+            format!(
+                "{i} label {},{} {}x{}{} \"{}\"",
+                origin.0 as i32 + label.x,
+                origin.1 as i32 + label.y,
+                label.width,
+                label.height,
+                if selected { " selected" } else { "" },
+                rows[i].name
+            )
+        })
+        .collect()
+}

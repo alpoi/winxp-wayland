@@ -1,0 +1,13 @@
+# A pattern in the middle of the screen, chosen from Position's list, which has the focus then.
+include display-desktop
+both click 90 389
+sleep 0.4
+both click 365 354
+sleep 0.5
+both click 345 373
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137
+diff side 326 290 80 125

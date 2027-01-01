@@ -1,10 +1,10 @@
 # Desktop Items' list, clicked below the pictures: the focus stays, but nothing is selected.
 include desktop-items
-both click 189 236
+both click 189 281
 sleep 0.4
 both key left
-both click 164 281
+both click 164 326
 both move 700 500
 sleep 0.4
-diff list 75 218 329 91
+diff list 75 263 329 91
 undo both key home

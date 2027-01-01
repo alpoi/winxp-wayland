@@ -1,6 +1,6 @@
-//! XP's Desktop Items, the dialog of Display Properties' Customize Desktop: which of XP's own icons
-//! the desktop shows (own_names.rs), and their pictures. OK shows them at once, where XP waits for
-//! Display Properties'. The Desktop Cleanup Wizard is still to come, so disabled, and so is the Web
+//! XP's Desktop Items, the dialog of Display Properties' Customize Desktop (display_properties.rs):
+//! which of XP's own icons the desktop shows (own_names.rs), and their pictures. OK changes the
+//! pictures at once, but leaves the icons to Display Properties' OK. The Desktop Cleanup Wizard is still to come, so disabled, and so is the Web
 //! tab: we have no web pages on the desktop.
 //!
 //! Laid out as XP's, each control at its place and size in the 371x423 client area (`xp.sh probe
@@ -20,7 +20,7 @@ use gtk::{cairo, gdk, glib};
 
 use crate::browse::{COMMAND, WHITE, search, set_color};
 use crate::desktop::{self, pixbuf};
-use crate::desktop_icon::{CELL_WIDTH, ICON_SIZE, Label, Look, Placed, focus_rect};
+use crate::desktop_icon::{CELL_WIDTH, Ground, ICON_SIZE, Label, Look, Placed, focus_rect};
 use crate::dialogs::{check_box, close_on_escape, keep_access_keys};
 use crate::group_box::GroupBox;
 use crate::own_icons::{self, Picked};
@@ -36,35 +36,34 @@ const VIEW: (i32, i32) = (325, 70);
 const STEP: f64 = 37.0;
 
 thread_local! {
-    static OPEN: glib::WeakRef<gtk::ApplicationWindow> = glib::WeakRef::new();
     /// The open dialog's list, for `tree_items`.
     static LIST: RefCell<Weak<Pictures>> = RefCell::default();
 }
 
-/// Open the dialog, or bring it forward if it's open.
-pub fn open(app: &gtk::Application) {
-    if let Some(window) = OPEN.with(glib::WeakRef::upgrade) {
-        window.present();
-        return;
-    }
+/// Open the dialog for `owner`. `shown` are changes of its last OK not applied yet: which icons to
+/// show, by their keys. `accepted` gets all three at its OK.
+pub fn open(
+    owner: &gtk::Window,
+    shown: &[(&'static str, bool)],
+    accepted: impl Fn(Vec<(&'static str, bool)>) + 'static,
+) {
     let window = gtk::ApplicationWindow::builder()
-        .application(app)
         .title("Desktop Items")
         .resizable(false)
         .build();
+    window.set_application(owner.application().as_ref());
     window.add_css_class("desktop-items");
     let keyboard = message_box::by_keyboard();
     keep_access_keys(&window, keyboard);
     window.set_focus_visible(keyboard);
     message_box::follow_input(&window);
-    OPEN.with(|open| open.set(Some(&window)));
 
     let fixed = gtk::Fixed::new();
     fixed.set_size_request(371, 423);
     let notebook = gtk::Notebook::new();
     notebook.set_size_request(359, 380);
     fixed.put(&notebook, 6.0, 7.0);
-    let (general, icons, pictures) = general_page();
+    let (general, icons, pictures) = general_page(shown);
     for (page, title) in [(general, "General"), (web_page(), "Web")] {
         // XP's tabs are at least 42px wide, 6px of it before the title.
         let label = gtk::Label::builder()
@@ -94,13 +93,7 @@ pub fn open(app: &gtk::Application) {
                 own_icons::pick(&changes);
                 desktop::show_pictures();
             }
-            let changed: Vec<_> = (icons.iter())
-                .map(|(key, check)| (*key, check.is_active()))
-                .filter(|&(key, on)| own_names::shown(key) != on)
-                .collect();
-            if !changed.is_empty() {
-                desktop::show_own(&changed);
-            }
+            accepted(icons.iter().map(|(k, c)| (*k, c.is_active())).collect());
             close();
         }
     });
@@ -110,7 +103,23 @@ pub fn open(app: &gtk::Application) {
     window.set_child(Some(&fixed));
     window.set_default_widget(Some(&ok));
     first.grab_focus();
+    window.connect_unmap({
+        let owner = owner.downgrade();
+        move |_| {
+            if let Some(owner) = owner.upgrade() {
+                message_box::give_keyboard(&owner);
+            }
+        }
+    });
+    message_box::over(window.upcast_ref(), owner);
     window.present();
+    // labwc centres it over its owner, and moves it from there by its ID (compositor/labwc/rc.xml).
+    if let Some(toplevel) = window
+        .surface()
+        .and_downcast::<gdk4_wayland::WaylandToplevel>()
+    {
+        toplevel.set_application_id("winxp-desktop-items");
+    }
 }
 
 /// A page's controls are placed on it as XP's are on its page, from the page's corner.
@@ -155,7 +164,7 @@ fn group_box(on: &gtk::Fixed, title: &str, y: i32, height: i32) {
 type Icons = [(&'static str, gtk::CheckButton); 3];
 
 /// The General page, its boxes and its list.
-fn general_page() -> (gtk::Fixed, Icons, Rc<Pictures>) {
+fn general_page(shown: &[(&str, bool)]) -> (gtk::Fixed, Icons, Rc<Pictures>) {
     let page = page();
     group_box(&page, "Desktop icons", 8, 67);
     // XP names them so whatever the user calls them; the pictures below have the user's names.
@@ -166,7 +175,8 @@ fn general_page() -> (gtk::Fixed, Icons, Rc<Pictures>) {
     ]
     .map(|(key, label, x, y)| {
         let check = check(&page, label, x, y, (158, 16));
-        check.set_active(own_names::shown(key));
+        let pending = shown.iter().find(|(k, _)| *k == key);
+        check.set_active(pending.map_or_else(|| own_names::shown(key), |(_, on)| *on));
         (key, check)
     });
 
@@ -553,7 +563,7 @@ impl Pictures {
                 Look::NORMAL
             };
             let look = Look {
-                on_white: true,
+                ground: Ground::Light,
                 ..look
             };
             let icon = picture.icon.borrow();
