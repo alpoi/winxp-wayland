@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`, `file_properties.rs`. Scenes: `desktop*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`, `file-properties*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`, `file_properties.rs`, `shortcut_properties.rs`, `shortcut_fields.rs`. Scenes: `desktop*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`, `file-properties*`, `shortcut-properties*`.
 
-The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), Properties of files, folders and several of them (the General tab, also with Alt+Enter: renaming, the program that opens the type, Read-only and Hidden), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), Properties of files, folders and several of them (the General tab, also with Alt+Enter: renaming, the program that opens the type, Read-only and Hidden), and of shortcuts (their target, folder, comment and icon, and Find Target), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -27,10 +27,17 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 
 - **build** The Desktop Cleanup Wizard, of Arrange Icons By's Run Desktop Cleanup Wizard (ours: disabled), which moves unused shortcuts to a folder, Unused Desktop Shortcuts. In Desktop Items too, its box and Clean Desktop Now (ours: disabled, the box clear).
 
-### shortcut-properties
+### shortcut-options
 
-- **build** A shortcut's Properties (ours: disabled, but among several files): its Shortcut tab, and a program's shortcut's others.
-- **fix** Change Icon always opens in one place, over where Desktop Items opens. XP's follows the window that opens it, 63px right and 94 down, so a moved one's too; a shortcut's Properties opens it as well. So do Confirm Attribute Changes (18px right of Properties and 45 down) and Error Applying Attributes (11 and 37), which ours opens over where the first Properties opens.
+What a shortcut's Properties sets that needs more than its file (ours: grayed).
+
+- **build** The Shortcut key, which opens the shortcut from anywhere.
+- **build** Run: minimized or maximized.
+- **build** Advanced: Run with different credentials, which has opening it ask as Run as does. Its client area is 18px right of that of Properties and 45 down.
+- **build** An Internet shortcut's Properties: XP's has Web Document for Shortcut (ours: Shortcut, with the address as its target).
+- **fix** Find Target's file manager, when it isn't running yet, comes without our theme: D-Bus starts it, and `autostart` gives D-Bus only `DCONF_PROFILE` of the session's environment. `GTK_THEME`, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS` and Qt's and the cursors' have to go too, and the login's own come back when the session ends.
+- **fix** Change Icon goes by the target that was applied; XP's by the one in the box, even if it isn't applied (or there).
+- **check** Properties of shortcuts to My Computer, My Documents, My Network Places and the Recycle Bin. XP's to My Computer grays Target and Start in, but not Find Target, whose use wasn't tried; ours has it grayed for those without a path.
 
 ### display-properties
 
@@ -88,6 +95,7 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 - **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, and Properties shows them, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
 - **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
 - **fix** A type given a program with Open With's "Always use the selected program" keeps its icon; XP's gets the program's small icon on a blank page.
+- **fix** A program whose only icon is an SVG file (foot) has none on the desktop, in its shortcut's Properties or in Change Icon: gdk-pixbuf, which loads them there, has no SVG loader in the package (librsvg's). GTK's own images show them.
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
 - **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (`dialogs::enter_presses` makes up for it in Run As and Send Pictures via E-Mail).
 - **check** The menu of a program's own file, XP's `.exe` (ours: any other file's, without Run as and Pin to Start menu).
@@ -184,8 +192,14 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
   - Read-only is the write permission: taken from everyone, given back to the owner alone. A symbolic link has none, so on several files with shortcuts it leaves those alone.
   - Hidden is the folder's `.hidden`, which GIO's and KDE's programs follow; others, such as `ls`, still list the file.
   - It opens at XP's first place (22,29), and 22px right and 29 down for each other one open, up to four; XP's goes on from any window opened before.
-  - A folder's name in the box: a first letter that reaches left of its place, as "f", shows 2 pixels that XP cuts off.
-  - The icon by 2 levels at most, buttons by 1 (rounding).
+  - The icon by 2 levels at most, buttons by 1 (rounding). In Microsoft Sans Serif, the "M" has a pixel more (FreeType against GDI).
+- **A shortcut's Properties** (scenes `shortcut-properties*`):
+  - A link holds nothing but its target, so given a comment or an icon it becomes a desktop entry, which the shell follows as a link, but other programs don't. Without them it's a link again.
+  - Start in is grayed but for a program's: what opens a file isn't told a folder. Read-only is grayed on a link, which has no permissions.
+  - An emptied Target stays as it was. XP makes the shortcut one to My Computer, without asking.
+  - A program typed by its name alone stays so; XP writes its path.
+  - XP's for a console program has Options, Font, Layout and Colors too, for its console window. Ours opens the user's terminal, which has settings of its own.
+  - Compatibility is always as XP has it for its own programs, which can't have any. Its link opens nothing, as there's no Help and Support Center; its focus rectangle goes under the letters that reach it, XP's over them (6 pixels).
 - **Send To:**
   - XP lists its floppy drive with no disk in it; ours a drive once there's something in it to copy to, by its label.
   - Without a mail program, Mail Recipient says so in Internet Explorer's words: XP always has Outlook Express. With one, the message is begun through the desktop portal, which knows how each program takes attachments.

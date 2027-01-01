@@ -14,15 +14,16 @@ use gtk::{gio, glib};
 use crate::browse::Location;
 use crate::desktop::{self, documents_dir};
 use crate::dialogs;
+use crate::own_icons;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 
-const GROUP: &str = "Desktop Entry";
-const NONE: Option<&gio::Cancellable> = None;
+pub const GROUP: &str = "Desktop Entry";
+pub const NONE: Option<&gio::Cancellable> = None;
 /// A desktop entry's extension.
-const ENTRY: &str = ".desktop";
+pub const ENTRY: &str = ".desktop";
 /// The wizard's name for an Internet address's.
 const INTERNET_SHORTCUT: &str = "New Internet Shortcut";
-const NOFOLLOW: gio::FileQueryInfoFlags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
+pub const NOFOLLOW: gio::FileQueryInfoFlags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
 
 /// A desktop entry, as a file of the desktop.
 pub enum Entry {
@@ -72,14 +73,18 @@ impl Entry {
             }
             _ => return None,
         }
+        let uri: String = entry.string(GROUP, "URL").ok()?.into();
         Some(Entry::Link {
             name: entry.locale_string(GROUP, "Name", None).ok()?.into(),
             icon: entry
                 .string(GROUP, "Icon")
                 .ok()
                 .and_then(|icon| gio::Icon::for_string(&icon).ok())
-                .unwrap_or_else(|| desktop::themed("application-x-generic")),
-            uri: entry.string(GROUP, "URL").ok()?.into(),
+                .unwrap_or_else(|| match linked_path(&uri) {
+                    Some(path) => icon_of(&path),
+                    None => desktop::themed("application-x-generic"),
+                }),
+            uri,
         })
     }
 
@@ -98,6 +103,31 @@ impl Entry {
             Entry::Link { icon, .. } | Entry::Gone { icon, .. } => icon.clone(),
         }
     }
+}
+
+/// The path of the file that an entry's address is of, if it is.
+pub fn linked_path(uri: &str) -> Option<PathBuf> {
+    let file = gio::File::for_uri(uri);
+    file.path().filter(|_| uri.starts_with("file:"))
+}
+
+/// The icon a shortcut to a file has: the file's or the place's own, by its own name, as the
+/// shortcut's may be without the extension. Gone, it keeps the icon of its type, which only its
+/// name tells.
+pub fn icon_of(path: &Path) -> gio::Icon {
+    let to = path.canonicalize().ok().map(gio::File::for_path);
+    let place = to.as_ref().and_then(place);
+    if let Some(own) = place.and_then(crate::shortcut_fields::place_icon) {
+        return own_icons::icon(own);
+    }
+    let icon = to.and_then(|to| {
+        let flags = gio::FileQueryInfoFlags::NONE;
+        to.query_info("standard::icon", flags, NONE).ok()?.icon()
+    });
+    desktop::file_icon(icon.unwrap_or_else(|| {
+        let (kind, _) = gio::content_type_guess(path.file_name(), None::<&[u8]>);
+        gio::content_type_get_icon(&kind)
+    }))
 }
 
 /// The program of a launcher that GIO refuses, if that's because it isn't there: TryExec's, or
@@ -129,7 +159,12 @@ pub fn gone(shortcut: &gio::File) -> Option<String> {
     }
     match Entry::read(shortcut, &info)? {
         Entry::Gone { program, .. } => Some(program),
-        _ => None,
+        Entry::Link { uri, .. } => {
+            let path = linked_path(&uri)?;
+            let there = path.try_exists().ok()?;
+            (!there).then(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))?
+        }
+        Entry::Program(_) => None,
     }
 }
 
@@ -251,7 +286,7 @@ fn free_name(dir: &gio::File, stem: &str, ext: &str, naming: Naming, first: u32)
 }
 
 /// Whether there's such a file, be it a link that leads nowhere.
-fn is_there(file: &gio::File) -> bool {
+pub fn is_there(file: &gio::File) -> bool {
     file.query_file_type(NOFOLLOW, NONE) != gio::FileType::Unknown
 }
 
@@ -307,6 +342,15 @@ pub fn save_entry_as(from: &gio::File, to: &gio::File, name: &str) -> Result<(),
         entry.remove_key(GROUP, key)?;
     }
     entry.set_string(GROUP, "Name", name);
+    write_entry(&entry, to, Some(mode))
+}
+
+/// Write a desktop entry, with the `mode` it had if it's a file's that was there.
+pub fn write_entry(
+    entry: &glib::KeyFile,
+    to: &gio::File,
+    mode: Option<u32>,
+) -> Result<(), glib::Error> {
     to.replace_contents(
         entry.to_data().as_bytes(),
         None,
@@ -314,6 +358,9 @@ pub fn save_entry_as(from: &gio::File, to: &gio::File, name: &str) -> Result<(),
         gio::FileCreateFlags::REPLACE_DESTINATION,
         NONE,
     )?;
+    let Some(mode) = mode else {
+        return Ok(());
+    };
     // As it was (a launcher may be marked executable), but the user's to write.
     to.set_attribute_uint32(
         "unix::mode",
@@ -425,6 +472,21 @@ fn program_source(program: &Path, arguments: &[PathBuf]) -> (Source, String) {
     let icon = program_icon(program);
     let name = program_name(&command);
     (Source::Program { command, icon }, name)
+}
+
+/// What a launcher runs, if `file` is one.
+pub fn program_of(file: &gio::File) -> Option<Source> {
+    let info = file.query_info("standard::*", NOFOLLOW, NONE).ok()?;
+    match Entry::read(file, &info)? {
+        Entry::Program(app) => Some(Source::Program {
+            command: app.commandline()?.to_str()?.to_owned(),
+            icon: app
+                .icon()
+                .and_then(|icon| IconExt::to_string(&icon))
+                .map_or_else(|| "application-x-executable".to_owned(), Into::into),
+        }),
+        _ => None,
+    }
 }
 
 /// A word of a desktop entry's Exec, quoted if it must be; `%` would start a field code.

@@ -1,8 +1,7 @@
 # Run As opened with the keyboard: the focus and the access keys show.
 # administrator's.
 include desktop-program
-xp click 37 110 right
-vm click 37 272 right
+both click 37 110 right
 sleep 1
 both key a
 sleep 1.5

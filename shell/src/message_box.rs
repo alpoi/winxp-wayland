@@ -943,8 +943,15 @@ pub async fn ask_attribute_error(owner: &gtk::Window, path: &Path, why: &str) ->
     let window = gtk::Window::new();
     let path = path.to_string_lossy();
     let path = compact_path(&window.pango_context(), &path, 297);
+    // labwc centres it over Properties, and moves it from there: by its ID, which says how tall
+    // that is (compositor/labwc/rc.xml).
+    window.set_transient_for(Some(owner));
     let layout = Layout {
-        id: "winxp-confirm-attributes-error",
+        id: if owner.height() > 450 {
+            "winxp-confirm-attributes-error-tall"
+        } else {
+            "winxp-confirm-attributes-error"
+        },
         width: 362,
         height: 159,
         icon: (11, 11),

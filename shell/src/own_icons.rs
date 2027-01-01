@@ -123,9 +123,14 @@ pub fn source(name: &str) -> Picked {
 }
 
 fn theme_file(name: &str) -> Option<PathBuf> {
+    file_of(&themed(name))
+}
+
+/// The file the icon theme has an icon in.
+pub fn file_of(icon: &gio::Icon) -> Option<PathBuf> {
     let theme = gtk::IconTheme::for_display(&gdk::Display::default()?);
     let flags = gtk::IconLookupFlags::empty();
-    let found = theme.lookup_by_gicon(&themed(name), 32, 1, gtk::TextDirection::None, flags);
+    let found = theme.lookup_by_gicon(icon, 32, 1, gtk::TextDirection::None, flags);
     found.file()?.path()
 }
 
@@ -149,6 +154,25 @@ pub fn pick(changes: &[(&str, Option<Picked>)]) {
         .collect();
     crate::save_state(&state("picked"), &text);
     look_here();
+}
+
+/// Keep the picture picked for a shortcut where every program finds it, in the user's own icons,
+/// as its desktop entry goes by its name, which this gives.
+pub fn keep_picked(picked: &Picked) -> Result<String, String> {
+    let from = format!("{}\n{}", picked.index, picked.path.display());
+    let sum = glib::compute_checksum_for_string(glib::ChecksumType::Sha1, &from);
+    let name = format!("winxp-picked-{}", sum.ok_or("no checksum")?);
+    let icons = icon_file::read(&picked.path);
+    for size in SIZES {
+        let folder = glib::user_data_dir().join(format!("icons/hicolor/{size}x{size}/apps"));
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        if let Some(pixbuf) = shown(icons.get(picked.index), size) {
+            let file = folder.join(format!("{name}.png"));
+            pixbuf.savev(file, "png", &[]).map_err(|e| e.to_string())?;
+        }
+    }
+    look_here();
+    Ok(name)
 }
 
 /// Keep a picture's sizes, or with none, throw them away.
@@ -182,10 +206,15 @@ fn from_theme(name: &str, size: i32) -> Option<Pixbuf> {
     pixbuf(&theme, &themed(name), size)
 }
 
+/// How a picture picked looks.
+pub fn look(picked: &Picked, size: i32) -> Option<Pixbuf> {
+    shown(icon_file::read(&picked.path).get(picked.index), size)
+}
+
 /// How an icon will look with a picture picked, or with none, its own.
 pub fn preview(name: &str, picked: Option<&Picked>, size: i32) -> Option<Pixbuf> {
     match picked {
-        Some(picked) => shown(icon_file::read(&picked.path).get(picked.index), size),
+        Some(picked) => look(picked, size),
         None => from_theme(name, size),
     }
 }

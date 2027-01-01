@@ -47,6 +47,8 @@ mod rename_box;
 mod run_as;
 mod send_pictures;
 mod shortcut;
+mod shortcut_fields;
+mod shortcut_properties;
 mod shortcut_wizard;
 mod start_menu;
 mod stretched;

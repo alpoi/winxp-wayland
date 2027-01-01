@@ -1,0 +1,24 @@
+# Text typed in the Shortcut page's edits.
+include shortcut-properties-open
+both click 107 76
+sleep 0.5
+both click 200 210
+both key home
+both key shift-end
+both type 'abc def'
+sleep 0.7
+both click 200 253
+both key home
+both key shift-end
+both type 'abc def'
+sleep 0.7
+both click 200 345
+both key home
+both key shift-end
+both type 'abc def'
+sleep 0.7
+both move 700 500
+sleep 0.4
+diff target 123 197 244 27
+diff folder 123 241 244 27
+diff apply 300 500 85 33

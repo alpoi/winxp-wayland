@@ -1,0 +1,13 @@
+# Its Compatibility page, as XP has it for its own programs.
+include shortcut-properties-open
+both click 169 76
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff tabs 31 65 349 22
+diff text 40 90 330 50
+diff mode 40 150 330 90
+diff display 40 244 330 108
+diff input 40 358 330 55
+diff link 40 418 330 25
+diff buttons 25 490 361 45

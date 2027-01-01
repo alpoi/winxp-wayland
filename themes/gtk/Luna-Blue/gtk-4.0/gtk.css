@@ -188,7 +188,8 @@ dropdown > button:focus-visible:hover,
 dropdown > button:focus-visible:active,
 dropdown > button:focus-visible:checked,
 dropdown > button:active,
-dropdown > button:checked {
+dropdown > button:checked,
+dropdown > button:disabled {
   margin: 0;
   min-height: 0;
   padding: 2px 0 2px 2px;
@@ -244,10 +245,25 @@ dropdown > button:active > box > arrow {
   background-color: #a6bdf6;
 }
 
+/* Disabled, the field is the dialogs' colour, what's behind it shows 1px around that, and the edge
+ * of that is the disabled buttons' colour. */
 dropdown > button:disabled {
   border-color: #c9c7ba;
-  background-color: #f5f4ea;
-  color: #a1a192;
+  background-color: transparent;
+  background-image: linear-gradient(#f5f4ea, #f5f4ea);
+  background-position: calc(100% - 17px) 0;
+  background-size: 1px 100%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px #f5f4ea;
+  color: #aca899;
+}
+
+dropdown > button:disabled > box > stack > row {
+  background-color: #ece9d8;
+}
+
+dropdown > button:disabled label {
+  color: #aca899;
 }
 
 dropdown > button:disabled > box > arrow {

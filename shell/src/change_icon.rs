@@ -1,5 +1,5 @@
-//! XP's Change Icon (shell32's PickIconDlg), which Desktop Items opens: a file, and a picture to
-//! pick of those in it.
+//! XP's Change Icon (shell32's PickIconDlg), which Desktop Items and a shortcut's Properties open:
+//! a file, and a picture to pick of those in it.
 //!
 //! Laid out as XP's, each control at its place in the 290x325 client area (`xp.sh probe windows`,
 //! scenes `change-icon*`). The list is a list box of columns of four, drawn here, and does as it
@@ -167,15 +167,20 @@ pub fn open(owner: &gtk::Window, first: Picked, picked: impl Fn(Picked) + 'stati
             glib::Propagation::Proceed
         }
     });
+    message_box::over(window.upcast_ref(), owner);
     window.present();
-    // labwc places it by its ID (compositor/labwc/rc.xml).
+    // labwc centres it over its owner, and moves it from there by its ID, which says whose size
+    // that goes by (compositor/labwc/rc.xml).
     if let Some(toplevel) = window
         .surface()
         .and_downcast::<gdk4_wayland::WaylandToplevel>()
     {
-        toplevel.set_application_id("winxp-change-icon");
+        toplevel.set_application_id(if owner.has_css_class("desktop-items") {
+            "winxp-change-icon-from-items"
+        } else {
+            "winxp-change-icon"
+        });
     }
-    message_box::modal_to(window.upcast_ref(), owner);
 }
 
 /// The file the user means: XP looks for one without a folder among its own.

@@ -1,0 +1,20 @@
+# A text file's shortcut's Properties. Not compared: its target's path, and its type's name.
+include shortcut-properties-links
+both click 40 340
+both key alt-ret
+sleep 1.2
+xp probe move '#32770' 22 29
+both move 700 500
+sleep 0.5
+diff tabs 31 65 349 22
+diff icon 40 90 60 45
+diff name 105 100 200 30
+diff labels 40 132 78 230
+diff location 120 171 240 24
+diff lines 118 225 250 14
+diff find 80 360 95 29
+diff change 176 360 95 29
+diff page 35 390 341 108
+diff buttons 25 499 361 36
+undo both key esc
+undo sleep 0.5

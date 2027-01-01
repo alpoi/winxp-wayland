@@ -1,0 +1,19 @@
+# Change Icon follows Properties, moved 100px right and 20 down. Not compared: the file and its
+# icons.
+# Play it last: dragged back, ours is not at the same pixel.
+include shortcut-properties-open
+both click 107 76
+sleep 0.4
+both drag 200 43 300 63
+sleep 0.4
+both click 324 394
+sleep 1
+both move 700 530
+sleep 0.4
+diff top 188 172 290 28
+diff look 188 224 290 22
+diff buttons 305 458 173 39
+undo both key esc
+undo sleep 0.5
+undo both drag 300 63 200 43
+undo sleep 0.4

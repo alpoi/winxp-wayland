@@ -1,0 +1,14 @@
+# Its General page, with a description. Not compared: what goes by the program and by when each VM
+# made its file.
+include shortcut-properties-open
+both click 57 76
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff tabs 31 65 349 22
+diff name 117 102 250 29
+diff labels 40 135 78 275
+diff type 118 148 250 26
+diff lines 118 285 250 20
+diff attributes 118 380 170 40
+diff buttons 25 490 361 45

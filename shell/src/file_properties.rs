@@ -1,6 +1,6 @@
 //! XP's Properties of files and folders (shell32's), from the desktop's menu or Alt+Enter: the
-//! General tab of a file, of a folder, or of several items together. A single shortcut's, and
-//! those of XP's own icons, are still to come.
+//! General tab of a file, of a folder, or of several items together. A single shortcut's other
+//! tabs are shortcut_properties.rs'. Those of XP's own icons are still to come.
 //!
 //! Laid out as XP's, each control at its place and size in the 361x477 client area, or 361x423
 //! with a folder (`xp.sh probe windows`, scenes `file-properties*`). The tab control is 349px
@@ -35,7 +35,8 @@ use gtk::{gdk, gio, glib, pango};
 
 use crate::dialogs::{self, check_box, close_on_escape, keep_access_keys, keep_focus};
 use crate::message_box::{self, AttributeAnswer};
-use crate::{clock, desktop, file_ops, file_types, open_with};
+use crate::shortcut_properties::{self, ShortcutPage};
+use crate::{clock, desktop, file_ops, file_types, open_with, shortcut_fields};
 
 /// How wide the values are.
 const VALUE: i32 = 246;
@@ -181,12 +182,15 @@ fn common<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
 
 struct Dialog {
     window: gtk::ApplicationWindow,
-    files: Vec<gio::File>,
+    files: RefCell<Vec<gio::File>>,
     folder: bool,
+    /// A shortcut's other page, and the pages.
+    shortcut: Option<Rc<ShortcutPage>>,
+    notebook: gtk::Notebook,
     /// The name's box, and the name it has. Several files have none.
     name: Option<(gtk::Entry, String)>,
     /// The program picked, and what its type is to be called.
-    picked: RefCell<Option<(gio::AppInfo, String)>>,
+    picked: RefCell<Option<(gio::AppInfo, String, gio::File)>>,
     read_only: Rc<Mark>,
     hidden: Rc<Mark>,
     apply: gtk::Button,
@@ -223,12 +227,14 @@ pub fn open(app: &gtk::Application, files: &[gio::File]) {
         .build();
     window.add_css_class("file-properties");
     let keyboard = message_box::by_keyboard();
-    keep_access_keys(&window, keyboard);
-    keep_focus(&window, keyboard);
+    let cues = [
+        keep_access_keys(&window, keyboard),
+        keep_focus(&window, keyboard),
+    ];
     message_box::follow_input(&window);
     OPEN.with_borrow_mut(|open| open.push((uris, window.downgrade())));
 
-    build(&window, &subjects);
+    build(&window, &subjects, cues);
     window.present();
     // labwc places it by its ID (compositor/labwc/rc.xml), a step further for each one open.
     if let Some(toplevel) = window
@@ -240,11 +246,11 @@ pub fn open(app: &gtk::Application, files: &[gio::File]) {
     }
 }
 
-fn put(on: &gtk::Fixed, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
+pub fn put(on: &gtk::Fixed, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
     on.put(widget, x.into(), y.into());
 }
 
-fn label(on: &gtk::Fixed, text: &str, x: i32, y: i32) -> gtk::Label {
+pub fn label(on: &gtk::Fixed, text: &str, x: i32, y: i32) -> gtk::Label {
     let label = gtk::Label::builder()
         .label(text)
         .xalign(0.0)
@@ -260,7 +266,7 @@ fn value(on: &gtk::Fixed, text: &str, x: i32, y: i32, width: i32) -> gtk::Label 
     value_in(on, text, (x, y, width), EDIT_MARGIN)
 }
 
-fn value_in(
+pub fn value_in(
     on: &gtk::Fixed,
     text: &str,
     (x, y, width): (i32, i32, i32),
@@ -304,13 +310,17 @@ fn value_in(
 }
 
 /// XP's etched line, 318px wide.
-fn line(on: &gtk::Fixed, y: i32) {
+pub fn line(on: &gtk::Fixed, y: i32) {
+    line_of(on, y, 318);
+}
+
+pub fn line_of(on: &gtk::Fixed, y: i32, width: i32) {
     let line = gtk::Box::builder().css_classes(["etched"]).build();
-    line.set_size_request(318, 2);
+    line.set_size_request(width, 2);
     put(on, &line, 11, y);
 }
 
-fn button(on: &gtk::Fixed, text: &str, x: i32, y: i32, width: i32) -> gtk::Button {
+pub fn button(on: &gtk::Fixed, text: &str, x: i32, y: i32, width: i32) -> gtk::Button {
     let button = gtk::Button::with_mnemonic(text);
     button.set_size_request(width, 23);
     put(on, &button, x, y);
@@ -318,13 +328,19 @@ fn button(on: &gtk::Fixed, text: &str, x: i32, y: i32, width: i32) -> gtk::Butto
 }
 
 /// Fill the window in.
-fn build(window: &gtk::ApplicationWindow, subjects: &[Subject]) {
+fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<bool>>; 2]) {
     let first = &subjects[0];
     let several = subjects.len() > 1;
     let folder = subjects.iter().any(|s| s.folder);
     let height = if folder { 354 } else { 408 };
-    // XP's template for one folder has the older dialogs' font.
-    if folder && !several {
+    let shown = if first.shortcut && !several {
+        shortcut_fields::read(&first.file)
+    } else {
+        None
+    };
+    // XP's templates for one folder, and for a program's shortcut, have the older dialogs' font.
+    let older = shown.as_ref().is_some_and(|s| s.program) || folder && !several;
+    if older {
         window.add_css_class("folder");
     }
 
@@ -340,12 +356,26 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject]) {
 
     let page = gtk::Fixed::new();
     page.set_size_request(341, height);
-    let tab = gtk::Label::builder()
-        .label("General")
-        .xalign(0.0)
-        .width_request(30)
-        .build();
-    notebook.append_page(&page, Some(&tab));
+    add_page(&notebook, &page, "General", 30);
+    let changed = {
+        let apply = apply.downgrade();
+        move || {
+            if let Some(apply) = apply.upgrade() {
+                apply.set_sensitive(true);
+            }
+        }
+    };
+    let shortcut = shown.as_ref().map(|shown| {
+        let looks = (first.name.as_str(), &first.icon);
+        let shortcut = ShortcutPage::new(window, &first.file, shown, looks, changed.clone());
+        add_page(&notebook, &shortcut.page, "Shortcut", 33);
+        shortcut
+    });
+    let compatibility = (shown.as_ref().filter(|shown| shown.program)).map(|_| {
+        let (page, link) = shortcut_properties::compatibility();
+        add_page(&notebook, &page, "Compatibility", 51);
+        link
+    });
 
     let icon = if several {
         dialogs::static_icon("winxp-several-files", true)
@@ -422,9 +452,33 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject]) {
             hidden.put(&page, 84, 270);
             button(&page, "A_dvanced...", 224, 244, 105).set_sensitive(false);
         } else {
+            // A program's or a folder's shortcut opens with nothing.
+            let opened = match (&shortcut, &shown) {
+                (Some(page), Some(shown)) if !shown.program && !shown.fixed => page.found(),
+                (Some(_), _) => None,
+                (None, _) => Some(first.file.clone()),
+            };
+            let opened = opened.filter(|file| {
+                let kind =
+                    file.query_file_type(gio::FileQueryInfoFlags::NONE, None::<&gio::Cancellable>);
+                kind != gio::FileType::Directory
+            });
+            let second = if opened.is_some() {
+                "Opens with:"
+            } else {
+                "Description:"
+            };
+            let value = |text: &str, y| {
+                value_in(
+                    &page,
+                    text,
+                    (84, y, VALUE),
+                    if older { 0 } else { EDIT_MARGIN },
+                )
+            };
             for (text, y) in [
                 ("Type of file:", 65),
-                ("Opens with:", 91),
+                (second, 91),
                 ("Location:", 130),
                 ("Size:", 156),
                 ("Size on disk:", 182),
@@ -435,34 +489,44 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject]) {
             ] {
                 label(&page, text, 11, y);
             }
-            value(&page, &first.kind, 84, 65, VALUE);
-            let program = gtk::Fixed::new();
-            put(&page, &program, 84, 91);
-            show_program(&program, file_types::default_program(&first.file).as_ref());
-            change = Some((button(&page, "_Change...", 224, 88, 105), program));
+            value(&first.kind, 65);
+            if let Some(file) = opened {
+                let program = gtk::Fixed::new();
+                put(&page, &program, 84, 91);
+                show_program(&program, file_types::default_program(&file).as_ref());
+                let button = button(&page, "_Change...", 224, 88, 105);
+                change = Some((button, program, file));
+            } else if let Some(shown) = &shown {
+                value(&shown.description, 91);
+            }
             for y in [117, 208, 299] {
                 line(&page, y);
             }
-            value(&page, &place, 84, 130, VALUE);
-            size = value(&page, "", 84, 156, VALUE);
-            disk = value(&page, "", 84, 182, VALUE);
+            value(&place, 130);
+            size = value("", 156);
+            disk = value("", 182);
             counted = None;
-            value(&page, &created, 84, 221, VALUE);
+            value(&created, 221);
             let modified = first.date(first.info.modification_date_time());
-            value(&page, &modified, 84, 247, VALUE);
+            value(&modified, 247);
             let accessed = first.date(first.info.access_date_time());
-            value(&page, &accessed, 84, 273, VALUE);
+            value(&accessed, 273);
             read_only.put(&page, 84, 312);
             hidden.put(&page, 164, 312);
             button(&page, "A_dvanced...", 255, 309, 75).set_sensitive(false);
+            // A link has no permissions of its own.
+            let link = first.info.is_symlink();
+            read_only.check.set_sensitive(!link);
         }
     }
     show_count(window, subjects, size, disk, counted);
 
     let dialog = Rc::new(Dialog {
         window: window.clone(),
-        files: subjects.iter().map(|s| s.file.clone()).collect(),
+        files: RefCell::new(subjects.iter().map(|s| s.file.clone()).collect()),
         folder,
+        shortcut,
+        notebook,
         name,
         picked: RefCell::default(),
         read_only,
@@ -470,11 +534,57 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject]) {
         apply,
         busy: Cell::new(false),
     });
-    dialog.connect(&ok, &cancel, change);
+    dialog.connect(&ok, &cancel, change, changed);
     close_on_escape(window);
     window.set_child(Some(&fixed));
     window.set_default_widget(Some(&ok));
-    dialog.read_only.check.grab_focus();
+    focus_pages(&dialog, compatibility, cues);
+    if dialog.shortcut.is_some() {
+        dialog.notebook.set_current_page(Some(1));
+    }
+    dialog.focus_page(None);
+}
+
+fn add_page(notebook: &gtk::Notebook, page: &gtk::Fixed, title: &str, width: i32) {
+    let tab = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .width_request(width)
+        .build();
+    notebook.append_page(page, Some(&tab));
+}
+
+/// As in XP, a click on a tab gives the keyboard to its page, and hides the access keys and the
+/// focus until a key shows them again.
+fn focus_pages(
+    dialog: &Rc<Dialog>,
+    compatibility: Option<gtk::Box>,
+    [access_keys, focus]: [Rc<Cell<bool>>; 2],
+) {
+    let click = gtk::GestureClick::new();
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let before = Rc::new(Cell::new(None));
+    click.connect_pressed({
+        let (dialog, before) = (Rc::downgrade(dialog), before.clone());
+        move |_, _, _, _| {
+            before.set(dialog.upgrade().and_then(|d| d.notebook.current_page()));
+        }
+    });
+    click.connect_released({
+        let dialog = Rc::downgrade(dialog);
+        move |_, _, _, _| {
+            if let Some(dialog) = dialog.upgrade()
+                && dialog.notebook.current_page() != before.get()
+            {
+                access_keys.set(false);
+                focus.set(false);
+                dialog.window.set_mnemonics_visible(false);
+                dialog.window.set_focus_visible(false);
+                dialog.focus_page(compatibility.as_ref());
+            }
+        }
+    });
+    dialog.notebook.add_controller(click);
 }
 
 /// The program a file opens with: its icon and name, or that there's none.
@@ -596,16 +706,9 @@ impl Dialog {
         self: &Rc<Self>,
         ok: &gtk::Button,
         cancel: &gtk::Button,
-        change: Option<(gtk::Button, gtk::Fixed)>,
+        change: Option<(gtk::Button, gtk::Fixed, gio::File)>,
+        changed: impl Fn() + Clone + 'static,
     ) {
-        let changed = {
-            let apply = self.apply.downgrade();
-            move || {
-                if let Some(apply) = apply.upgrade() {
-                    apply.set_sensitive(true);
-                }
-            }
-        };
         for mark in [&self.read_only, &self.hidden] {
             dialogs::enter_presses(&mark.check, ok);
             let changed = changed.clone();
@@ -615,18 +718,20 @@ impl Dialog {
             let changed = changed.clone();
             entry.connect_changed(move |_| changed());
         }
-        if let Some((button, program)) = change {
+        if let Some((button, program, file)) = change {
             let dialog = Rc::downgrade(self);
             button.connect_clicked(move |_| {
                 let Some(this) = dialog.upgrade() else {
                     return;
                 };
-                let file = this.files[0].clone();
+                let file = file.clone();
                 let (dialog, program, changed) = (dialog.clone(), program.clone(), changed.clone());
+                let opened = file.clone();
                 open_with::pick(this.window.upcast_ref(), file, move |app, description| {
                     if let Some(this) = dialog.upgrade() {
                         show_program(&program, Some(&app));
-                        this.picked.replace(Some((app, description)));
+                        this.picked
+                            .replace(Some((app, description, opened.clone())));
                         changed();
                     }
                 });
@@ -660,26 +765,66 @@ impl Dialog {
         self.window.connect_unmap(move |_| drop(dialog.take()));
     }
 
-    /// Make the changes but the name's. False if the user cancels.
+    /// Give a page the keyboard, the one that shows.
+    fn focus_page(&self, compatibility: Option<&gtk::Box>) {
+        // GTK had given it to the name, and leaves that selected.
+        if let Some((name, _)) = &self.name {
+            name.select_region(0, 0);
+        }
+        match (self.notebook.current_page(), &self.shortcut, compatibility) {
+            (Some(1), Some(shortcut), _) => shortcut.focus(),
+            (Some(2), _, Some(link)) => {
+                link.grab_focus();
+            }
+            // Grayed, as a link's, it can't have it.
+            _ if self.read_only.check.is_sensitive() => {
+                self.read_only.check.grab_focus();
+            }
+            _ => {
+                self.hidden.check.grab_focus();
+            }
+        }
+    }
+
+    /// Make the changes but the name's. False if the user cancels, or they can't be made.
     async fn apply(&self) -> bool {
+        if let Some(shortcut) = &self.shortcut {
+            let Some(now) = shortcut.apply() else {
+                self.notebook.set_current_page(Some(1));
+                return false;
+            };
+            let old = self.files.replace(vec![now.clone()]).remove(0);
+            if !old.equal(&now) {
+                desktop::replaced(&old, &now);
+                if let (Some(old), Some(new)) = (old.path(), now.path())
+                    && let Err(e) = stay_hidden(&old, &new)
+                {
+                    log!("cannot hide {}: {e}", new.display());
+                }
+            }
+        }
         let (read_only, hidden) = (self.read_only.change(), self.hidden.change());
         let mut within = false;
         if self.folder && (read_only.is_some() || hidden.is_some()) {
-            let several = self.files.len() > 1;
+            let several = self.files.borrow().len() > 1;
             match confirm(self.window.upcast_ref(), read_only, hidden, several).await {
                 Some(all) => within = all,
                 None => return false,
             }
         }
         let picked = self.picked.take();
-        if let Some((app, description)) = picked {
-            let file = self.files[0].clone();
-            if let Err(e) = file_types::set_default(&file, &app, description.trim()).await {
-                log!("cannot keep {} for {}: {e}", app.name(), file.uri());
-            }
+        if let Some((app, description, file)) = picked
+            && let Err(e) = file_types::set_default(&file, &app, description.trim()).await
+        {
+            log!("cannot keep {} for {}: {e}", app.name(), file.uri());
         }
         if read_only.is_some() || hidden.is_some() {
-            let paths = self.files.iter().filter_map(|f| f.path()).collect();
+            let paths = self
+                .files
+                .borrow()
+                .iter()
+                .filter_map(|f| f.path())
+                .collect();
             if !self.set_attributes(paths, read_only, hidden, within).await {
                 return false;
             }
@@ -702,8 +847,10 @@ impl Dialog {
             message_box::error(Some(self.window.upcast_ref()), "Rename", why, || {});
             return false;
         }
-        let file = &self.files[0];
-        match desktop::rename(file, shown, &text) {
+        let file = self.files.borrow()[0].clone();
+        let entry =
+            (file.basename()).is_some_and(|n| n.extension().is_some_and(|e| e == "desktop"));
+        match desktop::rename(&file, shown, self.shortcut.is_some() && entry, &text) {
             Ok(None) => true,
             Ok(Some((new, _))) => {
                 if let (Some(old), Some(new)) = (file.path(), new.path())
@@ -950,7 +1097,7 @@ async fn confirm(
     keep_access_keys(&window, keyboard);
     keep_focus(&window, keyboard);
     message_box::follow_input(&window);
-    message_box::modal_to(window.upcast_ref(), owner);
+    message_box::over(window.upcast_ref(), owner);
 
     let what = if several {
         "the selected items"

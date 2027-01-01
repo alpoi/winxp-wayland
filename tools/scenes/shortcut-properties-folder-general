@@ -1,0 +1,21 @@
+# Its General page, whose description is the folder's name.
+include shortcut-properties-links
+both click 40 260
+both key alt-ret
+sleep 1.2
+xp probe move '#32770' 22 29
+both click 57 76
+sleep 0.5
+both move 700 500
+sleep 0.5
+diff tabs 31 65 349 22
+diff icon 40 90 60 45
+diff name 117 102 250 29
+diff labels 40 135 78 275
+diff type 118 148 250 24
+diff second 118 173 250 33
+diff lines 118 285 250 20
+diff attributes 118 380 170 40
+diff buttons 25 490 361 45
+undo both key esc
+undo sleep 0.5

@@ -703,18 +703,34 @@ popover.group-menu > contents {
   border: 1px solid #7F9DB9;
 }
 /* Files' Properties (file_properties.rs). */
-.file-properties.folder label, .file-properties.folder entry {
+.file-properties.folder label, .file-properties.folder entry text {
   font-family: "Microsoft Sans Serif";
 }
 .file-properties .etched {
   /* The last pixel is white. */
-  background: linear-gradient(#ACA899, #ACA899) 0 0 / 317px 1px no-repeat #FFFFFF;
+  background: linear-gradient(#ACA899, #ACA899) 0 0 / calc(100% - 1px) 1px no-repeat #FFFFFF;
+}
+.file-properties .group-box > label {
+  color: #0046D5;
+}
+/* Its focus rectangle inverts what's under it, and shows whenever it has the focus, as comctl32
+   draws links. */
+.file-properties .help-link {
+  color: #000080;
+  background: linear-gradient(#000080, #000080) 0 100% / 100% 1px no-repeat;
+}
+.file-properties .help-link:focus {
+  background:
+    repeating-linear-gradient(to right, #181A36 0, #181A36 1px, transparent 1px, transparent 2px) 0 0 / 100% 1px no-repeat,
+    repeating-linear-gradient(to right, #ECE958 0, #ECE958 1px, #000080 1px, #000080 2px) 0 100% / 100% 1px no-repeat,
+    repeating-linear-gradient(to bottom, #181A36 0, #181A36 1px, transparent 1px, transparent 2px) 0 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1px, #181A36 1px, #181A36 2px) 100% 0 / 1px 100% no-repeat;
 }
 .file-properties entry {
   padding: 2px 5px 6px;
 }
 .file-properties.folder entry {
-  padding: 2px 3px 6px;
+  padding: 2px 2px 6px;
 }
 /* Change Icon's list box (change_icon.rs). */
 .icon-list {

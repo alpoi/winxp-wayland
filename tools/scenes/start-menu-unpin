@@ -1,17 +1,15 @@
 # The menu of a shortcut that's pinned.
 include desktop-program
-xp click 37 110 right
-vm click 37 272 right
+both click 37 110 right
 sleep 1
 xp click 80 155
 vm click 80 317
 sleep 1
 both click 700 300
-xp click 37 110 right
-vm click 37 272 right
+both click 37 110 right
 sleep 1
 both move 700 300
 sleep 0.5
-diff menu 37 110 152 190 --at 37,272
+diff menu 37 110 152 190
 undo both key i
 undo sleep 0.5

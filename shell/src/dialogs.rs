@@ -202,7 +202,12 @@ pub fn static_gicon(icon: &gio::Icon, shortcut: bool, stretched: bool) -> gtk::W
     let arrow = shortcut
         .then(|| texture(&gio::ThemedIcon::new("emblem-symbolic-link").upcast()))
         .flatten();
-    match texture(icon) {
+    // Only XP's own icons come in its sizes: a shortcut's may be any program's.
+    let scaled = || {
+        let icon = crate::desktop::pixbuf(&theme, icon, 32).filter(|_| shortcut && stretched)?;
+        Some(gdk::Texture::for_pixbuf(&icon))
+    };
+    match texture(icon).or_else(scaled) {
         Some(texture) => {
             let picture = gtk::Picture::for_paintable(&one_row_taller(&texture, arrow.as_ref()));
             picture.set_can_shrink(false);
@@ -214,6 +219,25 @@ pub fn static_gicon(icon: &gio::Icon, shortcut: bool, stretched: bool) -> gtk::W
             image.upcast()
         }
     }
+}
+
+/// `static_icon`, stretched, for a picture of its size, a `shortcut`'s with the arrow over it.
+pub fn static_texture(texture: &gdk::Texture, shortcut: bool) -> gtk::Widget {
+    let arrow = shortcut
+        .then(|| themed_texture("emblem-symbolic-link"))
+        .flatten();
+    let picture = gtk::Picture::for_paintable(&one_row_taller(texture, arrow.as_ref()));
+    picture.set_can_shrink(false);
+    picture.upcast()
+}
+
+/// The icon theme's 32px icon.
+fn themed_texture(name: &str) -> Option<gdk::Texture> {
+    let theme = gtk::IconTheme::for_display(&gdk::Display::default()?);
+    let (none, flags) = (gtk::TextDirection::None, gtk::IconLookupFlags::empty());
+    let found = theme.lookup_by_gicon(&gio::ThemedIcon::new(name), 32, 1, none, flags);
+    let texture = gdk::Texture::from_file(&found.file()?).ok()?;
+    Some(texture).filter(|t| t.width() == 32 && t.height() == 32)
 }
 
 /// The icon a row taller, as XP stretches it, with the `arrow` (of its size) over it: an icon
@@ -361,8 +385,8 @@ fn save_history(command: &str, old: &[String]) {
 }
 
 /// Underline a dialog's access keys from the start, or once Alt is pressed, and from then on, as
-/// XP does. GTK hides them again as Alt is let go.
-pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) {
+/// XP does. GTK hides them again as Alt is let go. Gives whether they're shown, to hide them by.
+pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) -> Rc<Cell<bool>> {
     let shown = Rc::new(Cell::new(shown));
     window.set_mnemonics_visible(shown.get());
     let keys = gtk::EventControllerKey::new();
@@ -382,27 +406,35 @@ pub fn keep_access_keys(window: &gtk::ApplicationWindow, shown: bool) {
         }
     });
     window.add_controller(keys);
-    window.connect_mnemonics_visible_notify(move |window| {
-        if window.is_mnemonics_visible() != shown.get() {
-            window.set_mnemonics_visible(shown.get());
+    window.connect_mnemonics_visible_notify({
+        let shown = shown.clone();
+        move |window| {
+            if window.is_mnemonics_visible() != shown.get() {
+                window.set_mnemonics_visible(shown.get());
+            }
         }
     });
+    shown
 }
 
 /// Show a dialog's focus from the start, or once a key moves it, and from then on, as XP does.
-/// GTK shows it from the start, and hides it at a click.
-pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) {
+/// GTK shows it from the start, and hides it at a click. Gives whether it's shown, to hide it by.
+pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) -> Rc<Cell<bool>> {
     window.set_focus_visible(shown);
-    let shown = Cell::new(shown);
-    let keep = move |window: &gtk::ApplicationWindow| {
-        if window.gets_focus_visible() {
-            shown.set(true);
-        } else if shown.get() {
-            window.set_focus_visible(true);
+    let shown = Rc::new(Cell::new(shown));
+    let keep = {
+        let shown = shown.clone();
+        move |window: &gtk::ApplicationWindow| {
+            if window.gets_focus_visible() {
+                shown.set(true);
+            } else if shown.get() {
+                window.set_focus_visible(true);
+            }
         }
     };
     keep(window);
     window.connect_focus_visible_notify(keep);
+    shown
 }
 
 /// Have Enter press `button` on a check box or radio button too, where GTK's would choose it.

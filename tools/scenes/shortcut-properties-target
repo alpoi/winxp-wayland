@@ -1,0 +1,15 @@
+# The error about a target that isn't there.
+include shortcut-properties-open
+both click 107 76
+sleep 0.5
+both click 200 210
+both key home
+both key shift-end
+both type '/nope/x'
+both key ret
+sleep 1
+both move 700 500
+sleep 0.4
+diff box 150 245 500 135
+undo both key ret
+undo sleep 0.5

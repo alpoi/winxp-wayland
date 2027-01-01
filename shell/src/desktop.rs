@@ -84,7 +84,7 @@ pub const REFUSED_TIME: Duration = Duration::from_secs(10);
 const RECYCLE_BIN: &str = "/Recycle Bin";
 
 /// What My Network Places opens.
-const NETWORK: &str = "network:///";
+pub const NETWORK: &str = "network:///";
 
 /// What's read of the desktop folder's files.
 pub const LISTED: &str = "standard::*,time::modified,time::modified-usec";
@@ -1031,15 +1031,21 @@ pub fn renamed(
 pub fn rename(
     file: &gio::File,
     shown: &str,
+    entry: bool,
     text: &str,
 ) -> Result<Option<(gio::File, String)>, (&'static str, String)> {
-    let new = renamed(file, shown, false, text)?;
-    if let (Some((now, _)), true, Some((_, state))) =
-        (&new, on_desktop(file), DESKTOP.with_borrow(Clone::clone))
-    {
-        has_new_name(&mut state.borrow_mut(), &file_ops::base_name(file), now);
+    let new = renamed(file, shown, entry, text)?;
+    if let Some((now, _)) = &new {
+        replaced(file, now);
     }
     Ok(new)
+}
+
+/// A file is another now: on the desktop, its icon keeps its cell.
+pub fn replaced(file: &gio::File, now: &gio::File) {
+    if let (true, Some((_, state))) = (on_desktop(file), DESKTOP.with_borrow(Clone::clone)) {
+        has_new_name(&mut state.borrow_mut(), &file_ops::base_name(file), now);
+    }
 }
 
 /// XP's words for why a file, shown as `shown`, can't be renamed.
@@ -1655,16 +1661,11 @@ fn icon_menu(
 }
 
 /// The selected files, for their Properties, `first` or else the focused one first: XP titles
-/// the dialog after it. None if these have none yet: XP's own icons, and a shortcut alone.
+/// the dialog after it. None if these have none yet: XP's own icons.
 fn properties_of(s: &State, first: Option<usize>) -> Option<Vec<gio::File>> {
     let first = first.or(s.focused).filter(|i| s.selected.contains(i));
     let rest = s.selected.iter().copied().filter(|&i| Some(i) != first);
     let items: Vec<&Item> = first.into_iter().chain(rest).map(|i| &s.items[i]).collect();
-    if let [item] = items[..]
-        && item.shortcut.is_some()
-    {
-        return None;
-    }
     let files: Option<Vec<_>> = items.iter().map(|item| item.file.clone()).collect();
     files.filter(|files| !files.is_empty())
 }
@@ -2256,6 +2257,14 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
                 let icon = themed(recycle_bin::icon());
                 (Open::Uri(uri), Target::Trash, Some(RECYCLE_BIN), icon)
             }
+            // A link that has a comment or an icon of its own.
+            DesktopEntry::Link { uri, .. } if shortcut::linked_path(&uri).is_some() => {
+                let to = shortcut::linked_path(&uri).and_then(|path| path.canonicalize().ok());
+                let to = to.map(gio::File::for_path);
+                let (target, place) = led_to(to.as_ref());
+                let open = Open::Uri(to.map_or(uri, |to| to.uri().into()));
+                (open, target, place, icon)
+            }
             DesktopEntry::Link { uri, .. } => {
                 let place = (uri == NETWORK).then_some(MY_NETWORK_PLACES);
                 let icon = match place {
@@ -2290,31 +2299,8 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
             .path()
             .and_then(|path| path.canonicalize().ok())
             .map(gio::File::for_path);
-        let place = to.as_ref().and_then(shortcut::place);
-        let icon = match place {
-            Some(MY_COMPUTER) => own_icons::icon("computer"),
-            Some(MY_DOCUMENTS) => own_icons::icon("folder-documents"),
-            // By its own name, as the link's may be without the extension.
-            _ => file_icon(
-                to.as_ref()
-                    .and_then(|to| {
-                        let flags = gio::FileQueryInfoFlags::NONE;
-                        to.query_info("standard::icon", flags, gio::Cancellable::NONE)
-                            .ok()
-                    })
-                    .and_then(|info| info.icon())
-                    // Gone, it keeps the icon of its type, which only its name tells.
-                    .or_else(|| {
-                        let target = info.symlink_target()?;
-                        let (kind, _) = gio::content_type_guess(target.file_name(), None::<&[u8]>);
-                        Some(gio::content_type_get_icon(&kind))
-                    })?,
-            ),
-        };
-        let target = match &to {
-            Some(dir) if folder && place != Some(MY_COMPUTER) => Target::Folder(dir.clone()),
-            _ => Target::Nowhere,
-        };
+        let icon = shortcut::icon_of(&file.path()?.parent()?.join(info.symlink_target()?));
+        let (target, place) = led_to(to.as_ref());
         // Arranged by its own date, not that of what it leads to.
         let own = file.query_info(
             LISTED,
@@ -2346,6 +2332,18 @@ fn file_item(file: &gio::File, info: &gio::FileInfo) -> Option<Item> {
         target: folder.then(|| Target::Folder(file.clone())),
         info: Some(info.clone()),
     })
+}
+
+/// Where files dropped on a shortcut to `to` go, and which of XP's own icons it leads to.
+fn led_to(to: Option<&gio::File>) -> (Target, Option<&'static str>) {
+    let place = to.and_then(shortcut::place);
+    let target = match to {
+        Some(dir) if place != Some(MY_COMPUTER) && dir.path().is_some_and(|p| p.is_dir()) => {
+            Target::Folder(dir.clone())
+        }
+        _ => Target::Nowhere,
+    };
+    (target, place)
 }
 
 /// How a file shows: its name, its icon, and whether the shortcuts' arrow is over it.

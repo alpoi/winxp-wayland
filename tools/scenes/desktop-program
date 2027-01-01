@@ -1,5 +1,5 @@
-# Not a scene of its own: Notepad's shortcut on the desktop, below the Recycle Bin in XP and below
-# My Computer, My Documents and it in ours. (Ours starts foot.) Scenes that include it say where.
+# Not a scene of its own: Notepad's shortcut on the desktop, below the Recycle Bin. (Ours starts
+# foot.)
 xp key meta_l-r
 sleep 1.5
 xp type cmd
@@ -7,7 +7,7 @@ xp key ret
 sleep 1.5
 xp type 'copy /y "%USERPROFILE%\Start Menu\Programs\Accessories\Notepad.lnk" "%USERPROFILE%\Desktop" & exit'
 xp key ret
-vm run sh -c 'printf "[Desktop Entry]\nType=Application\nName=Notepad\nIcon=accessories-text-editor\nExec=foot -T Notepad\n" > ~/Desktop/Notepad.desktop'
+vm run sh -c 'printf "[Desktop Entry]\nType=Application\nName=Notepad\nIcon=foot\nExec=foot -T Notepad\n" > ~/Desktop/Notepad.desktop'
 sleep 1.5
 both click 700 300
 both key f5

@@ -1,0 +1,11 @@
+# Not a scene of its own: a program's shortcut's Properties, at the first place, for the
+# shortcut-properties scenes.
+include desktop-program
+both click 37 110
+both key alt-ret
+sleep 1.5
+xp probe move '#32770' 22 29
+both move 700 500
+sleep 0.5
+undo both key esc
+undo sleep 0.6

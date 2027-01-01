@@ -1,7 +1,6 @@
 # What Run As says to a wrong password, here none.
 include desktop-program
-xp click 37 110 right
-vm click 37 272 right
+both click 37 110 right
 sleep 1
 xp click 80 138
 vm click 80 300

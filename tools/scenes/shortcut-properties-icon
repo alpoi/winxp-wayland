@@ -1,0 +1,14 @@
+# Change Icon from there. Not compared: the file and its icons.
+include shortcut-properties-open
+both click 107 76
+sleep 0.5
+both click 224 374
+sleep 1
+both move 700 500
+sleep 0.4
+diff title 85 123 200 28
+diff top 88 152 290 28
+diff look 88 204 290 22
+diff buttons 205 438 173 39
+undo both key esc
+undo sleep 0.5

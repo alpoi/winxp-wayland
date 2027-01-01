@@ -1,0 +1,40 @@
+# Not a scene of its own: a folder Wxyz and a text file a, and k1 and k2, shortcuts to them, below
+# the Recycle Bin in that order.
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & mkdir Wxyz & echo a>a.txt & echo Set s=CreateObject("WScript.Shell"):d=s.SpecialFolders("Desktop")+"\">%TEMP%\z.vbs'
+xp key ret
+sleep 1
+xp key meta_l-r
+sleep 0.8
+xp type 'cmd /c echo Set l=s.CreateShortcut(d+"k1.lnk"):l.TargetPath=d+"Wxyz":l.Save>>%TEMP%\z.vbs'
+xp key ret
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type 'cmd /c echo Set l=s.CreateShortcut(d+"k2.lnk"):l.TargetPath=d+"a.txt":l.Save>>%TEMP%\z.vbs'
+xp key ret
+sleep 0.8
+xp key meta_l-r
+sleep 0.8
+xp type 'cmd /c cscript %TEMP%\z.vbs & del %TEMP%\z.vbs'
+xp key ret
+vm run sh -c 'cd ~/Desktop; mkdir Wxyz; printf "a\r\n" > a.txt; ln -s "$PWD/Wxyz" k1; ln -s "$PWD/a.txt" k2'
+sleep 2
+both click 700 300
+both key f5
+sleep 1
+vm click 600 300 right
+sleep 0.8
+vm click 650 311
+sleep 0.8
+vm click 500 311
+sleep 0.8
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del k1.lnk k2.lnk a.txt & rmdir Wxyz'
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'cd ~/Desktop; rm -f k1 k1.desktop k2 k2.desktop a.txt; rmdir Wxyz'
+undo both click 700 300
+undo sleep 0.3

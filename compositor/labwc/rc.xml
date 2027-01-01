@@ -101,10 +101,15 @@
     <windowRule identifier="org.winxp_wayland.Shell" title="Desktop Items" skipTaskbar="yes">
       <action name="MoveTo" x="50" y="57" />
     </windowRule>
-    <!-- And Change Icon (shell/src/change_icon.rs) 63px right of it and 94 down: its client area
-         at 117,181. -->
-    <windowRule identifier="winxp-change-icon" skipTaskbar="yes">
-      <action name="MoveTo" x="113" y="151" />
+    <!-- Change Icon (shell/src/change_icon.rs): its client area 63px right of that of the window
+         that opens it and 94 down. labwc has centred it over that one, here Desktop Items, then
+         a shortcut's Properties. -->
+    <windowRule identifier="winxp-change-icon*" skipTaskbar="yes" />
+    <windowRule identifier="winxp-change-icon-from-items">
+      <action name="MoveRelative" x="23" y="32" />
+    </windowRule>
+    <windowRule identifier="winxp-change-icon">
+      <action name="MoveRelative" x="28" y="5" />
     </windowRule>
     <!-- A file's Properties (shell/src/file_properties.rs), its client area at 25,58, and a + in its
          ID for each other one open: 22px right and 29 down for each, as XP cascades them. -->
@@ -123,13 +128,18 @@
     <windowRule identifier="winxp-file-properties++++*">
       <action name="MoveRelative" x="22" y="29" />
     </windowRule>
-    <!-- What it asks before changing a folder's attributes, and the error if they can't be: client
-         areas at 43,103 and 36,95, from Properties at its first place. -->
-    <windowRule identifier="winxp-confirm-attributes" skipTaskbar="yes">
-      <action name="MoveTo" x="39" y="73" />
+    <!-- What it asks before changing a folder's attributes, its client area 18px right of that of
+         Properties and 45 down, and the error if they can't be changed, 11 and 37: from over the
+         middle of Properties, which a folder makes lower. -->
+    <windowRule identifier="winxp-confirm-attributes*" skipTaskbar="yes" />
+    <windowRule identifier="winxp-confirm-attributes">
+      <action name="MoveRelative" x="30" y="-72" />
     </windowRule>
-    <windowRule identifier="winxp-confirm-attributes-error" skipTaskbar="yes">
-      <action name="MoveTo" x="32" y="65" />
+    <windowRule identifier="winxp-confirm-attributes-error">
+      <action name="MoveRelative" x="11" y="-108" />
+    </windowRule>
+    <windowRule identifier="winxp-confirm-attributes-error-tall">
+      <action name="MoveRelative" x="11" y="-135" />
     </windowRule>
     <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
          are centred, and some another pixel, which their IDs say. -->

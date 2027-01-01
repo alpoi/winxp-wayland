@@ -14,7 +14,8 @@ Hold a button with `down` on both VMs.
 - **check** The gripper on thumbs of 16px or less, which XP leaves out.
 - **check** Focus on a button other than the default (XP takes the default look off the default button; ours keeps it).
 - **check** The default button once the focus goes to a check box: XP's blue changes, by up to 19 levels (scene `open-with-tab`); ours doesn't.
-- **check** The drop-down button's hot, pressed and disabled states.
+- **check** The drop-down button's hot and pressed states.
+- **check** Whether a click on a tab hides the access keys and the focus in Taskbar and Start Menu Properties and Desktop Items, as in files' Properties (ours: there alone).
 - **fix** The focus rectangle of a check box on a notebook's page: ours is black, as on a dialog; XP's dots invert the page, so differ by up to 55 levels (scenes `desktop-items`, `file-properties-text`).
 - **check** The focus rectangle of Run As's Protect box: which pixels its dots are.
 
