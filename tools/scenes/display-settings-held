@@ -1,0 +1,9 @@
+# Its thumb held, half a stop along XP's three: it's at the next already. Ours has more, so it's further.
+include display-settings
+both key home
+both down 96 360
+both move 112 360
+sleep 0.5
+diff monitor 120 90 210 180
+diff resolution 44 330 178 76
+undo both up 112 360

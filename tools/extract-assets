@@ -734,8 +734,14 @@ else
   fi
   # The progress dialog of copying, moving, deleting and zipping files (shell/src/file_progress.rs): its
   # animations, and Luna's progress bar fitted to its 285x13, exact against XP.
-  # The monitor of Display Properties' Desktop tab (shell/src/display_properties.rs).
+  # Display Properties' monitor (shell/src/display_properties.rs), and its Settings tab's colours
+  # (shell/src/display_settings.rs).
   themeui="$(find_file themeui.dll)"
+  if [[ -n "$themeui" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$themeui" 2 125 "$LUNA_DIR/display-colors.png" >/dev/null 2>&1; then
+    echo "  ok      display-colors.png"
+  else
+    echo "  missing display-colors.png"
+  fi
   if [[ -n "$themeui" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$themeui" 2 126 "$LUNA_DIR/display-monitor.png" --transparent FF00FF >/dev/null 2>&1; then
     echo "  ok      display-monitor.png"
   else

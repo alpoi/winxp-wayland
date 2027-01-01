@@ -1,6 +1,7 @@
 //! XP's Display Properties (desk.cpl's), from the desktop's menu: its Desktop tab, which sets the
-//! background (background.rs) and opens Desktop Items (desktop_items.rs). Its other tabs are
-//! still to come, so empty, and it opens on this one, where XP's opens on Themes.
+//! background (background.rs) and opens Desktop Items (desktop_items.rs), and its Settings tab
+//! (display_settings.rs). Its other tabs are still to come, so empty, and it opens on the Desktop
+//! tab, where XP's opens on Themes.
 //!
 //! Laid out as XP's, each control at its place and size in the 398x423 client area (`xp.sh probe
 //! windows`, scenes `display-desktop*`), in "MS Shell Dlg", which GDI gives as Microsoft Sans
@@ -26,6 +27,7 @@ use crate::browse::{COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, scrolled_to, s
 use crate::color_button::ColorButton;
 use crate::desktop::{self, file_icon, pixbuf, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::display_settings::Settings;
 use crate::open_dialog::{self, Kind};
 use crate::{desktop_items, dialogs, luna, message_box, notifications};
 
@@ -36,9 +38,9 @@ const ICON_X: i32 = 4;
 const LABEL_X: i32 = 20;
 const TEXT: (i32, i32) = (2, 2);
 const AROUND_TEXT: i32 = 8;
-/// The monitor on the page, and its screen in it.
+/// The monitor on the tabs' pages, and its screen in it.
 const MONITOR: (i32, i32) = (96, 16);
-const SCREEN: (i32, i32) = (16, 17);
+pub const SCREEN: (i32, i32) = (16, 17);
 
 thread_local! {
     /// The open dialog, which its window holds.
@@ -57,6 +59,7 @@ struct Dialog {
     picture: RefCell<Option<Pixbuf>>,
     /// What Desktop Items' OK left for this one's: XP's own icons to show or not, by their keys.
     icons: RefCell<Vec<(&'static str, bool)>>,
+    settings: Rc<Settings>,
     /// Whether the position is being set for a picture, not by the user.
     setting: Cell<bool>,
 }
@@ -88,8 +91,13 @@ pub fn open(app: &gtk::Application) {
     let apply = button(&fixed, "_Apply", 317, 393, 75);
     apply.set_sensitive(false);
 
+    let settings_page = page();
+    let settings = Settings::new(&settings_page, {
+        let apply = apply.clone();
+        move || apply.set_sensitive(true)
+    });
     let desktop = page();
-    let dialog = desktop_page(&desktop, window.clone(), apply);
+    let dialog = desktop_page(&desktop, window.clone(), apply, settings);
     for (page, title, width) in [
         // XP's tabs are at least 42px wide, 6px of it before the title.
         (page(), "Themes", 30),
@@ -97,7 +105,7 @@ pub fn open(app: &gtk::Application) {
         (page(), "Screen Saver", 30),
         (page(), "Appearance", 30),
         // XP's ends in a space.
-        (page(), "Settings", 42),
+        (settings_page, "Settings", 42),
     ] {
         let label = gtk::Label::builder()
             .label(title)
@@ -110,14 +118,14 @@ pub fn open(app: &gtk::Application) {
     let weak = Rc::downgrade(&dialog);
     dialog.apply.connect_clicked(move |_| {
         if let Some(dialog) = weak.upgrade() {
-            dialog.apply();
+            dialog.apply(|| {});
         }
     });
     let weak = Rc::downgrade(&dialog);
     ok.connect_clicked(move |_| {
         if let Some(dialog) = weak.upgrade() {
-            dialog.apply();
-            dialog.window.close();
+            let window = dialog.window.clone();
+            dialog.apply(move || window.close());
         }
     });
     let weak = window.downgrade();
@@ -151,13 +159,31 @@ pub fn open(app: &gtk::Application) {
 }
 
 /// A page's controls are placed on it as XP's are on its page, from the page's corner.
-fn page() -> gtk::Fixed {
+pub fn page() -> gtk::Fixed {
     let page = gtk::Fixed::new();
     page.set_size_request(378, 354);
     page
 }
 
-fn button(on: &gtk::Fixed, label: &str, x: i32, y: i32, width: i32) -> gtk::Button {
+/// Put the monitor on a page, and on its screen what's drawn in the area this gives.
+pub fn monitor(page: &gtk::Fixed) -> gtk::DrawingArea {
+    if let Some(picture) = luna::display_monitor() {
+        let picture = gtk::Picture::for_paintable(&picture);
+        picture.set_can_shrink(false);
+        // Keeping its shape, GTK would make it a pixel wider: it rounds the width up.
+        picture.set_content_fit(gtk::ContentFit::Fill);
+        page.put(&picture, MONITOR.0.into(), MONITOR.1.into());
+    }
+    let screen = gtk::DrawingArea::builder()
+        .content_width(PREVIEW.0)
+        .content_height(PREVIEW.1)
+        .build();
+    let (x, y) = (MONITOR.0 + SCREEN.0, MONITOR.1 + SCREEN.1);
+    page.put(&screen, x.into(), y.into());
+    screen
+}
+
+pub fn button(on: &gtk::Fixed, label: &str, x: i32, y: i32, width: i32) -> gtk::Button {
     let button = gtk::Button::with_mnemonic(label);
     button.set_size_request(width, 23);
     on.put(&button, x.into(), y.into());
@@ -176,21 +202,10 @@ fn desktop_page(
     page: &gtk::Fixed,
     window: gtk::ApplicationWindow,
     apply: gtk::Button,
+    settings: Rc<Settings>,
 ) -> Rc<Dialog> {
     let shown = Background::kept();
-    if let Some(picture) = luna::display_monitor() {
-        let picture = gtk::Picture::for_paintable(&picture);
-        picture.set_can_shrink(false);
-        // Keeping its shape, GTK would make it a pixel wider: it rounds the width up.
-        picture.set_content_fit(gtk::ContentFit::Fill);
-        page.put(&picture, MONITOR.0.into(), MONITOR.1.into());
-    }
-    let monitor = gtk::DrawingArea::builder()
-        .content_width(PREVIEW.0)
-        .content_height(PREVIEW.1)
-        .build();
-    let (x, y) = (MONITOR.0 + SCREEN.0, MONITOR.1 + SCREEN.1);
-    page.put(&monitor, x.into(), y.into());
+    let monitor = monitor(page);
 
     let list = List::new(shown.picture.clone());
     label(page, "Bac_kground:", 11, 187, &list.area);
@@ -217,6 +232,7 @@ fn desktop_page(
         picture: RefCell::new(shown.load()),
         shown: RefCell::new(shown),
         icons: RefCell::default(),
+        settings,
         setting: Cell::new(false),
     });
     dialog.show_position();
@@ -305,9 +321,11 @@ impl Dialog {
         self.position_label.set_sensitive(any);
     }
 
-    fn apply(&self) {
+    /// Keep what's been chosen; `done` is called once that's settled, which a new resolution asks
+    /// about.
+    fn apply(self: &Rc<Self>, done: impl FnOnce() + 'static) {
         if !self.apply.is_sensitive() {
-            return;
+            return done();
         }
         self.shown.borrow().keep();
         desktop::show_background();
@@ -315,7 +333,11 @@ impl Dialog {
         if !icons.is_empty() {
             desktop::show_own(&icons);
         }
-        self.apply.set_sensitive(false);
+        let apply = self.apply.clone();
+        self.settings.apply(self.window.upcast_ref(), move || {
+            apply.set_sensitive(false);
+            done();
+        });
     }
 
     fn draw_screen(

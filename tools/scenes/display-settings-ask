@@ -1,0 +1,12 @@
+# 1024x768 applied: the question, which No answers by itself after 15 s. XP moves its windows
+# when the resolution changes, as far across the screen as they were, and ours stay, so ours is
+# 6px left of XP's and 8 up. The seconds left can be one apart.
+include display-settings
+both key home
+both key right
+both click 380 462
+both move 700 500
+sleep 3
+diff question 58 112 362 62 --at 52,104
+undo both key esc
+undo sleep 2

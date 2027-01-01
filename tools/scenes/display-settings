@@ -1,0 +1,15 @@
+# Display Properties' Settings tab, at 800x600. The display's name, the
+# colour quality and how many resolutions there are, so the slider's ticks, are each VM's own.
+include display-open
+both click 306 69
+sleep 1
+both move 700 500
+sleep 0.4
+diff tabs 31 64 386 24
+diff monitor 120 90 210 180
+diff display 44 287 100 15
+diff resolution 44 330 178 76
+diff quality 227 330 178 18
+diff colors 236 372 160 30
+diff troubleshoot 222 408 93 27
+diff buttons 175 449 245 27

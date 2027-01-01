@@ -1,0 +1,9 @@
+# The slider at 1024x768, by Right: Apply is enabled, the monitor's desktop smaller, and the focus
+# shows. Ours has more resolutions, so its thumb is less far along.
+include display-settings
+both key home
+both key right
+sleep 0.5
+diff monitor 120 90 210 180
+diff resolution 44 330 178 76
+diff buttons 175 449 245 27

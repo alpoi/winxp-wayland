@@ -224,6 +224,17 @@ pub fn static_gicon(icon: &gio::Icon, shortcut: bool, stretched: bool) -> gtk::W
     }
 }
 
+/// The icon theme's 32px icon in a static control of another size, which XP stretches it to.
+pub fn icon_sized(icon: &gio::Icon, size: (i32, i32)) -> Option<gtk::Widget> {
+    let theme = gtk::IconTheme::for_display(&gdk::Display::default()?);
+    let icon = crate::desktop::pixbuf(&theme, icon, 32)?;
+    let whole = (0, 0, icon.width(), icon.height());
+    let icon = crate::stretched::stretched(&icon, whole, size);
+    let picture = gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&icon));
+    picture.set_can_shrink(false);
+    Some(picture.upcast())
+}
+
 /// An icon as it is, not stretched, with a shortcut's arrow over it.
 pub fn with_arrow(icon: &impl IsA<gtk::Widget>) -> gtk::Widget {
     let arrow = gtk::Image::from_icon_name("emblem-symbolic-link");

@@ -1,13 +1,5 @@
-# Display Properties' Desktop tab: XP's opens on Themes, ours on this. XP puts each new one 22px
-# right and 29 down from the last, so it's moved to where the first goes.
-both click 600 450 right
-sleep 0.8
-xp key r
-vm click 650 572
-sleep 1.5
-xp probe move '#32770' 22 29
-xp click 92 69
-sleep 1
+# Display Properties' Desktop tab.
+include display-open
 both move 700 500
 sleep 0.4
 diff tabs 31 64 386 24
@@ -16,5 +8,3 @@ diff list 46 272 274 137
 diff side 326 290 80 125
 diff customize 44 410 140 27
 diff buttons 175 449 245 27
-undo both key esc
-undo sleep 0.6

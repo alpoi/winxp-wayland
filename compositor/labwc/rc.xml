@@ -101,6 +101,11 @@
     <windowRule identifier="winxp-display-properties" skipTaskbar="yes">
       <action name="MoveTo" x="21" y="28" />
     </windowRule>
+    <!-- Its question after it sets a resolution (shell/src/message_box.rs): its client area 33px
+         right of that one's and 78 down. labwc has centred it over that one. -->
+    <windowRule identifier="winxp-monitor-settings" skipTaskbar="yes">
+      <action name="MoveRelative" x="9" y="-92" />
+    </windowRule>
     <!-- Desktop Items (shell/src/desktop_items.rs): 29px right of it and 74 down. labwc has centred
          it over that one. -->
     <windowRule identifier="winxp-desktop-items" skipTaskbar="yes">

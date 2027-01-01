@@ -20,7 +20,7 @@ use gtk::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 
 use crate::desktop::themed;
-use crate::dialogs::{check_box, static_gicon};
+use crate::dialogs::{check_box, icon_sized, static_gicon};
 use crate::file_properties::compact_path;
 use crate::spawn;
 
@@ -432,6 +432,62 @@ fn dialog_context(window: &gtk::Window) -> pango::Context {
     let font = pango::FontDescription::from_string("Microsoft Sans Serif 11px");
     context.set_font_description(&font);
     context
+}
+
+const MONITOR_SETTINGS: &str = "winxp-monitor-settings";
+
+/// Display Properties' question after it sets a resolution: whether to keep it. No is the default,
+/// and the answer if there's none in 15 seconds.
+pub async fn ask_keep_settings(owner: &gtk::Window) -> bool {
+    const SECONDS: i32 = 15;
+    const TEXT: &str = "Your desktop has been reconfigured.  Do you want to keep these settings?";
+    let reverting = |seconds: i32| format!("Reverting in {seconds} seconds");
+    let window = gtk::Window::new();
+    // labwc places it from there.
+    window.set_transient_for(Some(owner));
+    let text = wrap(&window.pango_context(), TEXT, 287).0;
+    let count = gtk::Label::builder()
+        .label(reverting(SECONDS))
+        .xalign(0.0)
+        .yalign(0.0)
+        .build();
+    let layout = Layout {
+        id: MONITOR_SETTINGS,
+        width: 350,
+        height: 109,
+        icon: (11, 11),
+        text: (50, 11, 287),
+        buttons: vec![(182, 63), (263, 63)],
+        button_width: 75,
+        more: vec![(count.clone().upcast(), (11, 75))],
+        closes: true,
+        default: 1,
+    };
+    let (answered, wait) = answer_later();
+    show(
+        &window,
+        Some(owner),
+        "Monitor Settings",
+        &themed("dialog-question"),
+        &text,
+        QUESTION.1,
+        layout,
+        answered,
+    );
+    let (weak, left) = (window.downgrade(), Cell::new(SECONDS));
+    let timer = glib::timeout_add_seconds_local(1, move || {
+        left.set(left.get() - 1);
+        count.set_label(&reverting(left.get()));
+        if left.get() == 0
+            && let Some(no) = weak.upgrade().and_then(|w| w.default_widget())
+        {
+            no.activate();
+        }
+        glib::ControlFlow::Continue
+    });
+    let keep = wait.await == 0;
+    timer.remove();
+    keep
 }
 
 pub enum Password {
@@ -1009,12 +1065,17 @@ fn short(name: &str) -> String {
 
 /// The screen less the taskbar.
 pub fn work_area() -> (i32, i32) {
-    gdk::Display::default()
-        .and_then(|d| d.monitors().item(0))
+    monitor().map_or((800, 570), |m| {
+        (m.geometry().width(), m.geometry().height() - 30)
+    })
+}
+
+/// The first screen, where the taskbar is.
+pub fn monitor() -> Option<gdk::Monitor> {
+    gdk::Display::default()?
+        .monitors()
+        .item(0)
         .and_downcast::<gdk::Monitor>()
-        .map_or((800, 570), |m| {
-            (m.geometry().width(), m.geometry().height() - 30)
-        })
 }
 
 /// How wide a MessageBox gets, frame and all, before its text wraps: 5/8 of the screen.
@@ -1072,9 +1133,12 @@ fn show(
     let put = |widget: &gtk::Widget, (x, y): (i32, i32)| {
         fixed.put(widget, f64::from(x), f64::from(y));
     };
-    // user32 shows its icons at their size; shell32's templates stretch theirs by a row.
+    // user32 shows its icons at their size; shell32's templates stretch theirs by a row, and
+    // themeui's to 27x33.
     let stretched = layout.id.starts_with("winxp-confirm");
-    put(&static_gicon(icon, false, stretched), layout.icon);
+    let narrow = (layout.id == MONITOR_SETTINGS).then(|| icon_sized(icon, (27, 33)));
+    let shown = (narrow.flatten()).unwrap_or_else(|| static_gicon(icon, false, stretched));
+    put(&shown, layout.icon);
     let label = gtk::Label::builder()
         .label(text)
         .xalign(0.0)

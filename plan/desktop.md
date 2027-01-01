@@ -1,8 +1,8 @@
 # Desktop icons
 
-Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `display_properties.rs`, `background.rs`, `color_button.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`, `file_properties.rs`, `shortcut_properties.rs`, `shortcut_fields.rs`, `shortcut_start.rs`, `hot_key.rs`, `web_document.rs`. Scenes: `desktop*`, `display-desktop*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`, `file-properties*`, `shortcut-properties*`, `web-document*`.
+Code: `shell/src/desktop.rs`, `desktop_icon.rs`, `desktop_grid.rs`, `display_properties.rs`, `display_settings.rs`, `outputs.rs`, `slider.rs`, `background.rs`, `color_button.rs`, `desktop_items.rs`, `change_icon.rs`, `icon_file.rs`, `own_icons.rs`, `rename_box.rs`, `own_names.rs`, `file_clipboard.rs`, `file_ops.rs`, `file_progress.rs`, `recycle_bin.rs`, `shortcut.rs`, `shortcut_wizard.rs`, `browse.rs`, `file_types.rs`, `open_with.rs`, `print.rs`, `photo_wizard.rs`, `photo_lists.rs`, `photo_layouts.rs`, `zip_folder.rs`, `wizard.rs`, `extraction_wizard.rs`, `unzip.rs`, `mail.rs`, `send_pictures.rs`, `run_as.rs`, `user_box.rs`, `undo.rs`, `file_properties.rs`, `shortcut_properties.rs`, `shortcut_fields.rs`, `shortcut_start.rs`, `hot_key.rs`, `web_document.rs`. Scenes: `desktop*`, `display-desktop*`, `display-settings*`, `change-icon*`, `shortcut-wizard*`, `shortcut-gone*`, `browse*`, `copy-progress`, `replace-*`, `move-read-only`, `paste-in-place`, `delete-for-good*`, `confirm-delete-*`, `empty-bin*`, `zip-*`, `extract*`, `open-with*`, `run-as*`, `photo*`, `mail-*`, `send-to-folder`, `file-properties*`, `shortcut-properties*`, `web-document*`.
 
-The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), Properties of files, folders and several of them (the General tab, also with Alt+Enter: renaming, the program that opens the type, Read-only and Hidden), and of shortcuts (their target, folder, hot key, Run, comment and icon, Find Target, and Advanced's Run with different credentials; an Internet shortcut's address), hot keys (the Start menu's programs' too), Display Properties' Desktop tab (the background, XP's own or My Pictures' or any by Browse..., its position and the desktop's colour, which labels go by; Desktop Items), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
+The Recycle Bin, and My Documents, My Computer and My Network Places if they're turned on (in Desktop Items, or the first two by the Start menu's Show on Desktop), with the pictures picked for them in Desktop Items' Change Icon, then `~/Desktop`'s files and folders. Works: selecting, opening, arranging (Auto Arrange, Align to Grid and Show Desktop Icons too), dragging and dropping (to copy with Ctrl, to make shortcuts with Alt or Ctrl+Shift, and from other programs), renaming (all but the Recycle Bin, as XP), Delete, Shift+Delete, Cut, Copy and Paste, with XP's questions (about its own icons too), errors and progress dialog, Undo of the last ten of these (in the menu and with Ctrl+Z), Empty Recycle Bin, each file type's verbs (Open, Preview or Play, Edit, Print), the Photo Printing Wizard that Print opens on pictures, Open With's submenu and its dialog, what XP asks on opening a type no program opens, and its warning before one of the system's, Send To (a ZIP file, the desktop, mail, making pictures smaller if asked, My Documents, removable drives and what's in its own folder, `~/.config/winxp-wayland/SendTo`, which Run opens as `sendto`), a ZIP file's Extract All... and its Extraction Wizard, a program's shortcut's Run as (protected, or as another user) and Pin to Start menu, shortcuts (Create Shortcut, Paste Shortcut, dropping XP's own icons on a folder, New's Create Shortcut wizard and its Browse For Folder, asking about one whose file is gone), Properties of files, folders and several of them (the General tab, also with Alt+Enter: renaming, the program that opens the type, Read-only and Hidden), and of shortcuts (their target, folder, hot key, Run, comment and icon, Find Target, and Advanced's Run with different credentials; an Internet shortcut's address), hot keys (the Start menu's programs' too), Display Properties' Desktop tab (the background, XP's own or My Pictures' or any by Browse..., its position and the desktop's colour, which labels go by; Desktop Items) and its Settings tab (the resolution, which it asks whether to keep, and puts back after 15 s), New, the right-click menus and the keyboard. Menu items still to come are disabled, so grayed.
 
 ## Tasks
 
@@ -27,10 +27,6 @@ The Recycle Bin, and My Documents, My Computer and My Network Places if they're 
 
 - **build** The Desktop Cleanup Wizard, of Arrange Icons By's Run Desktop Cleanup Wizard (ours: disabled), which moves unused shortcuts to a folder, Unused Desktop Shortcuts. In Desktop Items too, its box and Clean Desktop Now (ours: disabled, the box clear).
 
-### display-settings
-
-- **build** Display Properties' Settings: the resolution and colour quality, and the question that puts them back after 15 s.
-
 ### display-screen-saver
 
 - **build** Display Properties' Screen Saver: the saver, Wait, Preview, and On resume (with `lock-screen`'s lock). `idle.rs` starts it.
@@ -52,6 +48,16 @@ Needs: color-dialog
 Needs: display-appearance
 
 - **build** Display Properties' Themes, the tab XP's opens on (ours: empty, and it opens on Desktop).
+
+### display-advanced
+
+- **build** Display Properties' Settings' Advanced (ours: disabled): General's DPI setting, as the screen's scale; Adapter's List All Modes, with the sizes under 800x600 that the slider leaves out; and Monitor's refresh rate (ours: the one the screen prefers, or else the fastest).
+
+### display-monitors
+
+XP's VM has one graphics card, so what its Settings tab shows for several is in `themeui.dll`'s dialogs alone.
+
+- **build** Display Properties' Settings with several screens (ours: the first one's resolution): them all as numbered monitors to drag into place, Display's list, the primary one and "Extend my Windows desktop onto this monitor".
 
 ### own-properties
 
@@ -149,7 +155,12 @@ Needs: display-appearance
   - A stretched background, by less than 1 level on average, 4 at most (how the mix of four pixels rounds).
   - It doesn't offer Web pages as backgrounds: ours has none on the desktop.
   - The edge round the Color button with the focus is darker in XP, by up to 73 levels: it draws the edge's shadow again over itself each time (scene `display-desktop-colored`).
-  - The icons in its list, by 1 level in places (rounding).
+  - The icons in its list, by 1 level in places, and the list's scroll thumb, by a pixel (rounding).
+- **Display Properties' Settings tab:**
+  - Its one colour quality is Highest (32 bit), which every Wayland screen here has. XP's VM has Medium (16 bit) and High (24 bit).
+  - Troubleshoot... is always disabled, as there's no Help and Support Center.
+  - Glyphs (FreeType against GDI): a pixel in "More", 3 in a "7".
+  - The icon and buttons of its question, by 1 level (scene `display-settings-ask`).
 - **Desktop Items:**
   - The Web tab's list is empty and all in it disabled, for the same reason; XP lists My Current Home Page.
   - The list's scroll thumb is a pixel shorter, and its pictures differ by 1 level in places (rounding); the "M" of "My" has a pixel more (FreeType against GDI).

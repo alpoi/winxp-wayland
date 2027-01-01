@@ -696,7 +696,8 @@ popover.group-menu > contents {
 .display-properties label, .display-properties .list {
   font-family: "Microsoft Sans Serif";
 }
-.taskbar-properties .group-box > label, .desktop-items .group-box > label {
+.taskbar-properties .group-box > label, .desktop-items .group-box > label,
+.display-properties .group-box > label {
   color: #0046D5;
 }
 .desktop-items .view, .display-properties box.view {

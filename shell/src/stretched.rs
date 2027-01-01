@@ -5,6 +5,7 @@
 //! With slices set, only the columns and rows between them stretch and those at the edges stay
 //! as they are, as XP stretches a bitmap within its SizingMargins.
 
+use gtk::gdk_pixbuf::Pixbuf;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -118,4 +119,35 @@ impl Stretched {
             self.queue_draw();
         }
     }
+}
+
+/// `part` of a picture (x, y, width, height) in another size without smoothing, each pixel the one
+/// at its middle, as StretchBlt: for what's drawn by cairo, or must be exact (a GPU's sampling
+/// may pick the pixel before).
+pub fn stretched(
+    picture: &Pixbuf,
+    part: (i32, i32, i32, i32),
+    (width, height): (i32, i32),
+) -> Pixbuf {
+    let (x0, y0, from_width, from_height) = part;
+    let middle = |i: i32, from: i32, to: i32| (2 * i + 1) * from / (2 * to);
+    let (from, channels) = (picture.read_pixel_bytes(), picture.n_channels());
+    let mut pixels = Vec::with_capacity((width * height * channels) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let from_x = x0 + middle(x, from_width, width);
+            let from_y = y0 + middle(y, from_height, height);
+            let at = (from_y * picture.rowstride() + from_x * channels) as usize;
+            pixels.extend_from_slice(&from[at..at + channels as usize]);
+        }
+    }
+    Pixbuf::from_bytes(
+        &glib::Bytes::from_owned(pixels),
+        picture.colorspace(),
+        picture.has_alpha(),
+        picture.bits_per_sample(),
+        width,
+        height,
+        width * channels,
+    )
 }

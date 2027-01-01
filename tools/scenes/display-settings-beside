@@ -1,0 +1,8 @@
+# A click beside the thumb, two stops along: it goes one.
+include display-settings
+both key home
+both click 150 364
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff resolution 44 330 178 76

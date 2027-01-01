@@ -114,6 +114,11 @@ pub fn tab_body() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("gtk/tab-body.png")).ok()
 }
 
+/// The same, for cairo: slider.rs.
+pub fn tab_page() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("gtk/tab-body.png")).ok()
+}
+
 /// All Programs' and its menus' frame ([StartMenu::Toolbar]), which all_programs.rs stretches.
 pub fn start_group() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("start-group.png")).ok()
@@ -122,6 +127,23 @@ pub fn start_group() -> Option<gdk::Texture> {
 /// The monitor Display Properties shows the background on, from themeui.dll.
 pub fn display_monitor() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("display-monitor.png")).ok()
+}
+
+/// The same with the desktop that's drawn on its screen, which its Settings tab shrinks:
+/// display_settings.rs.
+pub fn display_screen() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("display-monitor.png")).ok()
+}
+
+/// The Settings tab's colours, from themeui.dll too.
+pub fn display_colors() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("display-colors.png")).ok()
+}
+
+/// A trackbar's part, from the Qt style's bitmaps: its channel ("track"), or its thumb pointing
+/// "down", its states below each other (slider.rs).
+pub fn slider(part: &str) -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join(format!("qt/slider-{part}.png"))).ok()
 }
 
 /// One of Taskbar and Start Menu Properties' previews, from explorer.exe.

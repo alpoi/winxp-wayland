@@ -233,14 +233,14 @@ glib::wrapper! {
 }
 
 impl GroupBox {
-    /// On a tab's page.
+    /// On a tab's page. The title may have an access key.
     pub fn new(title: &str) -> Self {
-        Self::with_label(gtk::Label::new(Some(title)))
+        Self::with_label(gtk::Label::with_mnemonic(title))
     }
 
-    /// On a dialog, whose plain colour is behind its label, which has an access key.
+    /// On a dialog, whose plain colour is behind its label.
     pub fn on_dialog(title: &str) -> Self {
-        let widget = Self::with_label(gtk::Label::with_mnemonic(title));
+        let widget = Self::new(title);
         let _ = widget.imp().page.set(None);
         widget
     }
