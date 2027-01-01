@@ -345,7 +345,15 @@ def main(argv):
         for y, grow in enumerate(grows):
             for x, p in enumerate(grow):
                 if p[:3] != (255, 0, 255) and p[3]:
-                    out[oy + y][ox + x] = p
+                    under = out[oy + y][ox + x]
+                    alpha = p[3] + under[3] * (255 - p[3]) / 255
+                    out[oy + y][ox + x] = (
+                        *(
+                            round(c + (u - c) * under[3] * (255 - p[3]) / 255 / alpha)
+                            for c, u in zip(p[:3], under[:3])
+                        ),
+                        round(alpha),
+                    )
         return out
 
     if "--glyph" in opts:
