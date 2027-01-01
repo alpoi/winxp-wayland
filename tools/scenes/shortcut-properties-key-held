@@ -1,0 +1,10 @@
+# The Shortcut key box while Ctrl is held, which alone stands for Ctrl+Alt. The caret
+# blinks: 13 pixels when only one shows it.
+include shortcut-properties-open
+both key alt-k
+sleep 0.5
+both keydown ctrl
+sleep 0.5
+diff key 123 272 244 27
+undo both keyup ctrl
+undo sleep 0.3

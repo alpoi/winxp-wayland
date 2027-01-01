@@ -141,6 +141,11 @@
     <windowRule identifier="winxp-confirm-attributes-error-tall">
       <action name="MoveRelative" x="11" y="-135" />
     </windowRule>
+    <!-- A shortcut's Advanced Properties (shell/src/shortcut_properties.rs), its client area 18px
+         right of that of Properties and 45 down. -->
+    <windowRule identifier="winxp-advanced-properties" skipTaskbar="yes">
+      <action name="MoveRelative" x="26" y="-75" />
+    </windowRule>
     <!-- Message boxes (shell/src/message_box.rs). XP's go 3px right and 28 down from where ours
          are centred, and some another pixel, which their IDs say. -->
     <windowRule identifier="winxp-message-box*" skipTaskbar="yes">

@@ -108,6 +108,8 @@ ICONS=(
   "133=winxp-several-files"
   # Run As's.
   "194=winxp-run-as"
+  # A shortcut's Advanced Properties'.
+  "174=winxp-advanced-properties"
   # And about replacing a file in a ZIP file.
   "145=winxp-zip-replace"
   # And about replacing one with a ZIP file's, and for its password.

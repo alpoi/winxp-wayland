@@ -18,6 +18,7 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::shortcut_start::Start;
 use crate::{dialogs, message_box, usage, user_box};
 
 /// How often to look whether `su` asks for the password, and how many times at most: 5 s.
@@ -158,7 +159,7 @@ pub fn open(owner: Option<&gtk::Window>, app: &gio_unix::DesktopAppInfo) {
                 if protect {
                     run_protected(&app);
                 } else {
-                    usage::launch(&app);
+                    usage::open_with(&app, &[]);
                 }
                 return;
             }
@@ -335,7 +336,11 @@ fn run_protected(app: &gio_unix::DesktopAppInfo) {
     .map(Path::new));
     args.extend(command.iter().map(PathBuf::from));
     let args: Vec<_> = args.iter().map(|a| a.as_os_str()).collect();
-    match gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
+    let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);
+    if let Some((name, value)) = Start::of_program(app.upcast_ref()).variable() {
+        launcher.setenv(name, value, true);
+    }
+    match launcher.spawn(&args) {
         Ok(_) => usage::count(app),
         Err(e) => log!("cannot run {} protected: {e}", app.name()),
     }

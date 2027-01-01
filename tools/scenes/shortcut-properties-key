@@ -1,0 +1,10 @@
+# The Shortcut key box: a letter alone gets Ctrl+Alt. The caret
+# blinks: 13 pixels when only one shows it.
+include shortcut-properties-open
+both key alt-k
+sleep 0.5
+both key g
+sleep 0.5
+diff key 123 272 244 27
+diff caption 44 272 78 27
+diff apply 300 500 85 33

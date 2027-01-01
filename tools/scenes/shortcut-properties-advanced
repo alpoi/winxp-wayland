@@ -1,0 +1,13 @@
+# A program's shortcut's Advanced Properties, from the Shortcut page by its access key.
+include shortcut-properties-open
+both key alt-d
+sleep 1
+both move 700 500
+sleep 0.4
+diff frame 40 74 384 30
+diff top 43 103 378 60
+diff credentials 60 166 320 80
+diff memory 60 250 320 24
+diff buttons 250 326 168 36
+undo both key esc
+undo sleep 0.5

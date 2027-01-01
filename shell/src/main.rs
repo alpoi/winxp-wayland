@@ -25,6 +25,7 @@ mod file_properties;
 mod file_types;
 mod group_box;
 mod group_menu;
+mod hot_key;
 mod icon_file;
 mod idle;
 mod luna;
@@ -49,6 +50,7 @@ mod send_pictures;
 mod shortcut;
 mod shortcut_fields;
 mod shortcut_properties;
+mod shortcut_start;
 mod shortcut_wizard;
 mod start_menu;
 mod stretched;
@@ -126,6 +128,8 @@ fn main() -> glib::ExitCode {
         match args.first().map(String::as_str) {
             None => {}
             Some("--start-menu") => shell.start_menu.toggle(true),
+            // From labwc: a shortcut's hot key, whose window isn't open.
+            Some("--hotkey") => desktop::open_hot_key(args.get(1).map_or("", String::as_str)),
             Some("--run") => dialogs::run_dialog(app, true),
             Some("--turn-off") => dialogs::turn_off_dialog(app),
             Some("--explore") => launch_uri(&home_uri()),

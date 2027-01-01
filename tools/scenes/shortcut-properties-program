@@ -1,12 +1,15 @@
 # A program's shortcut's Properties, which open at its Shortcut page. Not compared: the icon, its
-# target and where that is, and its comment; and Shortcut key, Run and Advanced, grayed in ours.
+# target and where that is, and its comment.
 include shortcut-properties-open
 diff tabs 31 65 349 22
 diff name 105 100 200 30
 diff labels 40 132 78 230
 diff type 120 145 240 26
 diff lines 118 225 250 14
+diff key 123 272 244 27
+diff run 123 303 244 25
 diff find 80 360 95 29
 diff change 176 360 95 29
+diff advanced 272 360 95 29
 diff page 35 390 341 108
 diff buttons 25 499 361 36

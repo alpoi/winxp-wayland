@@ -323,7 +323,7 @@ fn list() -> (gtk::Widget, Rc<Dialog>) {
 
 /// GTK makes a drop-down's list at least as tall as its scroll bar can be, 42px with XP's
 /// arrows, though the three behaviours fit in 39: so it has none.
-fn without_scroll_bar(dropdown: &gtk::DropDown) {
+pub fn without_scroll_bar(dropdown: &gtk::DropDown) {
     let mut widgets = vec![dropdown.clone().upcast::<gtk::Widget>()];
     while let Some(widget) = widgets.pop() {
         if let Some(scrolled) = widget.downcast_ref::<gtk::ScrolledWindow>() {

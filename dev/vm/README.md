@@ -87,13 +87,15 @@ To get assets exactly as XP installs them, including `Bliss.bmp` and the cursors
 
 ```sh
 windows [HWND]            # visible top-level windows, front to back, or HWND's tree: HWND Class X,Y WxH [client X,Y WxH] "title" [font "FACE" HEIGHT WEIGHT]
-                          # and a control's state: [text "..." selected FROM-TO] [disabled] [default] [focus]
+                          # and a control's state: [text "..." selected FROM-TO] [choice N] [hotkey MODIFIERS:KEY] [ticked]
+                          # [disabled] [default] [focus]
 at X Y                    # the window at a pixel and its ancestors
 items HWND                # what's inside a toolbar, list view, tree view, list box, tab control or popup menu: index, X,Y WxH, state, "text"
 metrics                   # GetSystemMetrics
 params                    # non-client metrics and fonts, work area, menu and effect settings
 colors                    # system colors
 locale [LCID]             # the user's locale (or LCID's, 0x407 de-DE) and formats, and the clock's time and long date
+keys                      # what a hot key box calls each virtual key, and as an extended one
 theme Window 1 1          # every theme property of a class, part and state, where it's set, and the part's sizes
 theme TaskBand::Toolbar 1 1   # an application's class, as luna.msstyles' sections name them
 text menu '&All Programs' # GDI's metrics, advances, ink and mnemonic underline for a font: caption, smcaption, menu, status, message or icon

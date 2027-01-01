@@ -100,7 +100,7 @@ impl Slot {
             let app = app.clone();
             move |_| {
                 if let Some(app) = app.borrow().as_ref() {
-                    usage::launch(app);
+                    usage::launch(None, app);
                 }
             }
         });
@@ -542,7 +542,7 @@ fn pinned(scheme: &str, label: &str, icon: &str) -> (gtk::Button, Option<PathBuf
         .unwrap_or_else(|| themed(icon));
     let button = item(&icon, 32, label, detail.as_deref(), true, move |_| {
         if let Some(info) = &info {
-            usage::launch(info);
+            usage::launch(None, info);
         }
     });
     (button, command)

@@ -24,6 +24,8 @@ Hold a button with `down` on both VMs.
 - **build** GTK 3's notebooks (unstyled).
 - **fix** XP's tabs are at least 42px wide, the title 6px in; ours fit the title (Desktop Items sets its own).
 - **check** GTK 3's combo boxes; GTK 3's and the deprecated GTK 4 ones without an entry.
+- **fix** With a drop-down list open, XP's box shows the row the keys are on, which has a dotted focus rectangle; ours shows the choice until Enter, and has no rectangle (scene `shortcut-properties-run`).
+- **fix** With the list closed, the arrows, Home, End and letters choose in XP, and Enter presses the default button. Ours opens the list, but in a shortcut's Run (`dialogs::combo_keys`).
 - **check** A drop-down list long enough to scroll.
 - **check** Lists, and every widget not in the scenes above.
 - **check** Notebooks: tabs other than on top, more than two tabs (which XP draws narrower: seen only on the last), disabled tabs, and keyboard focus on a tab.

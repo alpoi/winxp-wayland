@@ -1,0 +1,374 @@
+Support XP's shortcuts: their hot keys, and a program's first window minimized or maximized
+
+- The shell lists the hot keys in $XDG_RUNTIME_DIR/winxp-hotkeys, and sends SIGUSR1 when they
+  change. Pressed, one focuses the oldest window started by a shortcut with it, or has the shell
+  open the shortcut (winxp-shell --hotkey KEY).
+- A program started from a shortcut finds in its environment how its first window shows, and the
+  window's hot key. labwc reads it from /proc, as Wayland has no way for a program's starter to
+  say so, before the window is first drawn.
+
+Against labwc 0.20.2, after dnd.patch. Like labwc, this patch is licensed GPL-2.0-only.
+
+diff --git a/include/config/keybind.h b/include/config/keybind.h
+index d02de38..4c41840 100644
+--- a/include/config/keybind.h
++++ b/include/config/keybind.h
+@@ -24,6 +24,7 @@ struct keybind {
+ 	struct wl_list link;     /* struct rcxml.keybinds */
+ 	bool on_release;
+ 	bool override_inhibition;
++	char *hotkey; /* a shortcut's, run in place of actions (shortcut-start.c) */
+ };
+ 
+ /**
+diff --git a/include/labwc.h b/include/labwc.h
+index 349ed29..554d080 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -173,6 +173,7 @@ struct server {
+ 	struct wlr_compositor *compositor;
+ 
+ 	struct wl_event_source *sighup_source;
++	struct wl_event_source *sigusr1_source;
+ 	struct wl_event_source *sigint_source;
+ 	struct wl_event_source *sigterm_source;
+ 	struct wl_event_source *sigchld_source;
+diff --git a/include/shortcut-start.h b/include/shortcut-start.h
+new file mode 100644
+index 0000000..c168731
+--- /dev/null
++++ b/include/shortcut-start.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_SHORTCUT_START_H
++#define LABWC_SHORTCUT_START_H
++
++struct view;
++
++/**
++ * hotkeys_load - bind the shortcuts' hot keys, in place of those bound before
++ *
++ * The shell lists them in $XDG_RUNTIME_DIR/winxp-hotkeys, a key combination a
++ * line as in rc.xml's keybinds, and sends SIGUSR1 when they change.
++ */
++void hotkeys_load(void);
++
++/**
++ * hotkey_run - focus the window that has a hot key, or have the shell open
++ * the shortcut that has it
++ */
++void hotkey_run(const char *hotkey);
++
++/**
++ * view_apply_start - show a program's first window as its shortcut says
++ * @view: a view that hasn't been mapped
++ */
++void view_apply_start(struct view *view);
++
++#endif /* LABWC_SHORTCUT_START_H */
+diff --git a/include/view.h b/include/view.h
+index dcd904b..2860e7f 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -193,6 +193,7 @@ struct view {
+ 	/* Wants the user's attention: it asked for focus and didn't get it */
+ 	bool urgent;
+ 	bool was_minimized_by_show_desktop_action;
++	char *hotkey; /* of the shortcut that started it, or NULL */
+ 	enum view_axis maximized;
+ 	bool fullscreen;
+ 	bool tearing_hint;
+diff --git a/src/config/keybind.c b/src/config/keybind.c
+index faab48a..0bb5532 100644
+--- a/src/config/keybind.c
++++ b/src/config/keybind.c
+@@ -218,5 +218,6 @@ keybind_destroy(struct keybind *keybind)
+ 	assert(wl_list_empty(&keybind->actions));
+ 
+ 	zfree(keybind->keysyms);
++	zfree(keybind->hotkey);
+ 	zfree(keybind);
+ }
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index 3688414..f714040 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -18,6 +18,7 @@
+ #include "labwc.h"
+ #include "menu/menu.h"
+ #include "session-lock.h"
++#include "shortcut-start.h"
+ #include "view.h"
+ #include "workspaces.h"
+ 
+@@ -557,7 +558,9 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+ 		 * 'pressed-sent' keys to the new surface.
+ 		 */
+ 		key_state_store_pressed_key_as_bound(event->keycode);
+-		if (!cur_keybind->on_release) {
++		if (cur_keybind->hotkey) {
++			hotkey_run(cur_keybind->hotkey);
++		} else if (!cur_keybind->on_release) {
+ 			actions_run(NULL, &cur_keybind->actions, NULL);
+ 		}
+ 		return LAB_KEY_HANDLED_TRUE;
+diff --git a/src/meson.build b/src/meson.build
+index 05163cf..adee477 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -22,6 +22,7 @@ labwc_sources = files(
+   'seat.c',
+   'server.c',
+   'session-lock.c',
++  'shortcut-start.c',
+   'show-desktop.c',
+   'snap-constraints.c',
+   'snap.c',
+diff --git a/src/server.c b/src/server.c
+index 85a645b..d2eddc9 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -72,6 +72,7 @@
+ #include "resize-indicator.h"
+ #include "scaled-buffer/scaled-buffer.h"
+ #include "session-lock.h"
++#include "shortcut-start.h"
+ #include "ssd.h"
+ #include "theme.h"
+ #include "view.h"
+@@ -125,12 +126,20 @@ reload_config_and_theme(void)
+ 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
+ }
+ 
++static int
++handle_sigusr1(int signal, void *data)
++{
++	hotkeys_load();
++	return 0;
++}
++
+ static int
+ handle_sighup(int signal, void *data)
+ {
+ 	keyboard_cancel_all_keybind_repeats(&server.seat);
+ 	session_environment_init();
+ 	reload_config_and_theme();
++	hotkeys_load();
+ 	output_virtual_update_fallback();
+ 	return 0;
+ }
+@@ -496,6 +505,8 @@ server_init(void)
+ 	/* Catch signals */
+ 	server.sighup_source = wl_event_loop_add_signal(
+ 		server.wl_event_loop, SIGHUP, handle_sighup, NULL);
++	server.sigusr1_source = wl_event_loop_add_signal(
++		server.wl_event_loop, SIGUSR1, handle_sigusr1, NULL);
+ 	server.sigint_source = wl_event_loop_add_signal(
+ 		server.wl_event_loop, SIGINT, handle_sigterm, server.wl_display);
+ 	server.sigterm_source = wl_event_loop_add_signal(
+@@ -883,6 +894,7 @@ server_finish(void)
+ 	desktop_entry_finish();
+ #endif
+ 	wl_event_source_remove(server.sighup_source);
++	wl_event_source_remove(server.sigusr1_source);
+ 	wl_event_source_remove(server.sigint_source);
+ 	wl_event_source_remove(server.sigterm_source);
+ 	wl_event_source_remove(server.sigchld_source);
+diff --git a/src/shortcut-start.c b/src/shortcut-start.c
+new file mode 100644
+index 0000000..cd78868
+--- /dev/null
++++ b/src/shortcut-start.c
+@@ -0,0 +1,136 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * What XP's shortcuts ask of the window manager: hot keys, and a program's
++ * first window minimized or maximized.
++ *
++ * XP hands both to a program as it starts it (STARTUPINFO). The shell's are in
++ * its environment, WINXP_START="ID SHOW HOTKEY": SHOW is normal, minimized or
++ * maximized, and HOTKEY a key combination or "-". The program's children
++ * inherit it, so an ID counts only once, for the first window.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include "shortcut-start.h"
++#include <glib.h>
++#include <stdio.h>
++#include <string.h>
++#include <wlr/util/log.h>
++#include "common/mem.h"
++#include "common/spawn.h"
++#include "config/keybind.h"
++#include "config/rcxml.h"
++#include "input/keyboard.h"
++#include "labwc.h"
++#include "view.h"
++
++#define START "WINXP_START="
++
++void
++hotkeys_load(void)
++{
++	/* These may point at what goes */
++	keyboard_cancel_all_keybind_repeats(&server.seat);
++	keyboard_reset_current_keybind();
++
++	struct keybind *keybind, *tmp;
++	wl_list_for_each_safe(keybind, tmp, &rc.keybinds, link) {
++		if (keybind->hotkey) {
++			wl_list_remove(&keybind->link);
++			keybind_destroy(keybind);
++		}
++	}
++
++	gchar *path = g_build_filename(g_get_user_runtime_dir(),
++		"winxp-hotkeys", NULL);
++	gchar *text = NULL;
++	if (g_file_get_contents(path, &text, NULL, NULL)) {
++		gchar **keys = g_strsplit(text, "\n", -1);
++		for (size_t i = 0; keys[i]; i++) {
++			keybind = keys[i][0] ? keybind_create(keys[i]) : NULL;
++			if (!keybind) {
++				continue;
++			}
++			keybind->hotkey = xstrdup(keys[i]);
++			/* Ahead of labwc's own, as XP's are of a program's */
++			wl_list_remove(&keybind->link);
++			wl_list_insert(&rc.keybinds, &keybind->link);
++		}
++		g_strfreev(keys);
++	}
++	g_free(text);
++	g_free(path);
++
++	keybind_update_keycodes();
++}
++
++void
++hotkey_run(const char *hotkey)
++{
++	/* The oldest has it, until it closes */
++	struct view *view, *oldest = NULL;
++	wl_list_for_each(view, &server.views, link) {
++		if (view->mapped && view->hotkey && !strcmp(view->hotkey, hotkey)
++				&& (!oldest || view->creation_id < oldest->creation_id)) {
++			oldest = view;
++		}
++	}
++	if (oldest) {
++		desktop_focus_view(oldest, /*raise*/ true);
++		return;
++	}
++
++	gchar *quoted = g_shell_quote(hotkey);
++	gchar *command = g_strdup_printf("winxp-shell --hotkey %s", quoted);
++	spawn_async_no_shell(command);
++	g_free(command);
++	g_free(quoted);
++}
++
++/* The value of WINXP_START that a process was started with, or NULL */
++static gchar *
++read_start(pid_t pid)
++{
++	char path[64];
++	snprintf(path, sizeof(path), "/proc/%d/environ", (int)pid);
++	gchar *environ = NULL, *start = NULL;
++	gsize len = 0;
++	if (!g_file_get_contents(path, &environ, &len, NULL)) {
++		return NULL;
++	}
++	for (gchar *var = environ; var < environ + len; var += strlen(var) + 1) {
++		if (g_str_has_prefix(var, START)) {
++			start = g_strdup(var + strlen(START));
++			break;
++		}
++	}
++	g_free(environ);
++	return start;
++}
++
++void
++view_apply_start(struct view *view)
++{
++	static GHashTable *used;
++	if (!used) {
++		used = g_hash_table_new(g_str_hash, g_str_equal);
++	}
++
++	pid_t pid = view->impl->get_pid ? view->impl->get_pid(view) : -1;
++	gchar *start = pid > 0 ? read_start(pid) : NULL;
++	if (!start) {
++		return;
++	}
++	gchar **words = g_strsplit(start, " ", 3);
++	g_free(start);
++	if (g_strv_length(words) == 3 && !g_hash_table_contains(used, words[0])) {
++		g_hash_table_add(used, g_strdup(words[0]));
++		if (strcmp(words[2], "-")) {
++			xstrdup_replace(view->hotkey, words[2]);
++		}
++		if (!strcmp(words[1], "maximized")) {
++			view_maximize(view, VIEW_AXIS_BOTH);
++		} else if (!strcmp(words[1], "minimized")) {
++			view_minimize(view, true);
++		}
++	}
++	g_strfreev(words);
++}
+diff --git a/src/view.c b/src/view.c
+index 1c5f5e6..7828390 100644
+--- a/src/view.c
++++ b/src/view.c
+@@ -2591,6 +2591,7 @@ view_destroy(struct view *view)
+ 
+ 	zfree(view->title);
+ 	zfree(view->app_id);
++	zfree(view->hotkey);
+ 
+ 	/* Remove view from server.views */
+ 	wl_list_remove(&view->link);
+diff --git a/src/xdg.c b/src/xdg.c
+index a3d6146..b7cb12c 100644
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -21,6 +21,7 @@
+ #include "menu/menu.h"
+ #include "node.h"
+ #include "output.h"
++#include "shortcut-start.h"
+ #include "snap-constraints.h"
+ #include "view.h"
+ #include "view-impl-common.h"
+@@ -258,6 +259,9 @@ handle_commit(struct wl_listener *listener, void *data)
+ 		if (toplevel->requested.maximized) {
+ 			view_maximize(view, VIEW_AXIS_BOTH);
+ 		}
++		if (!view->been_mapped) {
++			view_apply_start(view);
++		}
+ 		return;
+ 	}
+ 
+diff --git a/src/xwayland.c b/src/xwayland.c
+index 4fc9254..c62bb94 100644
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -20,6 +20,7 @@
+ #include "labwc.h"
+ #include "node.h"
+ #include "output.h"
++#include "shortcut-start.h"
+ #include "view.h"
+ #include "view-impl-common.h"
+ #include "window-rules.h"
+@@ -388,6 +389,9 @@ handle_associate(struct wl_listener *listener, void *data)
+ 		axis |= VIEW_AXIS_VERTICAL;
+ 	}
+ 	view_maximize(view, axis);
++	if (!view->been_mapped) {
++		view_apply_start(view);
++	}
+ 
+ 	if (window_rules_get_property(view, "allowAlwaysOnTop") == LAB_PROP_TRUE) {
+ 		view_set_layer(view, xsurface->above

@@ -452,6 +452,57 @@ pub fn enter_presses(choice: &gtk::CheckButton, button: &gtk::Button) {
     choice.add_controller(keys);
 }
 
+/// Have a combo box whose list is closed take keys as XP's does, where GTK's opens it: the arrows,
+/// Home, End and a name's first letter choose, and Enter presses the dialog's default button.
+pub fn combo_keys(combo: &gtk::DropDown) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(|keys, key, _, state| {
+        let combo = keys.widget().and_downcast::<gtk::DropDown>();
+        let held = gdk::ModifierType::ALT_MASK | gdk::ModifierType::CONTROL_MASK;
+        let Some(combo) = combo.filter(|_| !state.intersects(held)) else {
+            return glib::Propagation::Proceed;
+        };
+        let root = combo.root();
+        let in_list = (root.as_ref().and_then(|root| root.focus()))
+            .is_some_and(|focus| focus.ancestor(gtk::Popover::static_type()).is_some());
+        if in_list {
+            return glib::Propagation::Proceed;
+        }
+        let count = combo.model().map_or(0, |model| model.n_items());
+        let (at, last) = (combo.selected(), count.saturating_sub(1));
+        let to = match key {
+            gdk::Key::Up | gdk::Key::Left => at.saturating_sub(1),
+            gdk::Key::Down | gdk::Key::Right => (at + 1).min(last),
+            gdk::Key::Home => 0,
+            gdk::Key::End => last,
+            gdk::Key::Return | gdk::Key::KP_Enter => {
+                let window = root.and_downcast::<gtk::Window>();
+                if let Some(default) = window.and_then(|window| window.default_widget()) {
+                    default.activate();
+                }
+                return glib::Propagation::Stop;
+            }
+            _ => {
+                let typed = key.to_unicode().filter(|c| c.is_alphanumeric());
+                let Some(typed) = typed.map(|c| c.to_lowercase().to_string()) else {
+                    return glib::Propagation::Proceed;
+                };
+                let starts = |i: &u32| {
+                    let item = combo.model().and_then(|model| model.item(*i));
+                    item.and_downcast::<gtk::StringObject>()
+                        .is_some_and(|item| item.string().to_lowercase().starts_with(&typed))
+                };
+                let after = (1..=count).map(|step| (at + step) % count);
+                after.into_iter().find(starts).unwrap_or(at)
+            }
+        };
+        combo.set_selected(to);
+        glib::Propagation::Stop
+    });
+    combo.add_controller(keys);
+}
+
 pub fn close_on_escape(window: &gtk::ApplicationWindow) {
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed({

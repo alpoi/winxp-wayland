@@ -20,9 +20,11 @@ use gtk::{gdk, gio, glib};
 use crate::dialogs::{self, check_box};
 use crate::file_properties::{button, label, line, line_of, put, value_in};
 use crate::group_box::GroupBox;
+use crate::hot_key::HotKeyBox;
 use crate::own_icons::{self, Picked};
 use crate::shortcut_fields::{self, Change, Refused, Shown};
-use crate::{change_icon, message_box};
+use crate::shortcut_start::{Run, Start};
+use crate::{change_icon, message_box, notifications};
 
 /// An edit, and the text last applied.
 struct Field {
@@ -65,6 +67,12 @@ pub struct ShortcutPage {
     target: Field,
     start_in: Field,
     comment: Field,
+    hot_key: Rc<HotKeyBox>,
+    run: gtk::DropDown,
+    /// Whether Advanced has it run with different credentials.
+    run_as: Cell<bool>,
+    /// How it starts, as last applied.
+    start: Cell<Start>,
     /// Where the icon is from, and the one picked since.
     icon: RefCell<Picked>,
     picked: RefCell<Option<Picked>>,
@@ -108,18 +116,24 @@ impl ShortcutPage {
         let start_in = Field::new(&page, &shown.start_in, 156, &caption("_Start in:", 11, 159));
         // Only a program has a folder it starts in.
         start_in.entry.set_sensitive(shown.program);
-        let key = Field::new(&page, "None", 187, &caption("Shortcut _key:", 12, 190));
-        key.entry.set_sensitive(false);
-        let run = gtk::DropDown::from_strings(&["Normal window"]);
+        let hot_key = HotKeyBox::new(window, shown.start.hot_key, changed.clone());
+        hot_key.entry.set_size_request(240, 23);
+        put(&page, &hot_key.entry, 90, 187);
+        caption("Shortcut _key:", 12, 190).set_mnemonic_widget(Some(&hot_key.entry));
+        let run = gtk::DropDown::from_strings(&["Normal window", "Minimized", "Maximized"]);
         run.set_size_request(240, 21);
-        run.set_sensitive(false);
+        notifications::without_scroll_bar(&run);
+        dialogs::combo_keys(&run);
+        let at = Run::ALL.iter().position(|run| *run == shown.start.run);
+        run.set_selected(at.and_then(|at| at.try_into().ok()).unwrap_or(0));
         caption("_Run:", 11, 221).set_mnemonic_widget(Some(&run));
         put(&page, &run, 90, 218);
         let comment = Field::new(&page, &shown.comment, 247, &caption("C_omment:", 11, 250));
         let find = button(&page, "_Find Target...", 48, 276, 90);
         find.set_sensitive(shown.found.is_some());
         let change = button(&page, "_Change Icon...", 144, 276, 90);
-        button(&page, "A_dvanced...", 240, 276, 90).set_sensitive(false);
+        let advanced = button(&page, "A_dvanced...", 240, 276, 90);
+        let program = shown.program;
 
         let this = Rc::new(ShortcutPage {
             page,
@@ -128,6 +142,10 @@ impl ShortcutPage {
             target,
             start_in,
             comment,
+            hot_key,
+            run,
+            run_as: Cell::new(shown.start.run_as),
+            start: Cell::new(shown.start),
             icon: RefCell::new(shown.icon.clone()),
             picked: RefCell::default(),
             found: RefCell::new(shown.found.clone()),
@@ -141,6 +159,31 @@ impl ShortcutPage {
                 }
             });
         }
+        this.run.connect_selected_notify({
+            let changed = changed.clone();
+            move |_| changed()
+        });
+        advanced.connect_clicked({
+            let (this, changed) = (Rc::downgrade(&this), changed.clone());
+            move |_| {
+                let Some((page, window)) = this
+                    .upgrade()
+                    .and_then(|page| Some((page.window.upgrade()?, page)))
+                    .map(|(window, page)| (page, window))
+                else {
+                    return;
+                };
+                let run_as = program.then(|| page.run_as.get());
+                let (this, changed) = (this.clone(), changed.clone());
+                open_advanced(window.upcast_ref(), run_as, move |run_as| {
+                    if let Some(page) = this.upgrade()
+                        && page.run_as.replace(run_as) != run_as
+                    {
+                        changed();
+                    }
+                });
+            }
+        });
         let weak = Rc::downgrade(&this);
         find.connect_clicked(move |_| {
             if let Some(found) = weak.upgrade().and_then(|this| this.found.borrow().clone()) {
@@ -193,7 +236,16 @@ impl ShortcutPage {
 
     /// Make the changes, and give the shortcut's file, which may be another; or say why not.
     pub fn apply(self: &Rc<Self>) -> Option<gio::File> {
+        let was = self.start.get();
+        let hot_key = self.hot_key.chosen();
+        let run = (usize::try_from(self.run.selected()).ok())
+            .and_then(|at| Run::ALL.get(at).copied())
+            .unwrap_or_default();
+        let run_as = self.run_as.get();
         let change = Change {
+            hot_key: (hot_key != was.hot_key).then_some(hot_key),
+            run: (run != was.run).then_some(run),
+            run_as: (run_as != was.run_as).then_some(run_as),
             target: self.target.change(),
             start_in: self.start_in.change(),
             comment: self.comment.change(),
@@ -213,6 +265,7 @@ impl ShortcutPage {
                     self.start_in.show(&shown.start_in);
                     self.comment.show(&shown.comment);
                     self.setting.set(false);
+                    self.start.set(shown.start);
                     self.icon.replace(shown.icon);
                     self.found.replace(shown.found);
                 }
@@ -267,6 +320,99 @@ impl ShortcutPage {
                 entry.grab_focus();
             }
         });
+    }
+}
+
+/// Advanced Properties, laid out as XP's (`xp.sh probe windows`, scene
+/// `shortcut-properties-advanced`): whether the shortcut asks as whom to run it, `run_as`, which
+/// only a program's can. `chosen` gets the answer if it's OK.
+fn open_advanced(owner: &gtk::Window, run_as: Option<bool>, chosen: impl Fn(bool) + 'static) {
+    let window = gtk::ApplicationWindow::builder()
+        .title("Advanced Properties")
+        .resizable(false)
+        .build();
+    window.set_application(owner.application().as_ref());
+    window.add_css_class("advanced-properties");
+    let keyboard = message_box::by_keyboard();
+    dialogs::keep_access_keys(&window, keyboard);
+    dialogs::keep_focus(&window, keyboard);
+    message_box::follow_input(&window);
+    message_box::over(window.upcast_ref(), owner);
+
+    let fixed = gtk::Fixed::new();
+    fixed.set_size_request(378, 262);
+    let icon = dialogs::static_icon("winxp-advanced-properties", true);
+    put(&fixed, &icon, 11, 11);
+    let choose = "Choose the advanced properties you want for this shortcut.";
+    label(&fixed, choose, 54, 21);
+    let credentials = gtk::CheckButton::new();
+    credentials.add_css_class("protect");
+    // Broken where XP wraps it in its 312px.
+    let about = gtk::Label::with_mnemonic(
+        "_Run with different credentials\n\n\
+         This option can allow you to run this shortcut as another\n\
+         user, or continue as yourself while protecting your computer\n\
+         and data from unauthorized program activity.",
+    );
+    about.set_xalign(0.0);
+    about.set_mnemonic_widget(Some(&credentials));
+    credentials.set_child(Some(&about));
+    credentials.set_active(run_as == Some(true));
+    credentials.set_sensitive(run_as.is_some());
+    credentials.set_size_request(309, -1);
+    about.set_hexpand(true);
+    put(&fixed, &credentials, 21, 67);
+    // For 16-bit programs.
+    let memory = check_box("Run in separate _memory space");
+    memory.set_size_request(-1, 16);
+    memory.set_active(true);
+    memory.set_sensitive(false);
+    put(&fixed, &memory, 21, 151);
+    let ok = button(&fixed, "OK", 213, 228, 75);
+    let cancel = button(&fixed, "Cancel", 294, 228, 75);
+    dialogs::enter_presses(&credentials, &ok);
+    ok.connect_clicked({
+        let (window, credentials) = (window.downgrade(), credentials.downgrade());
+        move |_| {
+            if let Some(credentials) = credentials.upgrade().filter(|c| c.is_sensitive()) {
+                chosen(credentials.is_active());
+            }
+            if let Some(window) = window.upgrade() {
+                window.close();
+            }
+        }
+    });
+    cancel.connect_clicked({
+        let window = window.downgrade();
+        move |_| {
+            if let Some(window) = window.upgrade() {
+                window.close();
+            }
+        }
+    });
+    dialogs::close_on_escape(&window);
+    window.connect_unmap({
+        let owner = owner.downgrade();
+        move |_| {
+            if let Some(owner) = owner.upgrade() {
+                message_box::give_keyboard(&owner);
+            }
+        }
+    });
+    window.set_child(Some(&fixed));
+    window.set_default_widget(Some(&ok));
+    window.present();
+    if run_as.is_some() {
+        credentials.grab_focus();
+    } else {
+        ok.grab_focus();
+    }
+    // labwc places it by its ID (compositor/labwc/rc.xml).
+    if let Some(toplevel) = window
+        .surface()
+        .and_downcast::<gdk4_wayland::WaylandToplevel>()
+    {
+        toplevel.set_application_id("winxp-advanced-properties");
     }
 }
 

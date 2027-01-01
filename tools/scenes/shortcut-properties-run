@@ -1,0 +1,12 @@
+# The Run list, open, Minimized chosen.
+include shortcut-properties-open
+both key alt-r
+sleep 0.3
+both key alt-down
+sleep 0.5
+both key down
+sleep 0.5
+diff box 123 303 244 25
+diff list 124 325 244 44
+undo both key esc
+undo sleep 0.3

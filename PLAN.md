@@ -8,7 +8,7 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [shortcut-options](plan/desktop.md#shortcut-options): a shortcut's Shortcut key, Run and Advanced
+1. [shortcut-kinds](plan/desktop.md#shortcut-kinds): Internet shortcuts' Properties, and shortcuts to XP's own places
 2. [display-properties](plan/desktop.md#display-properties): the desktop's
 3. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
 4. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
@@ -98,7 +98,7 @@ Finished items are deleted, not ticked: git has the history. A task's `Needs:` l
 | Compositor | labwc (stacking, wlroots, server-side decorations) |
 | Shell | One Rust + GTK4 app using gtk4-layer-shell (`shell/`) |
 | Fidelity | Pixel-perfect is the goal. Where a stock component can't reach it, patch it and carry the patch: labwc, its wlroots, Pango and Qt |
-| Shortcuts | Symbolic links, which every program follows; a program's is its launcher copied; to what has no path (the Recycle Bin), or with a comment or an icon of its own, a desktop entry of type Link |
+| Shortcuts | Symbolic links, which every program follows; a program's is its launcher copied; to what has no path (the Recycle Bin), or with a comment, an icon or a hot key of its own or Run set, a desktop entry of type Link |
 | Notifications | The shell owns them, not mako: balloons point at tray icons |
 | Repo visibility | Public, so **no Microsoft assets are committed**, nor put in the Nix store: the session reads them at runtime (README.md) |
 

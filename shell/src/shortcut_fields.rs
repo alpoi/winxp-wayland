@@ -2,8 +2,8 @@
 //! written to its file (shortcut.rs):
 //!
 //! - a program's launcher has it all: its command line, Path, Comment and Icon;
-//! - a link has no room for a comment or an icon of its own, so given one it becomes a desktop
-//!   entry of type Link, and a link again once it has neither;
+//! - a link has no room for a comment, an icon of its own or how it opens (shortcut_start.rs), so
+//!   given one it becomes a desktop entry of type Link, and a link again once it has none;
 //! - given another kind of target, it becomes that kind's file.
 //!
 //! An icon picked is kept as a picture (own_icons.rs), with the file it's from in the entry's
@@ -15,9 +15,11 @@ use std::path::{Path, PathBuf};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::hot_key::HotKey;
 use crate::own_icons::{self, Picked};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::shortcut::{self, ENTRY, GROUP, NOFOLLOW, NONE, Source};
+use crate::shortcut_start::{HOT_KEY, RUN, RUN_AS, Run, Start};
 use crate::{desktop, file_types, recycle_bin, usage};
 
 const ICON_FILE: &str = "X-WinXP-Icon-File";
@@ -45,6 +47,7 @@ pub struct Shown {
     pub description: String,
     pub start_in: String,
     pub comment: String,
+    pub start: Start,
     /// Where its icon is from.
     pub icon: Picked,
     /// The file it leads to, if it's there.
@@ -57,6 +60,10 @@ pub struct Change {
     pub target: Option<String>,
     pub start_in: Option<String>,
     pub comment: Option<String>,
+    /// The hot key, or none.
+    pub hot_key: Option<Option<HotKey>>,
+    pub run: Option<Run>,
+    pub run_as: Option<bool>,
     pub icon: Option<Picked>,
 }
 
@@ -65,6 +72,9 @@ impl Change {
         self.target.is_none()
             && self.start_in.is_none()
             && self.comment.is_none()
+            && self.hot_key.is_none()
+            && self.run.is_none()
+            && self.run_as.is_none()
             && self.icon.is_none()
     }
 }
@@ -166,6 +176,7 @@ pub fn read(file: &gio::File) -> Option<Shown> {
     let (lead, entry) = lead(file)?;
     let said = |key| (entry.as_ref()).map_or_else(String::new, |entry| string(entry, key));
     let picked = entry.as_ref().and_then(picked);
+    let start = entry.as_ref().map(Start::of_entry).unwrap_or_default();
     let own = |kind: String, icon: &str| Shown {
         target: kind.clone(),
         description: kind.clone(),
@@ -175,6 +186,7 @@ pub fn read(file: &gio::File) -> Option<Shown> {
         program: false,
         start_in: String::new(),
         comment: said("Comment"),
+        start,
         icon: picked.clone().unwrap_or_else(|| own_icons::source(icon)),
         found: None,
     };
@@ -197,6 +209,7 @@ pub fn read(file: &gio::File) -> Option<Shown> {
                 description: installed.map_or_else(|| said("Name"), |app| app.name().into()),
                 start_in: said("Path"),
                 comment: said("Comment"),
+                start,
                 icon: picked.unwrap_or_else(|| theme_icon(gio::Icon::for_string(&icon).ok())),
                 found,
             }
@@ -233,6 +246,7 @@ pub fn read(file: &gio::File) -> Option<Shown> {
                 description: name_of(&path),
                 start_in: String::new(),
                 comment: said("Comment"),
+                start,
                 icon,
                 found: path.exists().then_some(path),
             }
@@ -252,6 +266,7 @@ pub fn read(file: &gio::File) -> Option<Shown> {
             program: false,
             start_in: String::new(),
             comment: said("Comment"),
+            start,
             icon: picked.unwrap_or_else(|| theme_icon(gio::Icon::for_string("text-html").ok())),
             found: None,
         },
@@ -280,7 +295,9 @@ fn fresh(old: Option<&glib::KeyFile>, kind: &str) -> glib::KeyFile {
     let entry = glib::KeyFile::new();
     entry.set_string(GROUP, "Type", kind);
     if let Some(old) = old {
-        set(&entry, "Comment", &string(old, "Comment"));
+        for key in ["Comment", HOT_KEY, RUN, RUN_AS] {
+            set(&entry, key, &string(old, key));
+        }
         if has_key(old, ICON_FILE) {
             for key in ["Icon", ICON_FILE, ICON_INDEX] {
                 set(&entry, key, &string(old, key));
@@ -389,6 +406,17 @@ pub fn save(file: &gio::File, change: &Change) -> Result<gio::File, Refused> {
     if let Some(comment) = &change.comment {
         set(&entry, "Comment", comment);
     }
+    if let Some(hot_key) = change.hot_key {
+        let code = hot_key.and_then(HotKey::code);
+        set(&entry, HOT_KEY, &code.unwrap_or_default());
+    }
+    if let Some(run) = change.run {
+        let word = if run == Run::Normal { "" } else { run.word() };
+        set(&entry, RUN, word);
+    }
+    if let Some(run_as) = change.run_as {
+        set(&entry, RUN_AS, if run_as { "true" } else { "" });
+    }
     if let Some(picked) = &change.icon {
         let kept = own_icons::keep_picked(picked)
             .map_err(|e| glib::Error::new(gio::IOErrorEnum::Failed, &e))?;
@@ -399,7 +427,9 @@ pub fn save(file: &gio::File, change: &Change) -> Result<gio::File, Refused> {
     set(&entry, "Name", &name);
 
     let dir = file.parent().ok_or_else(gone)?;
-    let plain = !has_key(&entry, "Comment") && !has_key(&entry, ICON_FILE);
+    let plain = !["Comment", ICON_FILE, HOT_KEY, RUN, RUN_AS]
+        .iter()
+        .any(|key| has_key(&entry, key));
     match lead {
         Lead::Path(to) if plain => {
             let link = match info.is_symlink() && !is_entry(file) {
@@ -520,6 +550,31 @@ mod tests {
         let back = save(&other, &comment("")).unwrap();
         assert!(back.equal(&link) && !shortcut::is_there(&entry));
         assert_eq!(fs::read_link(dir.join("link")).unwrap(), dir.join("b.txt"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_link_that_opens_otherwise_is_an_entry() {
+        let dir = scratch();
+        let link = gio::File::for_path(dir.join("link"));
+        let changed = Change {
+            hot_key: Some(HotKey::parse("C-A-k")),
+            run: Some(Run::Maximized),
+            ..Change::default()
+        };
+        let entry = save(&link, &changed).unwrap();
+        let start = read(&entry).unwrap().start;
+        assert_eq!((start.run, start.run_as), (Run::Maximized, false));
+        assert_eq!(start.hot_key, HotKey::parse("C-A-k"));
+        // It keeps them with another target, and is a link again without them.
+        let other = save(&entry, &target(&dir.join("b.txt").to_string_lossy())).unwrap();
+        assert_eq!(read(&other).unwrap().start, start);
+        let none = Change {
+            hot_key: Some(None),
+            run: Some(Run::Normal),
+            ..Change::default()
+        };
+        assert!(save(&other, &none).unwrap().equal(&link));
         fs::remove_dir_all(dir).unwrap();
     }
 

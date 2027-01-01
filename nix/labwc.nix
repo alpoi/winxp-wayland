@@ -34,5 +34,6 @@ in
       ../compositor/labwc/patches/x11-menus.patch
       ../compositor/labwc/patches/window-menu.patch
       ../compositor/labwc/patches/dnd.patch
+      ../compositor/labwc/patches/shortcut-start.patch
     ];
   })

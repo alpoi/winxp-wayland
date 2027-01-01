@@ -4,8 +4,10 @@
 
 use std::path::PathBuf;
 
-use gio_unix::prelude::*;
-use gtk::gio;
+use gtk::{gio, prelude::*};
+
+use crate::run_as;
+use crate::shortcut_start::Start;
 
 fn path() -> PathBuf {
     crate::state_path("programs")
@@ -33,15 +35,19 @@ fn record(id: &str) {
     crate::save_state(&path(), &text);
 }
 
-/// Start `app` and count it.
-pub fn launch(app: &impl IsA<gio::AppInfo>) {
-    open_with(app, &[]);
+/// Start `app` and count it, or ask as whom to run it if it's a shortcut that says so. The
+/// `owner`, the desktop, gets the keyboard back from that dialog.
+pub fn launch(owner: Option<&gtk::Window>, app: &impl IsA<gio::AppInfo>) {
+    match app.as_ref().downcast_ref::<gio_unix::DesktopAppInfo>() {
+        Some(app) if Start::of_program(app.as_ref()).run_as => run_as::open(owner, app),
+        _ => open_with(app, &[]),
+    }
 }
 
-/// Start `app` with files, and count it.
+/// Start `app` with files, as its shortcut says, and count it.
 pub fn open_with(app: &impl IsA<gio::AppInfo>, files: &[gio::File]) {
     let app = app.as_ref();
-    if let Err(e) = app.launch(files, None::<&gio::AppLaunchContext>) {
+    if let Err(e) = Start::of_program(app).launch(app, files) {
         log!("cannot launch {}: {e}", app.name());
         return;
     }

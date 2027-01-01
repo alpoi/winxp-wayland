@@ -571,7 +571,7 @@ pub fn open(
                 let button = item(info.icon(), &name, false);
                 let (info, done) = (info.clone(), done.clone());
                 button.connect_clicked(move |_| {
-                    crate::usage::launch(&info);
+                    crate::usage::launch(None, &info);
                     done();
                 });
                 (button, None, name)

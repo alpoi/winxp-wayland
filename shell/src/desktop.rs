@@ -41,6 +41,7 @@ use crate::file_clipboard;
 use crate::file_ops::{self, Job};
 use crate::file_properties;
 use crate::file_types::{self, Verb};
+use crate::hot_key;
 use crate::mail;
 use crate::message_box::{self, Answer, Deleted, Question};
 use crate::open_with;
@@ -53,6 +54,7 @@ use crate::recycle_bin;
 use crate::rename_box::RenameBox;
 use crate::run_as;
 use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
+use crate::shortcut_start::Start;
 use crate::shortcut_wizard;
 use crate::undo;
 use crate::zip_folder;
@@ -2125,6 +2127,13 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
     let selected: Vec<String> = state.selected.iter().map(|&i| key(i)).collect();
     let (focused, anchor) = (state.focused.map(key), state.anchor.map(key));
     state.items = items();
+    hot_key::bind(
+        &state
+            .items
+            .iter()
+            .filter_map(hot_key_of)
+            .collect::<Vec<_>>(),
+    );
     let index = |k: &String| state.items.iter().position(|i| &i.key == k);
     state.selected = selected.iter().filter_map(index).collect();
     state.focused = focused.as_ref().and_then(index);
@@ -3789,6 +3798,26 @@ fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
     });
 }
 
+/// Open the shortcut with this hot key, the first if several have it.
+pub fn open_hot_key(code: &str) {
+    let found = DESKTOP.with(|d| {
+        let d = d.borrow();
+        let (area, state) = d.as_ref()?;
+        let state = state.borrow();
+        let item = (state.items.iter()).find(|item| hot_key_of(item).as_deref() == Some(code))?;
+        Some((area.upgrade()?, item.opening()))
+    });
+    if let Some((area, opening)) = found {
+        open(&area, vec![opening]);
+    }
+}
+
+/// A shortcut's hot key, as labwc writes it.
+fn hot_key_of(item: &Item) -> Option<String> {
+    let file = item.opening().shortcut?;
+    Start::of_file(&file).hot_key?.code()
+}
+
 /// Open icons in turn. XP asks whether to delete a shortcut to what's gone: for good, not to
 /// the Recycle Bin.
 fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
@@ -3796,6 +3825,7 @@ fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
     glib::spawn_future_local(async move {
         let mut prints = Vec::new();
         for Opening { open, shortcut } in icons {
+            let start = shortcut.as_ref().map(Start::of_file).unwrap_or_default();
             if let Some((file, name)) = shortcut.and_then(|f| shortcut::gone(&f).map(|n| (f, n))) {
                 let Some(window) = area.root().and_downcast::<gtk::Window>() else {
                     return;
@@ -3809,9 +3839,12 @@ fn open(area: &impl IsA<gtk::Widget>, icons: Vec<Opening>) {
             match open {
                 Open::Uri(uri) => {
                     let window = area.root().and_downcast::<gtk::Window>();
-                    open_with::open(window.as_ref(), &uri);
+                    open_with::open_as(window.as_ref(), &uri, start);
                 }
-                Open::App(app) => crate::usage::launch(&app),
+                Open::App(app) => {
+                    let window = area.root().and_downcast::<gtk::Window>();
+                    crate::usage::launch(window.as_ref(), &app);
+                }
                 Open::With(app, file) => crate::usage::open_with(&app, &[file]),
                 Open::Print(file) => prints.push(file),
             }

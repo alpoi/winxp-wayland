@@ -915,6 +915,15 @@ checkbutton.later-dots:focus-visible > label {
 .run-as .protect > check {
   margin-bottom: 50px;
 }
+/* Its label has five lines too. */
+.advanced-properties .protect > check {
+  margin-bottom: 50px;
+}
+/* The focus rectangle starts level with the text here. */
+.advanced-properties .protect > label {
+  margin-top: 0;
+  padding-top: 0;
+}
 /* The user's icon goes in the edit's padding (user_box.rs). */
 .run-as combobox entry.combo {
   min-height: 0;

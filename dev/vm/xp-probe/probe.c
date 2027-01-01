@@ -95,8 +95,9 @@ static int parse_int(const WCHAR *s, int *v) {
 /* --- Windows --- */
 
 /* What the user could tell of a control besides its place: an edit's text and selection
- * (InternalGetWindowText doesn't know it), and whether it's disabled, the default button or has
- * the focus. */
+ * (InternalGetWindowText doesn't know it), a combo box's choice, a hot key (its modifiers, Shift
+ * 1, Ctrl 2, Alt 4 and extended 8, then its virtual key), and whether it's ticked, disabled, the
+ * default button or has the focus. */
 static void control_state(HWND w, const WCHAR *cls) {
     static WCHAR text[1024];
     GUITHREADINFO gui;
@@ -108,6 +109,15 @@ static void control_state(HWND w, const WCHAR *cls) {
         if (SendMessageTimeoutW(w, EM_GETSEL, 0, 0, SMTO_ABORTIFHUNG, 500, &r))
             say(L" selected %d-%d", LOWORD(r), HIWORD(r));
     }
+    if (!lstrcmpiW(cls, L"ComboBox") &&
+        SendMessageTimeoutW(w, CB_GETCURSEL, 0, 0, SMTO_ABORTIFHUNG, 500, &r))
+        say(L" choice %d", (int)r);
+    if (!lstrcmpiW(cls, HOTKEY_CLASSW) &&
+        SendMessageTimeoutW(w, HKM_GETHOTKEY, 0, 0, SMTO_ABORTIFHUNG, 500, &r))
+        say(L" hotkey %d:0x%02x", HIBYTE(r), LOBYTE(r));
+    if (!lstrcmpiW(cls, L"Button") &&
+        SendMessageTimeoutW(w, BM_GETCHECK, 0, 0, SMTO_ABORTIFHUNG, 500, &r) && r == BST_CHECKED)
+        say(L" ticked");
     if (!IsWindowEnabled(w)) say(L" disabled");
     if (!lstrcmpiW(cls, L"Button") &&
         (GetWindowLongW(w, GWL_STYLE) & BS_TYPEMASK) == BS_DEFPUSHBUTTON)
@@ -167,6 +177,22 @@ static BOOL CALLBACK top_level(HWND w, LPARAM unused) {
     (void)unused;
     if (IsWindowVisible(w)) window_line(w, 0);
     return TRUE;
+}
+
+/* What a hot key control calls each key: by its virtual key, and as an extended one. */
+static void cmd_keys(int argc, WCHAR **argv) {
+    WCHAR plain[64], extended[64];
+    UINT vk, scan;
+    (void)argc;
+    (void)argv;
+    for (vk = 1; vk < 255; vk++) {
+        scan = MapVirtualKeyW(vk, 0);
+        if (!scan) continue;
+        plain[0] = extended[0] = 0;
+        GetKeyNameTextW((LONG)(scan << 16), plain, 64);
+        GetKeyNameTextW((LONG)(scan << 16 | 1 << 24), extended, 64);
+        say(L"0x%02x \"%s\" \"%s\"\n", vk, plain, extended);
+    }
 }
 
 static void cmd_windows(int argc, WCHAR **argv) {
@@ -1669,6 +1695,7 @@ static void run(WCHAR *line) {
     else if (!lstrcmpW(argv[0], L"metrics")) cmd_metrics();
     else if (!lstrcmpW(argv[0], L"params")) cmd_params();
     else if (!lstrcmpW(argv[0], L"colors")) cmd_colors();
+    else if (!lstrcmpW(argv[0], L"keys")) cmd_keys(argc, argv);
     else if (!lstrcmpW(argv[0], L"locale")) cmd_locale(argc, argv);
     else if (!lstrcmpW(argv[0], L"theme")) cmd_theme(argc, argv);
     else if (!lstrcmpW(argv[0], L"text")) cmd_text(argc, argv, rest);

@@ -27,6 +27,7 @@ use crate::desktop::{self, themed};
 use crate::desktop_icon::{Rect, focus_rect};
 use crate::group_box::GroupBox;
 use crate::message_box::{self, Unknown};
+use crate::shortcut_start::Start;
 use crate::{dialogs, file_types};
 
 const TITLE: &str = "Open With";
@@ -45,14 +46,18 @@ const AROUND_TEXT: i32 = 7;
 /// Open `uri` in its default program, or ask which. A dialog gives `owner`, the desktop, the
 /// keyboard back.
 pub fn open(owner: Option<&gtk::Window>, uri: &str) {
+    open_as(owner, uri, Start::default());
+}
+
+/// Open `uri` as a shortcut to it says.
+pub fn open_as(owner: Option<&gtk::Window>, uri: &str, start: Start) {
     let file = gio::File::for_uri(uri);
     if file.path().is_some_and(|path| path.is_file())
         && (file_types::guarded(&file).is_some()
             || gio::AppInfo::default_for_type(&file_types::kind(&file), false).is_none())
     {
         ask(owner, file);
-    } else if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, None::<&gio::AppLaunchContext>)
-    {
+    } else if let Err(e) = start.open(uri) {
         log!("cannot open {uri}: {e}");
     }
 }

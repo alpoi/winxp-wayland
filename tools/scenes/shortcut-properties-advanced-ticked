@@ -1,0 +1,12 @@
+# Advanced Properties, Run with different credentials ticked by its access key.
+include shortcut-properties-open
+both key alt-d
+sleep 1
+both key alt-r
+sleep 0.4
+both move 700 500
+sleep 0.4
+diff credentials 60 166 320 80
+diff buttons 250 326 168 36
+undo both key esc
+undo sleep 0.5
