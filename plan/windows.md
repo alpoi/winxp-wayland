@@ -14,6 +14,7 @@ Works: frames active, inactive and maximized, title text and shadow included; Al
 - **fix** Change Icon, Confirm Attribute Changes and Error Applying Attributes open at a place from their owner's (`rc.xml`), past the work area's edge if that's there. XP keeps them in it: Change Icon from a window at 430,120 opens 89px down, not 94. The Open dialog opens where it would if the window that opens it hadn't been moved; XP puts its corner on that one's client area, within the work area.
 - **fix** The Compressed (zipped) Folders' question (scene `zip-replace`) has no buttons in its title bar in XP, ours all three; and what Send To's My Documents asks and shows while it copies has a taskbar button in XP, none in ours.
 - **fix** XP puts each new Display Properties 22px right and 29 down from the last window it placed so; ours always opens where XP's first goes.
+- **fix** A screen saver's Settings message opens at 245,250 in XP, over Display Properties at 22,29 (scene `display-saver-settings`); ours opens where any message of its owner's does. Find what XP places it by.
 - **fix** When the resolution changes, XP moves windows to be as far across the screen and down it as they were (Display Properties from 22,29 to 28,37, from 800x600 to 1024x768); ours stay (scene `display-settings-ask`).
 - **check** What XP does when the desktop is clicked behind a message box (ours: the box stays active, in silence).
 

@@ -1,0 +1,7 @@
+# The Windows XP saver on the whole screen, its logo where it starts for 10 s.
+include display-saver
+both click 351 299
+sleep 1.5
+diff screen 0 0 800 600
+undo both key shift
+undo sleep 0.6

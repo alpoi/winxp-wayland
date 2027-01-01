@@ -1,6 +1,6 @@
 //! XP's Display Properties (desk.cpl's), from the desktop's menu: its Desktop tab, which sets the
-//! background (background.rs) and opens Desktop Items (desktop_items.rs), and its Settings tab
-//! (display_settings.rs). Its other tabs are still to come, so empty, and it opens on the Desktop
+//! background (background.rs) and opens Desktop Items (desktop_items.rs), its Screen Saver tab
+//! (display_saver.rs) and its Settings tab (display_settings.rs). Its other tabs are still to come, so empty, and it opens on the Desktop
 //! tab, where XP's opens on Themes.
 //!
 //! Laid out as XP's, each control at its place and size in the 398x423 client area (`xp.sh probe
@@ -27,6 +27,7 @@ use crate::browse::{COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, scrolled_to, s
 use crate::color_button::ColorButton;
 use crate::desktop::{self, file_icon, pixbuf, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::display_saver::SaverTab;
 use crate::display_settings::Settings;
 use crate::open_dialog::{self, Kind};
 use crate::{desktop_items, dialogs, luna, message_box, notifications};
@@ -59,6 +60,7 @@ struct Dialog {
     picture: RefCell<Option<Pixbuf>>,
     /// What Desktop Items' OK left for this one's: XP's own icons to show or not, by their keys.
     icons: RefCell<Vec<(&'static str, bool)>>,
+    saver: Rc<SaverTab>,
     settings: Rc<Settings>,
     /// Whether the position is being set for a picture, not by the user.
     setting: Cell<bool>,
@@ -96,13 +98,18 @@ pub fn open(app: &gtk::Application) {
         let apply = apply.clone();
         move || apply.set_sensitive(true)
     });
+    let saver_page = page();
+    let saver = SaverTab::new(&saver_page, {
+        let apply = apply.clone();
+        move || apply.set_sensitive(true)
+    });
     let desktop = page();
-    let dialog = desktop_page(&desktop, window.clone(), apply, settings);
+    let dialog = desktop_page(&desktop, window.clone(), apply, saver, settings);
     for (page, title, width) in [
         // XP's tabs are at least 42px wide, 6px of it before the title.
         (page(), "Themes", 30),
         (desktop, "Desktop", 30),
-        (page(), "Screen Saver", 30),
+        (saver_page, "Screen Saver", 30),
         (page(), "Appearance", 30),
         // XP's ends in a space.
         (settings_page, "Settings", 42),
@@ -202,6 +209,7 @@ fn desktop_page(
     page: &gtk::Fixed,
     window: gtk::ApplicationWindow,
     apply: gtk::Button,
+    saver: Rc<SaverTab>,
     settings: Rc<Settings>,
 ) -> Rc<Dialog> {
     let shown = Background::kept();
@@ -232,6 +240,7 @@ fn desktop_page(
         picture: RefCell::new(shown.load()),
         shown: RefCell::new(shown),
         icons: RefCell::default(),
+        saver,
         settings,
         setting: Cell::new(false),
     });
@@ -333,6 +342,7 @@ impl Dialog {
         if !icons.is_empty() {
             desktop::show_own(&icons);
         }
+        self.saver.apply();
         let apply = self.apply.clone();
         self.settings.apply(self.window.upcast_ref(), move || {
             apply.set_sensitive(false);

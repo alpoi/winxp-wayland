@@ -1,0 +1,8 @@
+# (None): all about a saver is disabled, and the monitor shows its own desktop.
+include display-saver
+both key home
+sleep 0.6
+diff monitor 120 90 210 180
+diff saver 44 270 361 80
+diff buttons 175 449 245 27
+undo both key end

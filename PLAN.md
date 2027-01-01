@@ -8,12 +8,12 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
-2. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
-3. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
-4. [display-themes](plan/desktop.md#display-themes): the whole look at once
-5. [display-advanced](plan/desktop.md#display-advanced): the scale and the refresh rate
-6. [display-monitors](plan/desktop.md#display-monitors): several screens, side by side
+1. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
+2. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
+3. [display-themes](plan/desktop.md#display-themes): the whole look at once
+4. [display-advanced](plan/desktop.md#display-advanced): the scale and the refresh rate
+5. [display-monitors](plan/desktop.md#display-monitors): several screens, side by side
+6. [power-options](plan/desktop.md#power-options): turning the monitor off, from the Screen Saver tab
 7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
 8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
 9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents

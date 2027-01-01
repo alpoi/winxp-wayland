@@ -15,12 +15,13 @@ use std::time::Duration;
 use gdk4_wayland::prelude::*;
 use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
 use gtk::prelude::*;
-use gtk::{cairo, gdk, gio, glib};
+use gtk::{cairo, gio, glib};
 
 use crate::browse::set_color;
 use crate::photo_layouts::{self, Layout, Paper, Picture};
 use crate::photo_lists::{Layouts, Pictures};
 use crate::print::{self, Printer};
+use crate::spin_box::SpinBox;
 use crate::wizard::{bar, button, fill, header, label, page, panel, picture};
 use crate::{dialogs, luna, message_box};
 
@@ -66,7 +67,7 @@ struct Wizard {
     no_printer: gtk::Label,
     layouts: Rc<Layouts>,
     preview: gtk::DrawingArea,
-    uses: gtk::Entry,
+    uses: Rc<SpinBox>,
     blocks: Vec<gtk::Box>,
     doing: gtk::Label,
     cancel_printing: gtk::Button,
@@ -267,28 +268,9 @@ impl Wizard {
         let preview = gtk::DrawingArea::new();
         layout.put(&preview, 299.0, 108.0);
         let text = label(&layout, "Nu_mber of times to use each picture:", 32, 352);
-        let uses = gtk::Entry::builder()
-            .text("1")
-            .max_length(2)
-            .activates_default(true)
-            .input_purpose(gtk::InputPurpose::Digits)
-            .build();
-        uses.set_size_request(42, 20);
+        let uses = SpinBox::new(&layout, (214, 350, 42), false, 1, MOST_USES as i32);
         text.set_use_underline(true);
-        text.set_mnemonic_widget(Some(&uses));
-        layout.put(&uses, 214.0, 350.0);
-        let step = |class: &str, y: i32, by: isize| {
-            let step = gtk::Button::builder()
-                .css_classes(["spin", class])
-                .focusable(false)
-                .build();
-            step.set_size_request(17, 10);
-            layout.put(&step, 256.0, y.into());
-            let uses = uses.clone();
-            step.connect_clicked(move |_| step_uses(&uses, by));
-        };
-        step("up", 350, 1);
-        step("down", 360, -1);
+        text.set_mnemonic_widget(Some(&uses.entry));
 
         let printing = middle_page(
             &fixed,
@@ -389,7 +371,7 @@ impl Wizard {
         });
         self.window.connect_is_active_notify(move |_| run());
         let run = on(|w| w.preview.queue_draw());
-        self.uses.connect_changed(move |uses| {
+        self.uses.entry.connect_changed(move |uses| {
             let text = uses.text();
             let digits: String = text.chars().filter(char::is_ascii_digit).collect();
             let most = digits
@@ -402,21 +384,6 @@ impl Wizard {
             }
             run();
         });
-        let keys = gtk::EventControllerKey::new();
-        let uses = self.uses.downgrade();
-        keys.connect_key_pressed(move |_, key, _, _| {
-            let by = match key {
-                gdk::Key::Up | gdk::Key::KP_Up => 1,
-                gdk::Key::Down | gdk::Key::KP_Down => -1,
-                _ => return glib::Propagation::Proceed,
-            };
-            if let Some(uses) = uses.upgrade() {
-                step_uses(&uses, by);
-            }
-            glib::Propagation::Stop
-        });
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        self.uses.add_controller(keys);
         let weak = Rc::downgrade(self);
         self.preview.set_draw_func(move |_, cr, width, height| {
             if let Some(wizard) = weak.upgrade()
@@ -572,7 +539,7 @@ impl Wizard {
     }
 
     fn uses(&self) -> usize {
-        self.uses.text().parse().unwrap_or(1).max(1)
+        self.uses.value() as usize
     }
 
     /// The first page, on white in a dark edge.
@@ -731,15 +698,6 @@ impl Wizard {
             this.asking.set(false);
         });
     }
-}
-
-/// The spin box's arrows: one more or less, from 1 to 15.
-fn step_uses(uses: &gtk::Entry, by: isize) {
-    let now = uses.text().parse::<usize>().unwrap_or(1);
-    let to = now.saturating_add_signed(by).clamp(1, MOST_USES);
-    uses.grab_focus_without_selecting();
-    uses.set_text(&to.to_string());
-    uses.select_region(0, -1);
 }
 
 /// Whether the session's country measures in centimetres.

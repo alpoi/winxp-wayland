@@ -1,7 +1,7 @@
 //! Whether the user is at the computer, from labwc through `ext_idle_notify_v1`: it tells when
 //! there has been no input for a while, and when input comes again. XP's notification area
 //! counts an icon's unused time only while the user is active (shell32's IUserEventTimer), and
-//! this is what tells ours.
+//! this is what tells ours. It starts the screen saver too (screen_saver.rs).
 //!
 //! As for the task list (toplevels.rs), it runs on a Wayland connection of its own, dispatched
 //! from GLib's main loop.
@@ -21,7 +21,19 @@ use wayland_protocols::ext::idle_notify::v1::client::{
 };
 
 /// Whether the user has gone without input for the timeout. Without the protocol, never.
-pub struct Idle(Option<Inner>);
+pub struct Idle {
+    inner: Option<Inner>,
+    idled: Box<dyn Fn()>,
+    source: RefCell<Option<glib::SourceId>>,
+}
+
+impl Drop for Idle {
+    fn drop(&mut self) {
+        if let Some(source) = self.source.take() {
+            source.remove();
+        }
+    }
+}
 
 struct Inner {
     conn: Connection,
@@ -37,28 +49,45 @@ struct State {
 
 impl Idle {
     pub fn watch(timeout: Duration) -> Rc<Idle> {
-        let idle = Rc::new(Idle(Inner::connect(timeout)));
-        if let Some(inner) = &idle.0 {
+        Self::watch_then(timeout, || {})
+    }
+
+    /// `idled` is called whenever the user has become idle.
+    pub fn watch_then(timeout: Duration, idled: impl Fn() + 'static) -> Rc<Idle> {
+        let idle = Rc::new(Idle {
+            inner: Inner::connect(timeout),
+            idled: Box::new(idled),
+            source: RefCell::default(),
+        });
+        if let Some(inner) = &idle.inner {
             let fd = inner.conn.backend().poll_fd().as_raw_fd();
             let weak = Rc::downgrade(&idle);
-            glib_unix::unix_fd_add_local(fd, glib::IOCondition::IN, move |_, _| {
+            let source = glib_unix::unix_fd_add_local(fd, glib::IOCondition::IN, move |_, _| {
                 let Some(idle) = weak.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
-                match &idle.0 {
-                    Some(inner) if inner.dispatch() => glib::ControlFlow::Continue,
+                let was = idle.is_idle();
+                match &idle.inner {
+                    Some(inner) if inner.dispatch() => {
+                        if idle.is_idle() && !was {
+                            (idle.idled)();
+                        }
+                        glib::ControlFlow::Continue
+                    }
                     _ => {
+                        idle.source.take();
                         log!("lost the idle watch's Wayland connection");
                         glib::ControlFlow::Break
                     }
                 }
             });
+            idle.source.replace(Some(source));
         }
         idle
     }
 
     pub fn is_idle(&self) -> bool {
-        self.0
+        self.inner
             .as_ref()
             .is_some_and(|inner| inner.state.borrow().idle)
     }

@@ -21,6 +21,7 @@ Xwayland always runs, held by `winxp-xembed`, whose XSETTINGS make GTK 3 program
 ### lock-screen
 
 - **build** The lock screen.
+- **build** Display Properties' Screen Saver: On resume, password protect (ours: disabled), which locks once the saver ends (`screen_saver.rs`).
 
 ### boot-screen
 
@@ -34,7 +35,7 @@ Xwayland always runs, held by `winxp-xembed`, whose XSETTINGS make GTK 3 program
 
 Run the session without `$WINXP_ASSETS`.
 
-- **build** The Start menu's icons, the cursors, the sounds and GTK's progress bars have no look-alike at all; GTK's scroll bars have no arrows.
+- **build** The Start menu's icons, the cursors, the sounds and GTK's progress bars have no look-alike at all; GTK's scroll bars have no arrows; the Windows XP screen saver has no logo, so it's black.
 - **build** An icon theme: the session installs none (nor Adwaita, which the extracted theme inherits). The desktop is untested without one; the switcher uses the icon theme's icons.
 - **check** The taskbar's group menu, chevron and drop-down list button; Turn Off's background and buttons; GTK's notebook. Look-alikes, untested.
 - **build** The progress dialog's animations: without the assets it has none. Its bar is a look-alike, untested.
@@ -57,7 +58,8 @@ Run the session without `$WINXP_ASSETS`.
 
 ### screensavers
 
-- **build** XP's screensavers.
+- **check** Whether XP's saver starts while a menu is open (ours does, and closes it). `xp.sh probe` turns XP's off until logoff, so it needs a way to turn it on again.
+- **build** XP's other screen savers, in Display Properties' list with their Settings: 3D FlowerBox, 3D Flying Objects, 3D Pipes, 3D Text, Beziers, Marquee, My Pictures Slideshow, Mystify and Starfield (ours: Blank and Windows XP).
 
 ### tour
 

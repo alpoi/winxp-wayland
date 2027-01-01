@@ -135,6 +135,11 @@ pub fn display_screen() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("display-monitor.png")).ok()
 }
 
+/// The logo the Windows XP screen saver shows, from logon.scr.
+pub fn saver_logo() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("saver-logo.png")).ok()
+}
+
 /// The Settings tab's colours, from themeui.dll too.
 pub fn display_colors() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("display-colors.png")).ok()
@@ -231,7 +236,7 @@ fn css(dir: &Path) -> String {
         ("Turn Off dialog", turn_off_css(dir)),
         ("progress dialog", file_progress_css(dir)),
         ("Run As", run_as_css(dir)),
-        ("Photo Printing Wizard", photo_wizard_css(dir)),
+        ("Photo Printing Wizard", spin_box_css(dir)),
         ("Open dialog", open_dialog_css(dir)),
     ] {
         match styles {
@@ -396,8 +401,8 @@ fn file_progress_css(dir: &Path) -> Option<String> {
     ))
 }
 
-/// The Photo Printing Wizard's spin box's arrows, fitted by extract-assets.
-fn photo_wizard_css(dir: &Path) -> Option<String> {
+/// Spin boxes' arrows (spin_box.rs), fitted by extract-assets.
+fn spin_box_css(dir: &Path) -> Option<String> {
     let mut css = String::new();
     for arrow in ["up", "down"] {
         for (state, selector) in [
@@ -406,10 +411,12 @@ fn photo_wizard_css(dir: &Path) -> Option<String> {
             ("pressed", ":active"),
             ("disabled", ":disabled"),
         ] {
-            let bitmap = url(dir, &format!("photo-spin-{arrow}-{state}.png"))?;
-            css += &format!(
-                ".photo-wizard button.spin.{arrow}{selector} {{ background: {bitmap} no-repeat; }}\n"
-            );
+            for (class, file) in [("", "photo-spin"), (".inside", "spin")] {
+                let bitmap = url(dir, &format!("{file}-{arrow}-{state}.png"))?;
+                css += &format!(
+                    "button.spin{class}.{arrow}{selector} {{ background: {bitmap} no-repeat; }}\n"
+                );
+            }
         }
     }
     Some(css)

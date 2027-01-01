@@ -1,0 +1,11 @@
+# Display Properties' Screen Saver tab: the Windows XP saver, its logo where it starts for 10 s.
+include display-open
+both click 156 69
+sleep 1
+both move 700 500
+sleep 0.4
+diff tabs 31 64 386 24
+diff monitor 120 90 210 180
+diff saver 44 270 361 80
+diff power 44 351 361 87
+diff buttons 175 449 245 27

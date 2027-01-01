@@ -747,6 +747,13 @@ else
   else
     echo "  missing display-monitor.png"
   fi
+  # The Windows XP screen saver's logo (shell/src/screen_saver.rs).
+  logon="$(find_file logon.scr)"
+  if [[ -n "$logon" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$logon" 2 201 "$LUNA_DIR/saver-logo.png" >/dev/null 2>&1; then
+    echo "  ok      saver-logo.png"
+  else
+    echo "  missing saver-logo.png"
+  fi
   shell32="$(find_file shell32.dll)"
   zipfldr="$(find_file zipfldr.dll)"
   # The Extraction Wizard's pictures (shell/src/extraction_wizard.rs). Its first page shows 305
@@ -838,6 +845,16 @@ else
     for state in normal hot pressed disabled; do
       save_luna "$LUNA_DIR" "BLUE_SPINBUTTONBACKGROUND${arrow^^}_BMP=photo-spin-$arrow-$state.png \
 --frame $frame/4 --rows 0:4,5:6,9:10,12:16 --cols ${piece#*=} --fitted-glyph BLUE_SPIN${arrow^^}GLYPH_BMP"
+      frame=$((frame + 1))
+    done
+  done
+  # And 17x9, inside an edit's frame (Display Properties' Wait).
+  for piece in "up 0:4,7:8,8:9*4 0:6,5:10,9:15" "down 0:5,12:16 0:11,4:6,11:15"; do
+    read -r arrow rows cols <<< "$piece"
+    frame=0
+    for state in normal hot pressed disabled; do
+      save_luna "$LUNA_DIR" "BLUE_SPINBUTTONBACKGROUND${arrow^^}_BMP=spin-$arrow-$state.png \
+--frame $frame/4 --rows $rows --cols $cols --fitted-glyph BLUE_SPIN${arrow^^}GLYPH_BMP"
       frame=$((frame + 1))
     done
   done

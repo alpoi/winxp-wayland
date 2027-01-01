@@ -35,5 +35,6 @@ in
       ../compositor/labwc/patches/window-menu.patch
       ../compositor/labwc/patches/dnd.patch
       ../compositor/labwc/patches/shortcut-start.patch
+      ../compositor/labwc/patches/screen-saver.patch
     ];
   })

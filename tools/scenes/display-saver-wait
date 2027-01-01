@@ -1,0 +1,7 @@
+# Wait's arrows: one more, selected.
+include display-saver
+both click 123 323
+both move 700 500
+sleep 0.4
+diff saver 44 270 361 80
+diff buttons 175 449 245 27

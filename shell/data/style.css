@@ -693,7 +693,7 @@ popover.group-menu > contents {
    Its group boxes' labels (group_box.rs) are XP's blue; its previews sit in a 1px sunken edge,
    the shadow's colour above and left, white below and right. */
 .taskbar-properties label, .desktop-items label, .desktop-items .list,
-.display-properties label, .display-properties .list {
+.display-properties label, .display-properties .list, .display-properties entry text {
   font-family: "Microsoft Sans Serif";
 }
 .taskbar-properties .group-box > label, .desktop-items .group-box > label,
@@ -704,6 +704,11 @@ popover.group-menu > contents {
   padding: 1px;
   background: #FFFFFF;
   border: 1px solid #7F9DB9;
+}
+/* Disabled, text on a page is etched. */
+.display-properties widget > label:disabled {
+  color: #ACA899;
+  text-shadow: 1px 1px #FFFFFF;
 }
 /* Its colour button (color_button.rs), which draws its palette, the edge too. */
 .color-button {
@@ -764,10 +769,10 @@ popover.color-palette > contents {
   padding: 2px 2px 6px;
 }
 /* On a tab's page, Luna leaves a disabled edit the page's ground. */
-.file-properties entry:disabled {
+.file-properties entry:disabled, .display-properties entry:disabled {
   background: none;
 }
-.file-properties entry:disabled > text {
+.file-properties entry:disabled > text, .display-properties entry:disabled > text {
   color: #ACA899;
 }
 /* Web Document (web_document.rs) has Tahoma for its labels and its address. */
@@ -884,7 +889,7 @@ popover.color-palette > contents {
   background: linear-gradient(#ABEDAC, #2ED331 50%, #8EE790);
 }
 
-/* The Photo Printing Wizard's lists (photo_lists.rs), its copies' edit and its arrows. */
+/* The Photo Printing Wizard's lists (photo_lists.rs), its copies' edit, and spin boxes' arrows (spin_box.rs). */
 .photo-wizard .view {
   padding: 1px;
   background: #FFFFFF;
@@ -898,7 +903,7 @@ popover.color-palette > contents {
   padding-top: 2px;
   padding-bottom: 2px;
 }
-.photo-wizard button.spin {
+button.spin {
   min-width: 0;
   min-height: 0;
   padding: 0;
@@ -906,6 +911,10 @@ popover.color-palette > contents {
   border-radius: 0;
   box-shadow: none;
   background: #C8D6FB;
+}
+
+entry.with-spin {
+  padding-right: 19px;
 }
 
 /* Browse For Folder (browse.rs): its tree's sunken edge (GTK draws the later ones over the earlier), and the box over a new folder's name. */
