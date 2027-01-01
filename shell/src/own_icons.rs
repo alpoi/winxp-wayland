@@ -103,9 +103,11 @@ pub fn program(name: &str) -> Option<PathBuf> {
 /// Where the icon is from, for Change Icon to begin at: what was picked, or else XP's own, or
 /// without its files, the icon theme's.
 pub fn source(name: &str) -> Picked {
-    if let Some(picked) = picked(name) {
-        return picked;
-    }
+    picked(name).unwrap_or_else(|| own_source(name))
+}
+
+/// `source` of its own picture.
+pub fn own_source(name: &str) -> Picked {
     let (file, index) = match name {
         "computer" => ("explorer.exe", 0),
         "folder-documents" => ("mydocs.dll", 0),
@@ -120,6 +122,11 @@ pub fn source(name: &str) -> Picked {
             index: 0,
         },
     }
+}
+
+/// What was picked for each icon, or none.
+pub fn pictures() -> crate::themes::Pictures {
+    OWN.map(|(name, _)| (name, picked(name))).to_vec()
 }
 
 fn theme_file(name: &str) -> Option<PathBuf> {

@@ -13,6 +13,7 @@ Xwayland always runs, held by `winxp-xembed`, whose XSETTINGS make GTK 3 program
 - **build** The shell plays the session's sounds itself, naming the `winxp` theme, in place of `canberra-gtk-play` (autostart's, message boxes' and the Recycle Bin's), so they depend on neither GTK 3 nor GSettings.
 - **build** The Shutdown sound on log off, as XP; ours plays nothing.
 - **build** The other events: shutdown, device and battery.
+- **build** A theme's sounds, and its pointers (ours leaves both alone: `themes.rs`), which XP's files name.
 
 ### greeter
 
@@ -54,7 +55,7 @@ Run the session without `$WINXP_ASSETS`.
 
 ### colour-schemes
 
-- **build** Olive, Silver and Classic, beside Luna-Blue, in Appearance's lists (`display_appearance.rs`; ours: Windows XP style and Default (blue) alone), with its preview of each.
+- **build** Olive, Silver and Classic, beside Luna-Blue, in Appearance's lists (`display_appearance.rs`; ours: Windows XP style and Default (blue) alone), with its preview of each. With Classic, Themes' Windows Classic, and the style a theme file names (`themes.rs`; ours leaves it out).
 
 ### screensavers
 

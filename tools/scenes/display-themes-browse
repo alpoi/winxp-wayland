@@ -1,0 +1,16 @@
+# Themes' Browse..., from its list by the keyboard. XP's opens in Program Files, ours in My Documents.
+include display-themes-open
+both click 228 166
+sleep 0.6
+both key end
+both key ret
+sleep 1.2
+both move 700 500
+sleep 0.4
+diff caption 25 58 400 30
+diff label 35 95 90 23
+diff tools 394 95 183 23
+diff name 124 412 455 27
+diff type 124 440 455 28
+undo both key esc
+undo sleep 0.5

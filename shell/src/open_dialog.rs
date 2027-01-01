@@ -1,6 +1,7 @@
 //! XP's Open dialog (comdlg32's GetOpenFileName), as the Browse... buttons of Run, Open With,
 //! Change Icon and Display Properties open it, with its List, Icons and Tiles views (the
-//! last two in file_view.rs) and Details (details.rs). Laid out as XP's, which grows
+//! last two in file_view.rs) and Details (details.rs), and its Save As dialog (GetSaveFileName),
+//! as Themes' Save As... does (scene `display-themes-save`). Laid out as XP's, which grows
 //! from its grip or edges and keeps its size until the program that opened it ends, here the
 //! shell (`xp.sh probe windows`, scenes `open-dialog*`).
 //!
@@ -100,6 +101,9 @@ pub struct Purpose {
     pub name: String,
     /// The end of the window's ID, which labwc places it by (compositor/labwc/rc.xml).
     pub from: &'static str,
+    /// Whether it's to save a file, comdlg32's GetSaveFileName: it gives the name it's to have,
+    /// once it's asked about one that's there.
+    pub save: bool,
 }
 
 /// What it can show.
@@ -333,6 +337,7 @@ fn rows_in(height: i32) -> usize {
 struct Dialog {
     title: &'static str,
     kinds: &'static [(&'static str, Kind)],
+    save: bool,
     window: gtk::ApplicationWindow,
     look_in: gtk::DropDown,
     /// Whether Look in is being filled, not chosen from.
@@ -446,7 +451,8 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         .build();
     notifications::without_scroll_bar(&look_in);
     dialogs::combo_keys(&look_in);
-    let look_in_label = label("Look _in:", look_in.upcast_ref(), 86);
+    let say = |opening: &'static str, saving| if purpose.save { saving } else { opening };
+    let look_in_label = label(say("Look _in:", "Save _in:"), look_in.upcast_ref(), 86);
     look_in_label.set_xalign(1.0);
     look_in_label.set_margin_top(4);
     look_in_label.set_margin_start(6);
@@ -585,7 +591,7 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         button.set_margin_start(33);
         button
     };
-    let (open, cancel) = (button("_Open"), button("Cancel"));
+    let (open, cancel) = (button(say("_Open", "_Save")), button("Cancel"));
     let named = line(9);
     let typed = line(3);
     for (line, text, widget, button) in [
@@ -595,7 +601,12 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
             combo.upcast_ref::<gtk::Widget>(),
             &open,
         ),
-        (&typed, "Files of _type:", types.upcast_ref(), &cancel),
+        (
+            &typed,
+            say("Files of _type:", "Save as _type:"),
+            types.upcast_ref(),
+            &cancel,
+        ),
     ] {
         let target = if line == &named {
             entry.upcast_ref()
@@ -630,6 +641,7 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
     let dialog = Rc::new(Dialog {
         title: purpose.title,
         kinds: purpose.kinds,
+        save: purpose.save,
         window: window.clone(),
         look_in,
         filling: Cell::new(false),
@@ -2067,6 +2079,8 @@ impl Dialog {
         if path.is_dir() {
             self.go(Place::of(&gio::File::for_path(normal(&path))));
             self.name_again();
+        } else if self.save && path.parent().is_some_and(Path::is_dir) {
+            self.save_to(self.with_suffix(path));
         } else if let Some(path) = self.found(&path) {
             self.choose(&path);
         } else {
@@ -2125,8 +2139,45 @@ impl Dialog {
         if let Some(place) = own.or_else(|| dir.map(|dir| Place::of(&dir))) {
             self.go(place);
         } else if let Some(path) = file.path() {
-            self.choose(&path);
+            if self.save {
+                self.save_to(path);
+            } else {
+                self.choose(&path);
+            }
         }
+    }
+
+    /// A path with the type's extension after it, if it hasn't one of them.
+    fn with_suffix(&self, path: PathBuf) -> PathBuf {
+        match self.kinds.get(self.types.selected() as usize) {
+            Some((_, kind @ Kind::Suffixes([suffix, ..]))) if !kind.takes(&path) => {
+                let mut path = path.into_os_string();
+                path.push(".");
+                path.push(suffix);
+                path.into()
+            }
+            _ => path,
+        }
+    }
+
+    /// Choose a name to save by, unless a file has it that isn't to be replaced.
+    fn save_to(self: &Rc<Self>, path: PathBuf) {
+        if !path.exists() {
+            self.choose(&path);
+            return;
+        }
+        let dialog = self.clone();
+        glib::spawn_future_local(async move {
+            let question = format!(
+                "{} already exists.\nDo you want to replace it?",
+                path.display()
+            );
+            if message_box::warned_yes(dialog.window.upcast_ref(), dialog.title, &question).await {
+                dialog.choose(&path);
+            } else {
+                dialog.name_again();
+            }
+        });
     }
 
     fn choose(&self, path: &Path) {

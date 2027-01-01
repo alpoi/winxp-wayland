@@ -149,10 +149,15 @@ impl ColorButton {
         self.chosen.replace(Some(Box::new(chosen)));
     }
 
+    /// Show a colour that wasn't picked with it.
+    pub fn show(&self, color: [u8; 3]) {
+        self.color.set(color);
+        self.face.queue_draw();
+    }
+
     fn choose(&self, color: u32) {
         let [_, r, g, b] = color.to_be_bytes();
-        self.color.set([r, g, b]);
-        self.face.queue_draw();
+        self.show([r, g, b]);
         if let Some(chosen) = &*self.chosen.borrow() {
             chosen([r, g, b]);
         }

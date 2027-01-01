@@ -425,6 +425,7 @@ impl ChangeIcon {
         let owner = self.window.transient_for();
         let from_items = owner.is_some_and(|owner| owner.has_css_class("desktop-items"));
         let purpose = open_dialog::Purpose {
+            save: false,
             title: TITLE,
             kinds: &[
                 (

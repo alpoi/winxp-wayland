@@ -1,5 +1,4 @@
-# Desktop Items, from Display Properties' Desktop tab, moved to where XP puts its first. XP's
-# opens on Themes, ours on Desktop.
+# Desktop Items, from Display Properties' Desktop tab, moved to where XP puts its first.
 both click 600 450 right
 sleep 0.8
 both key r

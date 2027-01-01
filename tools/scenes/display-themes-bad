@@ -1,0 +1,26 @@
+# A file that's no theme picked from Themes' list: bad.theme in My Documents, the only one there.
+# XP takes the background away before it says so; ours keeps the theme that was picked.
+xp key meta_l-r
+sleep 1
+xp type 'cmd /c echo nothing> "%userprofile%\My Documents\bad.theme"'
+xp key ret
+vm run sh -c "echo nothing > ~/Documents/bad.theme"
+sleep 1
+include display-themes-open
+both key b
+sleep 0.8
+both move 700 540
+sleep 0.4
+diff caption 155 228 400 30
+diff icon 164 263 44 44
+diff text 214 262 430 82
+diff buttons 360 357 90 35
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1
+undo xp type 'cmd /c del "%userprofile%\My Documents\bad.theme"'
+undo xp key ret
+undo vm run sh -c "rm ~/Documents/bad.theme"

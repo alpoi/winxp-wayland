@@ -150,6 +150,7 @@ fn run_dialog_with(app: &gtk::Application, keyboard: bool, command: Option<&str>
                 folder: glib::home_dir(),
                 name: String::new(),
                 from: "run",
+                save: false,
             };
             open_dialog::open(window.upcast_ref(), purpose, move |path| {
                 if let Some(entry) = entry.upgrade() {

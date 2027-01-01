@@ -1,0 +1,28 @@
+# Themes' Save As... by a name there is already, the question at the paths' own widths. The theme is
+# deleted again afterwards.
+include display-themes-open
+both click 282 164
+sleep 1.2
+both key ret
+sleep 1
+both click 282 164
+sleep 1.2
+both key ret
+sleep 1
+both move 700 540
+sleep 0.4
+diff icon 170 282 44 44 --at 213,285
+diff text 226 313 130 14 --at 269,307
+diff buttons 320 338 170 32 --at 321,334
+# Esc doesn't answer it: No does.
+undo both key ret
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo both click 363 164
+undo sleep 0.6
+# XP's focus goes with the button, and Esc then does nothing.
+undo both click 228 166
+undo sleep 0.5
+undo both key esc
+undo sleep 0.3

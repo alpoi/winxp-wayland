@@ -11,8 +11,8 @@
 //! - Stretch over the whole screen whatever the picture's shape, between the nearest four pixels,
 //!   the picture's corner pixels on the screen's. XP's differ by less than 1 level on average,
 //!   4 at most.
-//! - In Display Properties, on a monitor whose screen is 152x112, scaled as the screen to that,
-//!   each pixel the nearest one.
+//! - In Display Properties, on a monitor whose screen is 152x112 and in Themes' sample, scaled as
+//!   the screen to that, each pixel the nearest one.
 
 use std::path::{Path, PathBuf};
 
@@ -131,10 +131,15 @@ impl Background {
     pub fn kept() -> Self {
         match std::fs::read_to_string(path()) {
             Ok(text) => Self::parse(&text),
-            Err(_) => Self {
-                picture: bliss(),
-                ..Self::default()
-            },
+            Err(_) => Self::first(),
+        }
+    }
+
+    /// The one before any is set, the Windows XP theme's.
+    pub fn first() -> Self {
+        Self {
+            picture: bliss(),
+            ..Self::default()
         }
     }
 
@@ -217,27 +222,28 @@ impl Background {
         self.place(&picture, (picture.width, picture.height), size, screen)
     }
 
-    /// It on Display Properties' monitor, which stands for a `screen`.
+    /// It in Display Properties, where `size` stands for a `screen`.
     pub fn preview(
         &self,
         picture: Option<&Pixbuf>,
+        size: (i32, i32),
         screen: (i32, i32),
     ) -> Result<cairo::ImageSurface, cairo::Error> {
         let Some(picture) = picture.map(|p| Pixels::of(p, self.color)) else {
-            return surface(PREVIEW, |_, _| self.color);
+            return surface(size, |_, _| self.color);
         };
         let scaled = |size: i32, to: i32, screen: i32| {
             let scaled = f64::from(size) * f64::from(to) / f64::from(screen);
             (scaled.round() as i32).max(1)
         };
         let to = match self.position {
-            Position::Stretch => PREVIEW,
+            Position::Stretch => size,
             _ => (
-                scaled(picture.width, PREVIEW.0, screen.0),
-                scaled(picture.height, PREVIEW.1, screen.1),
+                scaled(picture.width, size.0, screen.0),
+                scaled(picture.height, size.1, screen.1),
             ),
         };
-        self.place(&picture, to, PREVIEW, PREVIEW)
+        self.place(&picture, to, size, size)
     }
 
     /// The picture scaled `to` a size, each pixel the nearest, in the middle of the screen or
@@ -392,12 +398,12 @@ mod tests {
     #[test]
     fn previews_as_xps() {
         let wide = picture(250, 250);
-        let mut s = (placed(Position::Tile).preview(Some(&wide), (125, 125))).unwrap();
+        let mut s = (placed(Position::Tile).preview(Some(&wide), PREVIEW, (125, 125))).unwrap();
         // 250 columns to 304, each the one under its middle.
         assert_eq!(at(&mut s, 0, 0)[0], 0);
         assert_eq!(at(&mut s, 151, 0)[0], 124);
         let small = picture(200, 100);
-        let mut s = (placed(Position::Center).preview(Some(&small), (400, 300))).unwrap();
+        let mut s = (placed(Position::Center).preview(Some(&small), PREVIEW, (400, 300))).unwrap();
         assert_eq!(at(&mut s, 37, 50), BLUE);
         assert_eq!(at(&mut s, 38, 37)[0], 1);
         assert_eq!(at(&mut s, 38, 36), BLUE);

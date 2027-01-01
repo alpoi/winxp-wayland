@@ -1,0 +1,9 @@
+# Windows XP picked on Themes, its window's frame narrower in the sample.
+include display-themes-open
+both key w
+sleep 0.6
+diff tabs 31 64 386 24
+diff text 40 90 370 60
+diff theme 40 150 370 50
+diff sample 48 203 353 225
+diff buttons 175 449 245 27

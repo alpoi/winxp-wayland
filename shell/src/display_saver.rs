@@ -155,7 +155,13 @@ impl SaverTab {
         tab
     }
 
-    fn saver(&self) -> Option<Saver> {
+    /// Choose a saver, as a theme does.
+    pub fn choose(&self, saver: Saver) {
+        let at = Saver::ALL.iter().position(|s| *s == saver);
+        self.savers.set_selected(at.map_or(0, |at| at as u32 + 1));
+    }
+
+    pub fn saver(&self) -> Option<Saver> {
         let at = self.savers.selected().checked_sub(1)?;
         Saver::ALL.get(at as usize).copied()
     }

@@ -1,0 +1,14 @@
+# Themes' Save As..., in each user's own My Documents, whose files differ.
+include display-themes-open
+both click 282 164
+sleep 1.2
+both move 700 500
+sleep 0.4
+diff caption 25 58 400 30
+diff look-in 35 95 353 23
+diff tools 394 95 183 23
+diff places 34 123 89 339
+diff name 124 412 455 27
+diff type 124 440 455 28
+undo both key esc
+undo sleep 0.5

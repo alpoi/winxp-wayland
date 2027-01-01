@@ -1,0 +1,11 @@
+# Not a scene of its own: Display Properties' Themes tab, once another desktop colour is picked on
+# the Desktop tab. So the theme is a modified one, in XP as in ours, whatever's set.
+include display-open
+both click 365 401
+sleep 0.6
+both click 342 449
+sleep 0.5
+both click 58 77
+sleep 0.6
+both move 700 500
+sleep 0.4

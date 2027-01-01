@@ -1,12 +1,4 @@
-# Display Properties opened: XP's on Themes, ours on Desktop. XP puts each new one 22px
-# right and 29 down from the last, so it's moved to where the first goes.
-both click 600 450 right
-sleep 0.8
-xp key r
-vm click 650 572
-sleep 1.5
-xp probe move '#32770' 22 29
-xp click 92 69
+# Display Properties on its Desktop tab.
+include display-opened
+both click 92 69
 sleep 1
-undo both key esc
-undo sleep 0.6

@@ -423,6 +423,7 @@ impl Dialog {
             folder: PROGRAM_FILES.into(),
             name: String::new(),
             from: "with",
+            save: false,
         };
         let weak = Rc::downgrade(self);
         open_dialog::open(self.window.upcast_ref(), purpose, move |path| {

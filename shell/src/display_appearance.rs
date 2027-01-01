@@ -27,11 +27,13 @@ const PREVIEW: (i32, i32) = (353, 191);
 const INACTIVE: Frame = Frame::new((11, 11, 314, 137), 4, "inactive");
 const ACTIVE: Frame = Frame::new((21, 33, 321, 135), 4, "active");
 const MESSAGE: Frame = Frame::new((101, 61, 150, 100), 3, "active");
+/// Their caption buttons, the last first.
+const BUTTONS: [&str; 3] = ["close", "max", "iconify"];
 const CAPTION_TEXT: u32 = 0xff_ff_ff;
 const CAPTION_SHADOW: u32 = 0x0a_18_83;
 const INACTIVE_TEXT: u32 = 0xd8_e4_f8;
 
-struct Frame {
+pub struct Frame {
     rect: (i32, i32, i32, i32),
     border: i32,
     state: &'static str,
@@ -164,7 +166,7 @@ fn whole(cr: &cairo::Context, name: &str, (x, y): (i32, i32)) -> Result<(), cair
 }
 
 impl Frame {
-    const fn new(rect: (i32, i32, i32, i32), border: i32, state: &'static str) -> Self {
+    pub const fn new(rect: (i32, i32, i32, i32), border: i32, state: &'static str) -> Self {
         Self {
             rect,
             border,
@@ -271,24 +273,8 @@ fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, desktop: u32) -> Result<()
     edge(cr, (2, 2, w - 4, h - 4), DARK, LIGHT);
     fill(cr, desktop, (3, 3, w - 6, h - 6));
 
-    let buttons = ["close", "max", "iconify"];
-    INACTIVE.draw(area, cr, WHITE, "Inactive Window", &buttons)?;
-    ACTIVE.draw(area, cr, WHITE, "Active Window", &buttons)?;
-    let (x, y, w, h) = ACTIVE.rect;
-    let (top, height) = (y + 30, h - 34);
-    text(cr, &message(area, "Window Text"), 0, (x + 4, top));
-    let bar = x + w - 4 - 17;
-    if let Some(shaft) = image("scroll-shaft-vertical-normal") {
-        part(cr, &shaft, (0, 0, 17, 1), (bar, top, 17, height))?;
-    }
-    whole(cr, "scroll-up-normal", (bar, top))?;
-    whole(cr, "scroll-down-normal", (bar, top + height - 17))?;
-    whole(cr, "scroll-thumb-vertical-normal-start", (bar, top + 17))?;
-    if let Some(middle) = image("scroll-thumb-vertical-normal-middle") {
-        part(cr, &middle, (0, 0, 17, 7), (bar, top + 22, 17, 7))?;
-    }
-    whole(cr, "scroll-thumb-vertical-normal-end", (bar, top + 29))?;
-    whole(cr, "scroll-gripper-vertical-normal", (bar + 4, top + 21))?;
+    INACTIVE.draw(area, cr, WHITE, "Inactive Window", &BUTTONS)?;
+    window(area, cr, &ACTIVE)?;
 
     MESSAGE.draw(area, cr, FACE, "Message Box", &["close"])?;
     let (x, y, ..) = MESSAGE.rect;
@@ -314,5 +300,30 @@ fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, desktop: u32) -> Result<()
     let ok = message(area, "OK");
     let (tw, th) = ok.pixel_size();
     text(cr, &ok, 0, (bx + (bw - tw) / 2, by + (bh - th) / 2));
+    Ok(())
+}
+
+/// Draw the active window, with its text and scroll bar, in the Themes tab's sample too.
+pub fn window(
+    area: &gtk::DrawingArea,
+    cr: &cairo::Context,
+    frame: &Frame,
+) -> Result<(), cairo::Error> {
+    frame.draw(area, cr, WHITE, "Active Window", &BUTTONS)?;
+    let ((x, y, w, h), b) = (frame.rect, frame.border);
+    let (top, height) = (y + frame.caption(), h - frame.caption() - b);
+    text(cr, &message(area, "Window Text"), 0, (x + b, top));
+    let bar = x + w - b - 17;
+    if let Some(shaft) = image("scroll-shaft-vertical-normal") {
+        part(cr, &shaft, (0, 0, 17, 1), (bar, top, 17, height))?;
+    }
+    whole(cr, "scroll-up-normal", (bar, top))?;
+    whole(cr, "scroll-down-normal", (bar, top + height - 17))?;
+    whole(cr, "scroll-thumb-vertical-normal-start", (bar, top + 17))?;
+    if let Some(middle) = image("scroll-thumb-vertical-normal-middle") {
+        part(cr, &middle, (0, 0, 17, 7), (bar, top + 22, 17, 7))?;
+    }
+    whole(cr, "scroll-thumb-vertical-normal-end", (bar, top + 29))?;
+    whole(cr, "scroll-gripper-vertical-normal", (bar + 4, top + 21))?;
     Ok(())
 }

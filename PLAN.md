@@ -8,27 +8,26 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [display-themes](plan/desktop.md#display-themes): the whole look at once
-2. [display-effects](plan/desktop.md#display-effects): smoothing, large icons, dragging an outline
-3. [appearance-advanced](plan/desktop.md#appearance-advanced): the items of Advanced Appearance
-4. [font-sizes](plan/desktop.md#font-sizes): Large and Extra Large Fonts
-5. [display-advanced](plan/desktop.md#display-advanced): the scale and the refresh rate
-6. [display-monitors](plan/desktop.md#display-monitors): several screens, side by side
-7. [power-options](plan/desktop.md#power-options): turning the monitor off, from the Screen Saver tab
-8. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
-9. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-10. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-11. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
-12. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-13. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
-14. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-15. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-16. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-17. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-18. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
-19. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
-20. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
-21. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
+1. [display-effects](plan/desktop.md#display-effects): smoothing, large icons, dragging an outline
+2. [appearance-advanced](plan/desktop.md#appearance-advanced): the items of Advanced Appearance
+3. [font-sizes](plan/desktop.md#font-sizes): Large and Extra Large Fonts
+4. [display-advanced](plan/desktop.md#display-advanced): the scale and the refresh rate
+5. [display-monitors](plan/desktop.md#display-monitors): several screens, side by side
+6. [power-options](plan/desktop.md#power-options): turning the monitor off, from the Screen Saver tab
+7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
+8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+10. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
+11. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+12. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+13. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+14. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+15. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+16. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+17. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+18. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+19. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+20. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 

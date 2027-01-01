@@ -11,7 +11,7 @@ xp key r
 vm click 650 572
 sleep 1.5
 xp probe move '#32770' 22 29
-xp click 92 69
+both click 92 69
 sleep 1
 both key alt-b
 sleep 1.5

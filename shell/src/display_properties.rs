@@ -1,8 +1,7 @@
-//! XP's Display Properties (desk.cpl's), from the desktop's menu: its Desktop tab, which sets the
-//! background (background.rs) and opens Desktop Items (desktop_items.rs), its Screen Saver tab
-//! (display_saver.rs), its Appearance tab (display_appearance.rs) and its Settings tab
-//! (display_settings.rs). Themes is still to come, so empty, and it opens on the Desktop tab, where
-//! XP's opens on Themes.
+//! XP's Display Properties (desk.cpl's), from the desktop's menu: its Themes tab, which it opens on
+//! (display_themes.rs), its Desktop tab, which sets the background (background.rs) and opens
+//! Desktop Items (desktop_items.rs), its Screen Saver tab (display_saver.rs), its Appearance tab
+//! (display_appearance.rs) and its Settings tab (display_settings.rs).
 //!
 //! Laid out as XP's, each control at its place and size in the 398x423 client area (`xp.sh probe
 //! windows`, scenes `display-desktop*`), in "MS Shell Dlg", which GDI gives as Microsoft Sans
@@ -34,8 +33,10 @@ use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
 use crate::display_appearance::AppearanceTab;
 use crate::display_saver::SaverTab;
 use crate::display_settings::Settings;
+use crate::display_themes::{Calls, ThemesTab};
 use crate::open_dialog::{self, Kind};
-use crate::{desktop_items, dialogs, luna, message_box, notifications};
+use crate::themes::{Pictures, Theme};
+use crate::{desktop_items, dialogs, luna, message_box, notifications, own_icons};
 
 /// The list's inside, beside its scroll bar.
 const VIEW: (i32, i32) = (251, 110);
@@ -60,6 +61,7 @@ struct Dialog {
     list: Rc<List>,
     position: gtk::DropDown,
     position_label: gtk::Label,
+    color: Rc<ColorButton>,
     /// What it shows, and its picture.
     shown: RefCell<Background>,
     picture: RefCell<Option<Pixbuf>>,
@@ -67,6 +69,9 @@ struct Dialog {
     last: Cell<Option<Position>>,
     /// What Desktop Items' OK left for this one's: XP's own icons to show or not, by their keys.
     icons: RefCell<Vec<(&'static str, bool)>>,
+    /// The pictures of a theme that was picked, for XP's own icons.
+    pictures: RefCell<Option<Pictures>>,
+    themes: Rc<ThemesTab>,
     saver: Rc<SaverTab>,
     appearance: Rc<AppearanceTab>,
     settings: Rc<Settings>,
@@ -101,6 +106,8 @@ pub fn open(app: &gtk::Application) {
     let apply = button(&fixed, "_Apply", 317, 393, 75);
     apply.set_sensitive(false);
 
+    let themes_page = page();
+    let themes = ThemesTab::new(&themes_page);
     let settings_page = page();
     let settings = Settings::new(&settings_page, {
         let apply = apply.clone();
@@ -113,15 +120,25 @@ pub fn open(app: &gtk::Application) {
     });
     let appearance_page = page();
     let appearance = AppearanceTab::new(&appearance_page, {
-        let apply = apply.clone();
-        move || apply.set_sensitive(true)
+        let (apply, themes) = (apply.clone(), Rc::downgrade(&themes));
+        move || {
+            apply.set_sensitive(true);
+            if let Some(themes) = themes.upgrade() {
+                themes.modified();
+            }
+        }
     });
     let desktop = page();
-    let tabs = (saver, appearance, settings);
+    let tabs = Tabs {
+        themes,
+        saver,
+        appearance,
+        settings,
+    };
     let dialog = desktop_page(&desktop, window.clone(), apply, tabs);
     for (page, title, width) in [
         // XP's tabs are at least 42px wide, 6px of it before the title.
-        (page(), "Themes", 30),
+        (themes_page, "Themes", 30),
         (desktop, "Desktop", 30),
         (saver_page, "Screen Saver", 30),
         (appearance_page, "Appearance", 30),
@@ -160,8 +177,7 @@ pub fn open(app: &gtk::Application) {
     window.set_child(Some(&fixed));
     window.set_default_widget(Some(&ok));
     dialogs::default_follows_focus(&window, &ok);
-    notebook.set_current_page(Some(1));
-    dialog.list.area.grab_focus();
+    dialog.themes.list.grab_focus();
     OPEN.set(Rc::downgrade(&dialog));
     window.connect_close_request({
         let dialog = Cell::new(Some(dialog));
@@ -212,11 +228,25 @@ pub fn button(on: &gtk::Fixed, label: &str, x: i32, y: i32, width: i32) -> gtk::
     button
 }
 
-fn label(on: &gtk::Fixed, text: &str, x: i32, y: i32, of: &impl IsA<gtk::Widget>) -> gtk::Label {
+pub fn label(
+    on: &gtk::Fixed,
+    text: &str,
+    x: i32,
+    y: i32,
+    of: &impl IsA<gtk::Widget>,
+) -> gtk::Label {
     let label = gtk::Label::with_mnemonic(text);
     label.set_mnemonic_widget(Some(of));
     on.put(&label, x.into(), y.into());
     label
+}
+
+/// The other tabs.
+struct Tabs {
+    themes: Rc<ThemesTab>,
+    saver: Rc<SaverTab>,
+    appearance: Rc<AppearanceTab>,
+    settings: Rc<Settings>,
 }
 
 /// Lay the Desktop tab out on its page.
@@ -224,7 +254,7 @@ fn desktop_page(
     page: &gtk::Fixed,
     window: gtk::ApplicationWindow,
     apply: gtk::Button,
-    (saver, appearance, settings): (Rc<SaverTab>, Rc<AppearanceTab>, Rc<Settings>),
+    tabs: Tabs,
 ) -> Rc<Dialog> {
     let shown = Background::kept();
     let monitor = monitor(page);
@@ -251,16 +281,29 @@ fn desktop_page(
         list,
         position,
         position_label,
+        color,
         picture: RefCell::new(shown.load()),
         shown: RefCell::new(shown),
         last: Cell::new(None),
         icons: RefCell::default(),
-        saver,
-        appearance,
-        settings,
+        pictures: RefCell::default(),
+        themes: tabs.themes,
+        saver: tabs.saver,
+        appearance: tabs.appearance,
+        settings: tabs.settings,
         setting: Cell::new(false),
     });
     dialog.show_position();
+    dialog.show();
+    let (to, from) = (Rc::downgrade(&dialog), Rc::downgrade(&dialog));
+    dialog.themes.connect(Calls {
+        picked: Box::new(move |theme| {
+            if let Some(dialog) = to.upgrade() {
+                dialog.take(theme);
+            }
+        }),
+        chosen: Box::new(move || from.upgrade().map(|dialog| dialog.theme())),
+    });
 
     let weak = Rc::downgrade(&dialog);
     dialog.monitor.set_draw_func(move |area, cr, _, _| {
@@ -288,17 +331,12 @@ fn desktop_page(
         }
     });
     let weak = Rc::downgrade(&dialog);
-    // It holds itself, by its button, as long as that's there.
-    color.connect_chosen(move |color| {
+    dialog.color.connect_chosen(move |color| {
         if let Some(dialog) = weak.upgrade() {
             dialog.shown.borrow_mut().color = color;
             dialog.appearance.show_desktop(color);
             dialog.changed();
         }
-    });
-    let held = RefCell::new(Some(color.clone()));
-    color.button.connect_destroy(move |_| {
-        held.take();
     });
     let weak = Rc::downgrade(&dialog);
     browse.connect_clicked(move |_| {
@@ -318,8 +356,52 @@ fn desktop_page(
 impl Dialog {
     /// Show what's been chosen, for Apply to keep.
     fn changed(&self) {
-        self.monitor.queue_draw();
+        self.show();
         self.apply.set_sensitive(true);
+        self.themes.modified();
+    }
+
+    fn show(&self) {
+        self.monitor.queue_draw();
+        (self.themes).show(self.drawn(), self.picture.borrow().clone());
+    }
+
+    /// What's shown, as it's drawn.
+    fn drawn(&self) -> Background {
+        let mut shown = self.shown.borrow().clone();
+        shown.position = self.last.get().unwrap_or(shown.position);
+        shown
+    }
+
+    /// Show a theme on the tabs.
+    fn take(&self, theme: Theme) {
+        let Theme {
+            background,
+            saver,
+            pictures,
+        } = theme;
+        self.last.take();
+        self.picture.replace(background.load());
+        self.list.show(background.picture.clone());
+        self.color.show(background.color);
+        self.appearance.show_desktop(background.color);
+        self.shown.replace(background);
+        self.show_position();
+        self.show();
+        if let Some(saver) = saver {
+            self.saver.choose(saver);
+        }
+        self.pictures.replace(Some(pictures));
+        self.apply.set_sensitive(true);
+    }
+
+    /// What the tabs show, as a theme.
+    fn theme(&self) -> Theme {
+        Theme {
+            background: self.shown.borrow().clone(),
+            saver: self.saver.saver(),
+            pictures: (self.pictures.borrow().clone()).unwrap_or_else(own_icons::pictures),
+        }
     }
 
     /// A picture, or none, was chosen from the list.
@@ -368,6 +450,13 @@ impl Dialog {
         if !icons.is_empty() {
             desktop::show_own(&icons);
         }
+        if let Some(pictures) = self.pictures.take()
+            && pictures != own_icons::pictures()
+        {
+            own_icons::pick(&pictures);
+            desktop::show_pictures();
+        }
+        self.themes.apply();
         self.saver.apply();
         self.appearance.apply();
         let apply = self.apply.clone();
@@ -384,9 +473,7 @@ impl Dialog {
     ) -> Result<(), cairo::Error> {
         let screen = background::screen(area).unwrap_or((800, 600));
         let picture = self.picture.borrow();
-        let mut shown = self.shown.borrow().clone();
-        shown.position = self.last.get().unwrap_or(shown.position);
-        let preview = shown.preview(picture.as_ref(), screen)?;
+        let preview = (self.drawn()).preview(picture.as_ref(), PREVIEW, screen)?;
         cr.set_source_surface(&preview, 0.0, 0.0)?;
         cr.paint()
     }
@@ -406,6 +493,7 @@ impl Dialog {
                 .unwrap_or_else(glib::home_dir),
             name: String::new(),
             from: "display",
+            save: false,
         };
         let weak = Rc::downgrade(self);
         open_dialog::open(self.window.upcast_ref(), purpose, move |path| {
@@ -418,12 +506,29 @@ impl Dialog {
     fn customize(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         let icons = self.icons.borrow().clone();
+        let before = own_icons::pictures();
         desktop_items::open(self.window.upcast_ref(), &icons, move |icons| {
             if let Some(dialog) = weak.upgrade() {
                 dialog.icons.replace(icons);
+                dialog.keep_picked(&before);
                 dialog.apply.set_sensitive(true);
+                dialog.themes.modified();
             }
         });
+    }
+
+    /// Desktop Items set pictures, which were `before`: a theme picked doesn't undo those.
+    fn keep_picked(&self, before: &Pictures) {
+        if let Some(pictures) = &mut *self.pictures.borrow_mut() {
+            for (now, _) in (own_icons::pictures().into_iter().zip(before)).filter(|(n, b)| n != *b)
+            {
+                if let Some(at) = pictures.iter_mut().find(|(name, _)| *name == now.0) {
+                    *at = now;
+                }
+            }
+        }
+        let pictures = self.theme().pictures;
+        self.themes.show_pictures(&pictures);
     }
 }
 
@@ -529,24 +634,38 @@ impl List {
 
     /// Put a picture in the list, if it isn't there, and choose it.
     fn add(&self, picture: PathBuf) {
+        self.select(self.row(Some(picture)));
+    }
+
+    /// Have a picture, or none, selected that wasn't chosen here.
+    fn show(&self, picture: Option<PathBuf>) {
+        self.mark(self.row(picture));
+    }
+
+    /// A picture's row, the last if it wasn't there.
+    fn row(&self, picture: Option<PathBuf>) -> usize {
         let at = {
             let mut rows = self.rows.borrow_mut();
-            let there = (rows.iter()).position(|row| row.picture.as_ref() == Some(&picture));
+            let there = rows.iter().position(|row| row.picture == picture);
             there.unwrap_or_else(|| {
                 let theme = gtk::IconTheme::for_display(&self.area.display());
-                rows.push(Listed::new(&theme, Some(picture)));
+                rows.push(Listed::new(&theme, picture));
                 rows.len() - 1
             })
         };
         self.fit();
-        self.select(at);
+        at
     }
 
-    fn select(&self, row: usize) {
+    fn mark(&self, row: usize) {
         self.focused.set(row);
         self.selected.set(true);
         self.bring_in();
         self.area.queue_draw();
+    }
+
+    fn select(&self, row: usize) {
+        self.mark(row);
         let picture = self.rows.borrow()[row].picture.clone();
         if let Some(chosen) = &*self.chosen.borrow() {
             chosen(picture);
