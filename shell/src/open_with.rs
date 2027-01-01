@@ -238,8 +238,8 @@ fn show(owner: Option<&gtk::Window>, files: Vec<gio::File>, picked: Option<Picke
         .build();
     window.set_application(gio::Application::default().and_downcast_ref::<gtk::Application>());
     window.add_css_class("open-with");
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();
@@ -452,7 +452,7 @@ impl List {
             vertical: gtk::Adjustment::new(0.0, 0.0, 0.0, 1.0, 0.0, 0.0),
             groups: RefCell::new(groups),
             selected: Cell::new(at),
-            cues: Cell::new(message_box::by_keyboard()),
+            cues: Cell::new(message_box::cues()),
             search: RefCell::default(),
             ok,
         });

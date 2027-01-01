@@ -17,6 +17,7 @@ use gtk::{gdk, gio, glib, graphene};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::all_programs::{self, Cascade, Entry as MenuEntry, Opener, Place, Selection};
+use crate::effects;
 use crate::own_icons;
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS};
 use crate::popup_menu::{self, Entry as MenuItem, Item as Choice};
@@ -395,7 +396,7 @@ impl StartMenu {
         }
         self.items.select(None);
         self.refresh();
-        self.window.set_mnemonics_visible(keyboard);
+        (self.window).set_mnemonics_visible(keyboard || !effects::set().hide_keys);
         self.window.set_visible(true);
     }
 

@@ -135,6 +135,15 @@ pub fn display_screen() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("display-monitor.png")).ok()
 }
 
+/// A bitmap of labwc's window frames, or the GTK theme's or the Qt style's controls: display_appearance.rs.
+pub fn frame_part(name: &str) -> Option<Pixbuf> {
+    let (luna, name) = (dir()?, format!("{name}.png"));
+    let frames = luna.join("../../themes/Luna-Blue/labwc");
+    [frames, luna.join("gtk"), luna.join("qt")]
+        .iter()
+        .find_map(|folder| Pixbuf::from_file(folder.join(&name)).ok())
+}
+
 /// The logo the Windows XP screen saver shows, from logon.scr.
 pub fn saver_logo() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("saver-logo.png")).ok()

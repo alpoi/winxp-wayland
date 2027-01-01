@@ -22,7 +22,7 @@ use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use crate::desktop::themed;
 use crate::dialogs::{check_box, icon_sized, static_gicon};
 use crate::file_properties::compact_path;
-use crate::spawn;
+use crate::{effects, spawn};
 
 thread_local! {
     /// Whether a key was the last thing pressed in the windows that `follow_input` follows.
@@ -50,9 +50,15 @@ pub fn by_keyboard() -> bool {
     KEYBOARD.get()
 }
 
+/// Whether a window opens with its access keys and its focus shown: from the keyboard, or always if
+/// Effects (effects.rs) has them so.
+pub fn cues() -> bool {
+    by_keyboard() || !effects::set().hide_keys
+}
+
 /// Show the focus and the access keys if the keyboard was used last.
 fn show_cues(window: &gtk::Window) {
-    let keyboard = KEYBOARD.get();
+    let keyboard = cues();
     if window.gets_focus_visible() != keyboard {
         window.set_focus_visible(keyboard);
     }

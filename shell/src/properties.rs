@@ -19,7 +19,7 @@ use gtk::prelude::*;
 
 use crate::dialogs::{check_box, close_on_escape};
 use crate::group_box::GroupBox;
-use crate::{luna, notifications, tray, tray_icons};
+use crate::{effects, luna, notifications, tray, tray_icons};
 
 thread_local! {
     static OPEN: glib::WeakRef<gtk::ApplicationWindow> = glib::WeakRef::new();
@@ -75,7 +75,7 @@ fn build(app: &gtk::Application) -> gtk::ApplicationWindow {
         .resizable(false)
         .build();
     window.add_css_class("taskbar-properties");
-    window.set_mnemonics_visible(false);
+    window.set_mnemonics_visible(!effects::set().hide_keys);
     OPEN.with(|open| open.set(Some(&window)));
 
     let fixed = gtk::Fixed::new();

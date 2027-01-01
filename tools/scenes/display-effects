@@ -1,0 +1,17 @@
+# Appearance's Effects, as XP has them at first. Ours can't set all yet: those are disabled.
+include display-open
+both click 235 69
+sleep 1
+both click 361 391
+sleep 1
+both move 700 500
+sleep 0.4
+diff transition 200 160 400 48
+diff smoothing 200 209 400 50
+diff icons 200 260 400 24
+diff shadows 200 284 400 22
+diff contents 200 306 400 22
+diff keys 200 329 400 24
+diff buttons 430 405 170 35
+undo both key esc
+undo sleep 0.6

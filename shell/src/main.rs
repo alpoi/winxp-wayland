@@ -21,10 +21,12 @@ mod desktop_icon;
 mod desktop_items;
 mod details;
 mod dialogs;
+mod display_appearance;
 mod display_properties;
 mod display_saver;
 mod display_settings;
 mod drives;
+mod effects;
 mod extraction_wizard;
 mod file_clipboard;
 mod file_ops;
@@ -233,6 +235,7 @@ fn load_css() {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
     luna::load_css(&display);
+    effects::start();
 }
 
 /// Open `uri` in its default program, asking which if a file has none.

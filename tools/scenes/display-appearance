@@ -1,0 +1,10 @@
+# Display Properties' Appearance tab, as Luna has it.
+include display-open
+both click 235 69
+sleep 1
+both move 700 500
+sleep 0.4
+diff tabs 31 64 386 24
+diff preview 44 100 361 190
+diff rest 44 290 361 155
+diff buttons 175 449 245 27

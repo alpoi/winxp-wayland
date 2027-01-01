@@ -29,7 +29,7 @@ Xwayland always runs, held by `winxp-xembed`, whose XSETTINGS make GTK 3 program
 
 ### text-smoothing
 
-- **fix** The task switcher's title: XP's edge pixels are lighter, by up to 80 levels, as if its coverage were about squared (gamma-corrected) for dark text on a light background, where FreeType's is linear. Likely so wherever smoothed dark text sits on a light background.
+- **fix** The task switcher's title: XP's edge pixels are lighter, by up to 80 levels, as if its coverage were about squared (gamma-corrected) for dark text on a light background, where FreeType's is linear. The white titles in Appearance's preview are bolder in XP, by up to 99 levels (scene `display-appearance`). Likely so wherever smoothed dark text sits on a light background.
 
 ### look-alikes
 
@@ -39,12 +39,12 @@ Run the session without `$WINXP_ASSETS`.
 - **build** An icon theme: the session installs none (nor Adwaita, which the extracted theme inherits). The desktop is untested without one; the switcher uses the icon theme's icons.
 - **check** The taskbar's group menu, chevron and drop-down list button; Turn Off's background and buttons; GTK's notebook. Look-alikes, untested.
 - **build** The progress dialog's animations: without the assets it has none. Its bar is a look-alike, untested.
-- **check** Taskbar and Start Menu Properties: empty previews, and look-alike corners on its group boxes.
+- **check** Taskbar and Start Menu Properties: empty previews, as Appearance's (its windows have only their titles), and look-alike corners on its group boxes.
 - **check** What else falls back: labwc draws gradients for frames; GTK's buttons, check boxes, radios and combo boxes' buttons are look-alikes; the switcher's title takes whatever font stands in for Trebuchet MS; Qt has the Windows style's classic controls in XP's colours, scroll bars 17px wide.
 
 ### animations
 
-- **build** Menus fade in (MenuFade); Qt's open at once.
+- **build** Menus fade in (MenuFade); Qt's open at once. With it, Effects' transition effect, Fade or Scroll, or none (`effects.rs`; ours: disabled, and clear).
 - **check** Which of XP's other animations we lack.
 
 ### cursors
@@ -54,7 +54,7 @@ Run the session without `$WINXP_ASSETS`.
 
 ### colour-schemes
 
-- **build** Olive, Silver and Classic, beside Luna-Blue.
+- **build** Olive, Silver and Classic, beside Luna-Blue, in Appearance's lists (`display_appearance.rs`; ours: Windows XP style and Default (blue) alone), with its preview of each.
 
 ### screensavers
 

@@ -66,7 +66,7 @@ pub fn open(owner: &gtk::Window, first: Picked, picked: impl Fn(Picked) + 'stati
         .resizable(false)
         .build();
     window.set_application(owner.application().as_ref());
-    let keyboard = message_box::by_keyboard();
+    let keyboard = message_box::cues();
     dialogs::keep_access_keys(&window, keyboard);
     dialogs::keep_focus(&window, keyboard);
     message_box::follow_input(&window);

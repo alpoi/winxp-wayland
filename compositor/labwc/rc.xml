@@ -111,6 +111,11 @@
     <windowRule identifier="winxp-color" skipTaskbar="yes">
       <action name="MoveRelative" x="27" y="-46" />
     </windowRule>
+    <!-- Effects (shell/src/effects.rs): its client area 171px right of that one's and 98 down. labwc
+         has centred it over that one. -->
+    <windowRule identifier="winxp-effects" skipTaskbar="yes">
+      <action name="MoveRelative" x="176" y="16" />
+    </windowRule>
     <!-- Desktop Items (shell/src/desktop_items.rs): 29px right of it and 74 down. labwc has centred
          it over that one. -->
     <windowRule identifier="winxp-desktop-items" skipTaskbar="yes">

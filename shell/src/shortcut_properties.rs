@@ -420,7 +420,7 @@ fn open_advanced(owner: &gtk::Window, run_as: Option<bool>, chosen: impl Fn(bool
         .build();
     window.set_application(owner.application().as_ref());
     window.add_css_class("advanced-properties");
-    let keyboard = message_box::by_keyboard();
+    let keyboard = message_box::cues();
     dialogs::keep_access_keys(&window, keyboard);
     dialogs::keep_focus(&window, keyboard);
     message_box::follow_input(&window);

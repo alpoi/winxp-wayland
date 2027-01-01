@@ -9,7 +9,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::open_dialog::{self, Kind};
-use crate::{launch_uri, message_box, spawn};
+use crate::{effects, launch_uri, message_box, spawn};
 
 /// A check box (or radio button, once in a group), with an access key in its label. GTK stretches
 /// the label over the whole control; XP's focus rectangle, which the GTK theme draws round the
@@ -42,7 +42,7 @@ fn run_dialog_with(app: &gtk::Application, keyboard: bool, command: Option<&str>
     window.add_css_class("run-dialog");
     // Opened from the keyboard (Win+R, or the Start menu's keyboard), XP underlines the
     // access keys.
-    window.set_mnemonics_visible(keyboard);
+    window.set_mnemonics_visible(keyboard || !effects::set().hide_keys);
     message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();
@@ -720,7 +720,7 @@ pub fn turn_off_dialog(app: &gtk::Application) {
         f64::from((screen.height() - 198) / 3),
     );
     window.set_child(Some(&fixed));
-    window.set_mnemonics_visible(false);
+    window.set_mnemonics_visible(!effects::set().hide_keys);
     window.present();
     stand_by.grab_focus();
 }

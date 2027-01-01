@@ -1,0 +1,40 @@
+# Effects' menu shadows off and access keys always underlined, applied, and Display Properties
+# opened anew: its labels and its focus.
+include display-open
+both click 235 69
+sleep 0.8
+both click 361 391
+sleep 1
+both click 214 295
+both click 214 340
+both click 475 421
+sleep 0.6
+both click 217 462
+sleep 1
+include display-open
+sleep 0.4
+both click 235 69
+sleep 0.8
+both move 700 500
+sleep 0.4
+diff preview 44 97 361 195
+diff lists 44 297 200 135
+diff buttons 175 380 245 96
+undo both key esc
+undo sleep 0.6
+undo both click 600 450 right
+undo sleep 0.8
+undo xp key r
+undo vm click 650 572
+undo sleep 1.5
+undo xp probe move '#32770' 22 29
+undo both click 235 69
+undo sleep 0.8
+undo both click 361 391
+undo sleep 1
+undo both click 214 295
+undo both click 214 340
+undo both click 475 421
+undo sleep 0.6
+undo both click 217 462
+undo sleep 1

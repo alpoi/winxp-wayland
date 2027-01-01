@@ -41,7 +41,7 @@ pub const LIGHT: u32 = 0xf1_ef_e2;
 pub const SHADOW: u32 = 0xac_a8_99;
 pub const DARK: u32 = 0x71_6f64;
 
-fn rgb([r, g, b]: [u8; 3]) -> u32 {
+pub fn rgb([r, g, b]: [u8; 3]) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
@@ -262,7 +262,7 @@ impl ColorButton {
         other.set_size_request(width, 23);
         fixed.put(&other, x, 124.0);
         popover.set_child(Some(&fixed));
-        popover.set_mnemonics_visible(message_box::by_keyboard());
+        popover.set_mnemonics_visible(message_box::cues());
         self.connect_other(&popover, &palette, &other);
 
         palette.connect({

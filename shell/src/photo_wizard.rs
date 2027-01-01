@@ -111,8 +111,8 @@ pub fn open(desktop: &gtk::Window, files: &[gio::File]) {
     window.set_application(desktop.application().as_ref());
     window.add_css_class("wizard");
     window.add_css_class("photo-wizard");
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let wizard = Wizard::new(&window, files.iter().filter_map(gio::File::path).collect());

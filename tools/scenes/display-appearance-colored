@@ -1,0 +1,11 @@
+# Appearance's preview once another desktop colour is picked on the Desktop tab, not applied yet.
+include display-open
+both click 365 401
+sleep 0.6
+both click 342 449
+sleep 0.5
+both click 235 69
+sleep 1
+both move 700 500
+sleep 0.4
+diff desktop 51 266 340 18

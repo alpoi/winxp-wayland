@@ -35,8 +35,8 @@ pub fn open(owner: Option<&gtk::Window>, app: &gio_unix::DesktopAppInfo) {
         .build();
     window.set_application(gio::Application::default().and_downcast_ref::<gtk::Application>());
     window.add_css_class("run-as");
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();

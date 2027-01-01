@@ -53,7 +53,7 @@ pub fn open(
         .build();
     window.set_application(owner.application().as_ref());
     window.add_css_class("desktop-items");
-    let keyboard = message_box::by_keyboard();
+    let keyboard = message_box::cues();
     keep_access_keys(&window, keyboard);
     window.set_focus_visible(keyboard);
     message_box::follow_input(&window);

@@ -44,7 +44,7 @@ pub fn open(desktop: &gtk::Window, placeholder: gio::File, made: impl Fn(&str) +
     let window = gtk::ApplicationWindow::builder().resizable(false).build();
     window.set_application(desktop.application().as_ref());
     window.add_css_class("shortcut-wizard");
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();

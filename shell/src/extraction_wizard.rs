@@ -68,8 +68,8 @@ pub fn open(desktop: &gtk::Window, zip: PathBuf) {
     window.set_application(desktop.application().as_ref());
     window.add_css_class("wizard");
     window.add_css_class("extraction-wizard");
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let fixed = gtk::Fixed::new();

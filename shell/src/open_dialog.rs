@@ -416,8 +416,8 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         .build();
     window.add_css_class("open-dialog");
     window.set_application(owner.application().as_ref());
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let label = |text: &str, target: &gtk::Widget, width: i32| {
@@ -667,7 +667,7 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         selected: Cell::new(None),
         focused: Cell::new(0),
         picked: Cell::new(false),
-        cues: Cell::new(message_box::by_keyboard()),
+        cues: Cell::new(message_box::cues()),
         search: RefCell::default(),
         icons: RefCell::default(),
         lines: RefCell::default(),
@@ -2161,7 +2161,7 @@ impl Dialog {
         // From the button's corner, beyond its padding, and as if that were the screen's: where the
         // window is can't be known.
         let (origin, x, y) = ((3, 3), -3.0, 19.0);
-        let keyboard = message_box::by_keyboard();
+        let keyboard = message_box::cues();
         let menu = popup_menu::popup_at(views, origin, x, y, entries, keyboard);
         let views = views.downgrade();
         menu.connect_closed(move |_| {

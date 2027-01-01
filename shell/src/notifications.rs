@@ -19,9 +19,9 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::dialogs::close_on_escape;
-use crate::tray;
 use crate::tray_icons::{self, Behaviour};
 use crate::truncated::Truncated;
+use crate::{effects, tray};
 
 const BEHAVIOURS: [(&str, Behaviour); 3] = [
     ("Hide when inactive", Behaviour::Auto),
@@ -88,7 +88,7 @@ pub fn customize(app: &gtk::Application, parent: &gtk::Window) {
         .destroy_with_parent(true)
         .build();
     window.add_css_class("customize-notifications");
-    window.set_mnemonics_visible(false);
+    window.set_mnemonics_visible(!effects::set().hide_keys);
     OPEN.with(|open| open.set(Some(&window)));
 
     let fixed = gtk::Fixed::new();

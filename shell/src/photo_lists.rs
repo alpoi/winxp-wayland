@@ -68,7 +68,7 @@ impl View {
                 .vexpand(true)
                 .build(),
             vertical: gtk::Adjustment::new(0.0, 0.0, 0.0, 1.0, 0.0, 0.0),
-            cues: Cell::new(message_box::by_keyboard()),
+            cues: Cell::new(message_box::cues()),
             changed: RefCell::default(),
         }
     }

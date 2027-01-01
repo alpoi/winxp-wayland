@@ -250,7 +250,7 @@ pub fn open(app: &gtk::Application, files: &[gio::File]) {
         .resizable(false)
         .build();
     window.add_css_class("file-properties");
-    let keyboard = message_box::by_keyboard();
+    let keyboard = message_box::cues();
     let cues = [
         keep_access_keys(&window, keyboard),
         keep_focus(&window, keyboard),
@@ -1131,7 +1131,7 @@ async fn confirm(
         .resizable(false)
         .build();
     window.add_css_class("confirm-attributes");
-    let keyboard = message_box::by_keyboard();
+    let keyboard = message_box::cues();
     keep_access_keys(&window, keyboard);
     keep_focus(&window, keyboard);
     message_box::follow_input(&window);

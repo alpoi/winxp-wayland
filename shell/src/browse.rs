@@ -154,8 +154,8 @@ pub fn open(
         .build();
     window.add_css_class("browse");
     window.set_application(owner.application().as_ref());
-    dialogs::keep_access_keys(&window, message_box::by_keyboard());
-    dialogs::keep_focus(&window, message_box::by_keyboard());
+    dialogs::keep_access_keys(&window, message_box::cues());
+    dialogs::keep_focus(&window, message_box::cues());
     message_box::follow_input(&window);
 
     let area = gtk::DrawingArea::builder()
@@ -261,7 +261,7 @@ pub fn open(
         rows: RefCell::default(),
         selected: Cell::new(DESKTOP),
         hot: Cell::new(None),
-        cues: Cell::new(message_box::by_keyboard()),
+        cues: Cell::new(message_box::cues()),
         edit: RefCell::default(),
         named: Cell::new(false),
         search: RefCell::default(),

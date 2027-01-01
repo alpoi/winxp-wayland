@@ -9,6 +9,8 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib, pango};
 
+use crate::effects;
+
 /// The stem's upright side is this far in from the body's side.
 const STEM_X: i32 = 16;
 /// Rows from the spot it points at to the body, and what the stem adds to the body's height.
@@ -141,6 +143,7 @@ impl Shape {
                         Pixel::Fill => 0xffff_ffe1,
                         Pixel::Out => self
                             .depth(x - SHADOW, y - SHADOW)
+                            .filter(|_| effects::set().shadows)
                             .map_or(0, |depth| ALPHA[depth] << 24),
                     };
                     let i = y as usize * stride + x as usize * 4;

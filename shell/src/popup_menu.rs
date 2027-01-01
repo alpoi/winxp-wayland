@@ -28,8 +28,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 
 use crate::all_programs::{SHOW_DELAY, Selection};
-use crate::message_box;
 use crate::tall_menu::{self, Scroller};
+use crate::{effects, message_box};
 
 /// The glyphs XP draws beside a window menu's items, from its Marlett font.
 #[derive(Clone, Copy)]
@@ -444,7 +444,9 @@ fn build(
                 .xalign(0.0)
                 .hexpand(true)
                 .build();
-            if let Some((start, end)) = mnemonic.filter(|_| icons || underline) {
+            if let Some((start, end)) =
+                mnemonic.filter(|_| icons || underline || !effects::set().hide_keys)
+            {
                 let attrs = pango::AttrList::new();
                 let mut underline = pango::AttrInt::new_underline(pango::Underline::Low);
                 underline.set_start_index(start as u32);
