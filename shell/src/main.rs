@@ -64,6 +64,7 @@ mod switcher;
 mod tall_menu;
 mod taskbar;
 mod tasks;
+mod thumbnails;
 mod tiled;
 mod toplevels;
 mod tray;

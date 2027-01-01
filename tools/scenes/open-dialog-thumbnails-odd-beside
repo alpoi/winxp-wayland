@@ -1,0 +1,8 @@
+# The same, the focus elsewhere.
+include open-dialog-pictures-odd
+both click 520 300
+both key end
+both key tab
+both move 790 30
+sleep 1.5
+diff last 111 365 429 130

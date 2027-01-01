@@ -1,0 +1,7 @@
+# Folders' thumbnails, a text file's and a picture's, in a folder of so few files that XP starts them
+# 3px further down. The boxes leave out the names of types XP knows, which ours end in `.jpg`.
+include open-dialog-pictures
+diff folders 111 215 429 122
+diff text 126 359 220 96
+diff picture 376 359 96 96
+diff bar 540 213 19 283

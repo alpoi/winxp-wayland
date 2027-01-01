@@ -1,8 +1,8 @@
 # Run, the Open dialog, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `file_view.rs`, `details.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
+Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `file_view.rs`, `thumbnails.rs`, `details.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its List, Details, Icons and Tiles views, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its Thumbnails, Tiles, Icons, List and Details views, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
 
 ## Tasks
 
@@ -11,11 +11,6 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 - **check** The open drop-down list (GTK's popover).
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
-
-### open-dialog-thumbnails
-
-- **build** The View Menu's Thumbnails, which is disabled now.
-- **fix** Display Properties' Browse opens in Thumbnails.
 
 ### open-dialog-groups
 
@@ -29,7 +24,9 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 - **build** Renaming in the list (F2, or clicking the selected name again) and Delete. Ours names only a new folder.
 - **build** In Details, dragging a column's title to move it, and right-clicking the titles for the menu of columns.
 - **check** The pointer on the edge of a column closed to nothing (comctl32's cursor 107?). Ours: as on any edge.
-- **fix** In Icons, the box to name a folder in wraps a name wider than 71px, as the desktop's; ours stays on one line.
+- **fix** In Icons and Thumbnails, the box to name a folder in wraps a name wider than 71px, as the desktop's; ours stays on one line.
+- **fix** In Tiles, a picture that can't be read has only its type under its name; ours has its size too (scene `open-dialog-tiles-shortcut`).
+- **check** In Thumbnails: a camera's JPEG, whose Exif thumbnail ours uses as it does Photoshop's (XP's pictures have only that), and what else XP shows a thumbnail of: web pages, videos, Office's documents. Ours: pictures and folders alone.
 - **check** XP puts a selected file's name in File name without its extension, even one no program opens (`h14` for `h14.xyz`); ours keeps it. When does it?
 
 ### turn-off-fade
@@ -57,6 +54,8 @@ Needs: `balloon-tips`
   - Glyphs (FreeType against GDI): 1 pixel in some of Look in's names, 4 in the places' labels.
   - XP draws the clear pixels of an icon without an alpha channel (the unknown file's) 4 levels darker than the white around it, in Icons and Tiles.
   - A program's tile has its type and size: XP's has its description and company, which Linux's programs don't have.
+  - XP keeps thumbnails in Thumbs.db as JPEGs, and shows those from a picture's second visit on, by up to 24 levels off: ours always shows pictures as at first. Folders' have the JPEG's traces in both.
+  - **Thumbnails, by rounding:** 1 level, 2 at most, in pictures with a palette; up to 9 on a folder with a `folder.jpg`; 1 in the large arrow of a shortcut, in Tiles too. The scroll bar's thumb is up to a pixel off, in Icons two.
   - XP shows the caret after the selected text in File name and a new folder's, GTK none.
   - Its scroll bar, by up to 5 levels, as the GTK theme's, whose arrows do nothing.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.

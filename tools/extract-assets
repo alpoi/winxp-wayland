@@ -798,6 +798,12 @@ else
       echo "  missing open-$out.png"
     fi
   done
+  # The folder its thumbnails of folders are on: the only icon of 96px.
+  if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" icon "$shell32" 4 96 "$LUNA_DIR/open-folder.png" >/dev/null 2>&1; then
+    echo "  ok      open-folder.png"
+  else
+    echo "  missing open-folder.png"
+  fi
   # The Photo Printing Wizard's pictures (shell/src/photo_wizard.rs), of whose side its pages show
   # 387 of the 628 rows, and its thumbnails of the layouts, as GTK reads GIFs itself.
   photowiz="$(find_file photowiz.dll)"

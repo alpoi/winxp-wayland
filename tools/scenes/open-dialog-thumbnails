@@ -1,0 +1,10 @@
+# Thumbnails, scrolled as it opens.
+include open-dialog-kinds
+both click 474 195
+sleep 0.7
+both key h
+sleep 1.5
+both move 790 30
+sleep 0.3
+diff list 109 213 431 283
+diff bar 540 213 19 283

@@ -99,6 +99,11 @@ pub fn open_tool(name: &str) -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join(format!("open-{name}.png"))).ok()
 }
 
+/// The folder its thumbnails of folders are on, from shell32.dll: thumbnails.rs.
+pub fn open_folder() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("open-folder.png")).ok()
+}
+
 /// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.
 pub fn group_box() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("group-box.png")).ok()

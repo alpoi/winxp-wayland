@@ -34,11 +34,11 @@ use crate::browse::{self, COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, set_colo
 use crate::desktop::{self, Listed, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
 use crate::details::{self, About, Columns, Part, Rank, Touch};
-use crate::file_view::{self, Grid, ICONS, Labelled, State, Step, TILES, View};
+use crate::file_view::{self, Grid, ICONS, Labelled, State, Step, View};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::popup_menu::{self, Entry, Item};
 use crate::tiled::Tiled;
-use crate::{dialogs, luna, message_box, notifications, own_icons, recent};
+use crate::{dialogs, luna, message_box, notifications, own_icons, recent, thumbnails};
 
 /// Its client area, as it first opens, which is its smallest.
 const SIZE: (i32, i32) = (555, 385);
@@ -347,7 +347,7 @@ struct Dialog {
     /// What's around the list, whose size its scroll bars don't change.
     list: gtk::Box,
     view: Cell<View>,
-    /// The view that isn't My Recent Documents' own.
+    /// The view that isn't My Recent Documents' or My Pictures' own.
     kept: Cell<View>,
     /// Details' header and columns, how the pointer has a title, and the column whose edge it
     /// drags, with its width less where that began.
@@ -384,6 +384,9 @@ struct Dialog {
     icons: RefCell<HashMap<(String, i32), Option<Pixbuf>>>,
     /// What tiles say under the names of `listed`, once they've shown.
     lines: RefCell<HashMap<usize, Vec<String>>>,
+    /// Their thumbnails, once they've shown, or that they have none, and whether more are being read.
+    thumbnails: RefCell<HashMap<usize, Option<Pixbuf>>>,
+    reading: Cell<bool>,
     /// What Details says of them, and what it's from.
     cells: RefCell<HashMap<usize, Vec<String>>>,
     about: RefCell<HashMap<usize, About>>,
@@ -658,6 +661,8 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         search: RefCell::default(),
         icons: RefCell::default(),
         lines: RefCell::default(),
+        thumbnails: RefCell::default(),
+        reading: Cell::new(false),
         cells: RefCell::default(),
         about: RefCell::default(),
         chosen: Box::new(chosen),
@@ -930,11 +935,13 @@ impl Dialog {
     fn connect_area(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.area.set_draw_func(move |area, cr, width, _| {
-            if let Some(dialog) = weak.upgrade()
-                && let Err(e) = dialog.draw(area, cr, width)
-            {
+            let Some(dialog) = weak.upgrade() else {
+                return;
+            };
+            if let Err(e) = dialog.draw(area, cr, width) {
                 log!("cannot draw the files: {e}");
             }
+            dialog.read_thumbnails();
         });
         let weak = Rc::downgrade(self);
         self.area.connect_resize(move |_, _, _| {
@@ -1400,6 +1407,7 @@ impl Dialog {
         self.end_edit(false);
         self.listed.replace(listed);
         self.lines.take();
+        self.thumbnails.take();
         self.cells.take();
         self.about.replace(used);
         self.columns.replace(match place {
@@ -1422,6 +1430,9 @@ impl Dialog {
         }
         let view = match place {
             Place::Recent => View::Details,
+            // Where a view chosen lasts from one to the next.
+            _ if is_pictures(&place) && is_pictures(&self.here.borrow()) => self.view.get(),
+            _ if is_pictures(&place) => View::Thumbnails,
             _ => self.kept.get(),
         };
         self.here.replace(place);
@@ -1502,11 +1513,7 @@ impl Dialog {
 
     /// How items are put in rows, but in List.
     fn grid(&self) -> Option<&'static Grid> {
-        match self.view.get() {
-            View::Tiles => Some(&TILES),
-            View::Icons => Some(&ICONS),
-            View::List | View::Details => None,
-        }
+        Grid::of(self.view.get())
     }
 
     fn show_view(&self, view: View) {
@@ -1516,9 +1523,11 @@ impl Dialog {
 
     /// Show the files another way, from the first, or from as far as the focused one needs.
     fn set_view(&self, view: View) {
-        if !matches!(*self.here.borrow(), Place::Recent) {
+        let here = self.here.borrow();
+        if !matches!(*here, Place::Recent) && !is_pictures(&here) {
             self.kept.set(view);
         }
+        drop(here);
         if self.view.get() == view {
             return;
         }
@@ -1526,7 +1535,19 @@ impl Dialog {
         self.across.set_value(0.0);
         self.down.set_value(0.0);
         self.fit();
-        self.fit_grid(0.0);
+        // XP puts thumbnails where the icons would be: a little further down when those needn't
+        // scroll.
+        let icons = self
+            .items
+            .borrow()
+            .len()
+            .div_ceil(ICONS.columns(self.list.width())) as i32;
+        let fits = icons * ICONS.pitch.1 <= self.list.height();
+        self.fit_grid(if view == View::Thumbnails && fits {
+            f64::NEG_INFINITY
+        } else {
+            0.0
+        });
         if self.focused.get() < self.items.borrow().len() {
             self.bring_in(self.focused.get());
         }
@@ -1985,24 +2006,24 @@ impl Dialog {
     fn show_views(self: &Rc<Self>) {
         let views = &self.tools[3];
         let here = self.view.get();
-        let item = |label: &str, view: Option<View>| {
+        let item = |label: &str, view: View| {
             let weak = Rc::downgrade(self);
             Entry::Item(Item {
-                bullet: view == Some(here),
+                bullet: view == here,
                 raised: true,
-                ..Item::new(label, view.is_some(), move || {
-                    if let (Some(dialog), Some(view)) = (weak.upgrade(), view) {
+                ..Item::new(label, true, move || {
+                    if let Some(dialog) = weak.upgrade() {
                         dialog.set_view(view);
                     }
                 })
             })
         };
         let entries = vec![
-            item("T_humbnails", None),
-            item("Tile_s", Some(View::Tiles)),
-            item("Ico_ns", Some(View::Icons)),
-            item("_List", Some(View::List)),
-            item("_Details", Some(View::Details)),
+            item("T_humbnails", View::Thumbnails),
+            item("Tile_s", View::Tiles),
+            item("Ico_ns", View::Icons),
+            item("_List", View::List),
+            item("_Details", View::Details),
         ];
         views.add_css_class("open");
         // From the button's corner, beyond its padding, and as if that were the screen's: where the
@@ -2120,6 +2141,7 @@ impl Dialog {
                 }
                 self.lines.borrow_mut().remove(&i);
                 self.cells.borrow_mut().remove(&i);
+                self.thumbnails.borrow_mut().remove(&i);
                 self.measure();
             }
             // The box stays while XP says why not, then starts again.
@@ -2281,12 +2303,69 @@ impl Dialog {
         Ok(())
     }
 
+    /// The first file in view whose thumbnail hasn't been read.
+    fn unread(&self) -> Option<(usize, PathBuf)> {
+        let grid = self
+            .grid()
+            .filter(|_| self.view.get() == View::Thumbnails)?;
+        let columns = self.columns(grid);
+        let (top, height) = (self.down.value() as i32, self.list.height());
+        let first = (top / grid.pitch.1).max(0) as usize * columns;
+        let end = ((top + height) / grid.pitch.1 + 1) as usize * columns;
+        let (listed, items) = (self.listed.borrow(), self.items.borrow());
+        let read = self.thumbnails.borrow();
+        let mut shown = items.iter().take(end).skip(first);
+        shown.find_map(|&i| {
+            let listed = &listed[i];
+            // My Pictures and the like only ever show their own icon.
+            let plain = listed.dir.is_none() || browse::is_plain_folder(&listed.icon);
+            let file = listed.dir.as_ref().unwrap_or(&listed.file);
+            (plain && !read.contains_key(&i)).then_some(())?;
+            Some((i, file.path()?))
+        })
+    }
+
+    /// Read the thumbnails in view, one after another, as XP does: icons show until then.
+    fn read_thumbnails(self: &Rc<Self>) {
+        if self.reading.get() || self.unread().is_none() {
+            return;
+        }
+        self.reading.set(true);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Some(dialog) = weak.upgrade() {
+                let Some((i, path)) = dialog.unread() else {
+                    dialog.reading.set(false);
+                    break;
+                };
+                let going = dialog.going.get();
+                drop(dialog);
+                let read = gio::spawn_blocking(move || thumbnails::of(&path)).await;
+                let Some(dialog) = weak.upgrade() else {
+                    break;
+                };
+                if going == dialog.going.get() {
+                    let thumbnail = read.ok().flatten().map(|read| read.pixbuf());
+                    dialog.thumbnails.borrow_mut().insert(i, thumbnail);
+                    dialog.area.queue_draw();
+                }
+            }
+        });
+    }
+
     fn draw_grid(&self, cr: &cairo::Context, grid: &Grid) -> Result<(), cairo::Error> {
         let (top, height) = (self.down.value() as i32, self.list.height());
         let columns = self.columns(grid);
         let active = self.active();
         let layout = self.area.create_pango_layout(None);
-        let arrow = self.icon(&themed("emblem-symbolic-link"), grid.icon);
+        let arrow = self.icon(&themed("emblem-symbolic-link"), 32);
+        let arrow = if grid.icon == 32 {
+            arrow
+        } else {
+            arrow.and_then(|arrow| {
+                thumbnails::large_arrow(&arrow, self.view.get() == View::Thumbnails)
+            })
+        };
         // A full label can reach into the row below.
         let first = (top / grid.pitch.1 - 1).max(0) as usize * columns;
         let items = self.items.borrow().len();
@@ -2296,10 +2375,13 @@ impl Dialog {
         let others = (first..items.min(end)).filter(|&item| item != focused);
         for item in others.chain((focused < items).then_some(focused)) {
             let corner = self.corner(item);
-            let (icon, shortcut) = {
+            let (image, shortcut) = {
                 let i = self.items.borrow()[item];
                 let listed = &self.listed.borrow()[i];
-                (self.icon(&listed.icon, grid.icon), listed.shortcut)
+                let thumbnail = self.thumbnails.borrow().get(&i).cloned().flatten();
+                let thumbnail = thumbnail.filter(|_| self.view.get() == View::Thumbnails);
+                let image = thumbnail.or_else(|| self.icon(&listed.icon, grid.icon));
+                (image, listed.shortcut)
             };
             let arrow = arrow.as_ref().filter(|_| shortcut);
             let state = State {
@@ -2309,8 +2391,8 @@ impl Dialog {
                 cue: self.cues.get(),
                 editing: self.editing.get() == Some(item),
             };
-            let icons = icon.iter().chain(arrow);
-            (self.shown(item)).draw(cr, &layout, icons, corner, state)?;
+            let images = (image.as_ref(), arrow);
+            (self.shown(item)).draw(cr, &layout, images, corner, state)?;
         }
         Ok(())
     }
@@ -2321,6 +2403,14 @@ fn normal(path: &Path) -> PathBuf {
     gio::File::for_path(path)
         .path()
         .unwrap_or_else(|| path.to_owned())
+}
+
+/// Whether a place is My Pictures, or in it.
+fn is_pictures(place: &Place) -> bool {
+    let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
+    let dir = place.dir().and_then(|dir| dir.path());
+    dir.zip(pictures)
+        .is_some_and(|(dir, pictures)| dir.starts_with(pictures))
 }
 
 /// One of XP's own places, as the desktop lists it.

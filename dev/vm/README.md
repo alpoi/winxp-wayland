@@ -51,6 +51,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `xembed-test` | a tray icon through the X11 tray (`winxp-xembed`) |
 | `sh /mnt/winxp/dev/vm/types-test.sh` | files of three types on the desktop, and programs that open them named as XP's, which log what they're given |
 | `sh /mnt/winxp/dev/vm/photos-test.sh` | two pictures on the desktop, and a printer that prints to nowhere, with XP's paper and margins |
+| `sh /mnt/winxp/dev/vm/pictures-test.sh` | a folder of pictures in My Documents, for the Open dialog's Thumbnails |
 | `sh /mnt/winxp/dev/vm/mail-test.sh` | a mail program that logs what it's given, as `xp.sh probe mail`, and targets in Send To's folder |
 | `sh /mnt/winxp/dev/vm/programs-test.sh` | six programs used as XP's most used, for the Start menu, or more pinned than fit |
 | `sh /mnt/winxp/dev/vm/own-icons.sh` | My Documents and My Computer on the desktop, which only shows the Recycle Bin by default |

@@ -1,0 +1,5 @@
+# A folder's folder.jpg, its newest pictures, a broken picture, an upright one and one see-through.
+include open-dialog-pictures-odd
+diff folders 111 215 250 117
+diff broken 376 217 96 96
+diff second 126 356 346 96

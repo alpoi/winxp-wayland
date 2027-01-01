@@ -1,0 +1,39 @@
+# Not a scene of its own: a folder of XP's own pictures, larger and smaller than a thumbnail, and
+# of folders with none, one, two and five of them, in Thumbnails.
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'md "%USERPROFILE%\My Documents\pics" & cd /d "%USERPROFILE%\My Documents\pics" & (for %i in (0 1 2 5) do md %i) & cd /d %windir%\Web\Wallpaper & set P="%USERPROFILE%\My Documents\pics"'
+xp key ret
+xp type 'copy Ascent.jpg %P%\1 & (for %i in (Autumn.jpg Azul.jpg) do copy %i %P%\2) & (for %i in (Ascent.jpg Autumn.jpg Azul.jpg Crystal.jpg Follow.jpg) do copy %i %P%\5) & copy Ascent.jpg %P% & copy Tulips.jpg %P% & copy "%windir%\Blue Lace 16.bmp" %P% & copy "%windir%\Coffee Bean.bmp" %P%'
+xp key ret
+xp type 'copy "%windir%\Gone Fishing.bmp" %P% & copy "%windir%\Prairie Wind.bmp" %P% & copy "%windir%\River Sumida.bmp" %P% & copy %windir%\Media\ding.wav %P% & echo hello>%P%\a.txt & exit'
+xp key ret
+sleep 3
+vm run sh -c 'W=$(echo /var/lib/winxp-wayland/assets/winxp/wallpaper) && mkdir -p "$HOME/Documents/pics" && cd "$HOME/Documents/pics" && mkdir -p 0 1 2 5 && cp "$W/Ascent.jpg" 1 && cp "$W/Autumn.jpg" "$W/Azul.jpg" 2 && cp "$W/Ascent.jpg" "$W/Autumn.jpg" "$W/Azul.jpg" "$W/Crystal.jpg" "$W/Follow.jpg" 5 && cp "$W/Ascent.jpg" "$W/Tulips.jpg" "$W/Blue Lace 16.bmp" "$W/Coffee Bean.bmp" "$W/Gone Fishing.bmp" "$W/Prairie Wind.bmp" "$W/River Sumida.bmp" . && cp /var/lib/winxp-wayland/assets/sounds/winxp/stereo/bell.* ding.wav; echo hello > a.txt && touch -d 2001-08-23 1/* 2/* 5/*'
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q "%USERPROFILE%\My Documents\pics"'
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'rm -r "$HOME/Documents/pics"'
+include open-dialog-open
+both click 60 390
+sleep 1
+both click 300 517
+xp type 'pics\*'
+vm type 'pics/*'
+both key ret
+sleep 1
+both click 474 195
+sleep 0.7
+both key h
+sleep 3
+both move 790 30
+sleep 0.3

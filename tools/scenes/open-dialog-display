@@ -1,4 +1,10 @@
-# The Open dialog, from Display Properties' Browse. XP's shows thumbnails.
+# The Open dialog, from Display Properties' Browse: My Pictures', in Thumbnails.
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c md "%USERPROFILE%\My Documents\My Pictures\a"'
+xp key ret
+sleep 1
+vm run mkdir -p /home/winxp/Pictures/a
 both click 600 450 right
 sleep 0.8
 xp key r
@@ -13,6 +19,7 @@ both move 790 30
 sleep 0.3
 diff caption 25 58 500 30
 diff look-in 35 95 353 23
+diff folder 131 129 124 117
 diff edge 127 124 2 283
 diff names 129 411 342 56
 diff buttons 499 411 88 65
@@ -20,3 +27,9 @@ undo both key esc
 undo sleep 0.5
 undo both key esc
 undo sleep 0.6
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd "%USERPROFILE%\My Documents\My Pictures\a"'
+undo xp key ret
+undo sleep 1
+undo vm run rmdir /home/winxp/Pictures/a

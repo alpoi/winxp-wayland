@@ -1,0 +1,8 @@
+# A shortcut to a picture, selected, and one see-through by degrees.
+include open-dialog-pictures-odd
+both click 520 300
+both key end
+both move 790 30
+sleep 1.5
+diff first 111 215 429 117
+diff last 111 365 429 130

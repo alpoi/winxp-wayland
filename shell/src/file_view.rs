@@ -1,6 +1,6 @@
-//! The Open dialog's Tiles and Icons, as comctl32's list view lays them out and draws them
-//! (`xp.sh probe items`, scenes `open-dialog-tiles*` and `open-dialog-icons*`). Both run across,
-//! then down, and scroll by pixels.
+//! The Open dialog's Thumbnails, Tiles and Icons, as comctl32's list view lays them out and draws
+//! them (`xp.sh probe items`, scenes `open-dialog-thumbnails*`, `open-dialog-tiles*` and
+//! `open-dialog-icons*`). All run across, then down, and scroll by pixels.
 
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -10,11 +10,13 @@ use crate::browse::{FACE, HIGHLIGHT, WHITE, set_color};
 use crate::desktop::Listed;
 use crate::desktop_icon::{Label, Look, Rect, focus_rect, icon_surface};
 use crate::truncated::with_dots;
-use crate::{file_types, message_box};
+use crate::{file_types, message_box, thumbnails};
 
 /// How the dialog shows files.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum View {
+    /// Their pictures are thumbnails.rs's.
+    Thumbnails,
     Tiles,
     Icons,
     List,
@@ -35,10 +37,23 @@ pub struct Grid {
     /// What a line of the scroll bar scrolls: half of LVM_GETITEMSPACING's.
     pub line: i32,
     pub icon: i32,
-    /// Where the icon is in an item.
-    icon_at: (i32, i32),
+    /// Where the image is in an item, and its size: the icon's own, but for a thumbnail, which has
+    /// its icon in the middle.
+    image_at: (i32, i32),
+    image: i32,
 }
 
+pub const THUMBNAILS: Grid = Grid {
+    pitch: (125, 139),
+    first: (1, 0),
+    size: (124, 102),
+    above: 3,
+    below: 0,
+    line: 69,
+    icon: 48,
+    image_at: (14, 2),
+    image: thumbnails::SIZE,
+};
 pub const TILES: Grid = Grid {
     pitch: (218, 56),
     first: (3, 2),
@@ -47,22 +62,25 @@ pub const TILES: Grid = Grid {
     below: 4,
     line: 45,
     icon: 48,
-    icon_at: (2, 2),
+    image_at: (2, 2),
+    image: 48,
 };
 pub const ICONS: Grid = Grid {
     pitch: (75, 75),
     first: (1, 0),
-    size: (74, ICON_LABEL_Y),
+    size: (74, 38),
     above: 3,
     below: 2,
     line: 37,
     icon: 32,
-    icon_at: (21, 2),
+    image_at: (21, 2),
+    image: 32,
 };
 
-/// Where an icon's label is, and how wide its lines can be.
-const ICON_LABEL_Y: i32 = 38;
-const ICON_WRAP: i32 = 70;
+/// How much narrower than its column an icon's label wraps.
+const ICON_WRAP: i32 = 5;
+/// The frame around a selected thumbnail.
+const FRAME: i32 = 3;
 /// How far either side of an icon clicks hit it.
 const ICON_AROUND: i32 = 8;
 /// Where a tile's text is, how wide it can be, and how many lines show.
@@ -91,6 +109,16 @@ pub struct State {
 }
 
 impl Grid {
+    /// How a view puts items in rows, but List and Details.
+    pub fn of(view: View) -> Option<&'static Grid> {
+        match view {
+            View::Thumbnails => Some(&THUMBNAILS),
+            View::Tiles => Some(&TILES),
+            View::Icons => Some(&ICONS),
+            View::List | View::Details => None,
+        }
+    }
+
     pub fn columns(&self, width: i32) -> usize {
         (width / self.pitch.0).max(1) as usize
     }
@@ -156,6 +184,7 @@ pub enum Step {
 /// An item's label in an item at 0,0.
 pub struct Labelled {
     view: View,
+    grid: &'static Grid,
     name: Label,
     /// What a tile says under it.
     more: Vec<(String, i32)>,
@@ -170,10 +199,12 @@ impl Labelled {
         more: &[String],
         full: bool,
     ) -> Labelled {
+        let grid = Grid::of(view).unwrap_or(&ICONS);
         if view != View::Tiles {
             return Labelled {
                 view,
-                name: Label::wrapped(layout, name, full, ICON_WRAP),
+                grid,
+                name: Label::wrapped(layout, name, full, grid.pitch.0 - ICON_WRAP),
                 more: Vec::new(),
             };
         }
@@ -190,7 +221,12 @@ impl Labelled {
             (text, layout.pixel_size().0)
         });
         let more = more.collect();
-        Labelled { view, name, more }
+        Labelled {
+            view,
+            grid,
+            name,
+            more,
+        }
     }
 
     /// The label's rectangle.
@@ -198,8 +234,8 @@ impl Labelled {
         let (width, height) = self.name.size();
         if self.view != View::Tiles {
             return Rect {
-                x: ICONS.pitch.0 / 2 - width / 2,
-                y: ICON_LABEL_Y,
+                x: self.grid.pitch.0 / 2 - width / 2,
+                y: self.grid.size.1,
                 width,
                 height,
             };
@@ -225,7 +261,7 @@ impl Labelled {
     pub fn height(&self) -> i32 {
         match self.view {
             View::Tiles => TILES.size.1,
-            _ => ICON_LABEL_Y + self.name.size().1,
+            _ => self.grid.size.1 + self.name.size().1,
         }
     }
 
@@ -237,8 +273,8 @@ impl Labelled {
             return (TILE_LABEL_X - 2, top, text + TILE_EDIT);
         }
         let (was, width) = (was + ICON_EDIT, text + ICON_EDIT);
-        let left = ICONS.pitch.0 / 2 - (was - ICON_EDIT) / 2 - ICON_EDIT / 2 + 1;
-        (left + (was - width) / 2, ICON_LABEL_Y - 1, width)
+        let left = self.grid.pitch.0 / 2 - (was - ICON_EDIT) / 2 - ICON_EDIT / 2 + 1;
+        (left + (was - width) / 2, self.grid.size.1 - 1, width)
     }
 
     /// Whether a click at a point hits the item.
@@ -248,38 +284,37 @@ impl Labelled {
             return (0..label.x + label.width).contains(&x) && (0..TILES.size.1).contains(&y);
         } else {
             Rect {
-                x: ICONS.icon_at.0 - ICON_AROUND,
+                x: self.grid.image_at.0 - ICON_AROUND,
                 y: 0,
-                width: ICONS.icon + 2 * ICON_AROUND,
-                height: ICON_LABEL_Y,
+                width: self.grid.image + 2 * ICON_AROUND,
+                height: self.grid.size.1,
             }
         };
         [icon, label].iter().any(|r| r.contains(x.into(), y.into()))
     }
 
-    /// Draw the item with its corner at `x`,`y`: its `icons`, a shortcut's arrow the last, and
-    /// its label.
-    pub fn draw<'a>(
+    /// Draw the item with its corner at `x`,`y`: its image, a shortcut's arrow over that, and its
+    /// label.
+    pub fn draw(
         &self,
         cr: &cairo::Context,
         layout: &pango::Layout,
-        icons: impl Iterator<Item = &'a Pixbuf>,
+        (image, arrow): (Option<&Pixbuf>, Option<&Pixbuf>),
         (x, y): (i32, i32),
         state: State,
     ) -> Result<(), cairo::Error> {
-        let grid = if self.view == View::Tiles {
-            &TILES
+        let (left, top) = (x + self.grid.image_at.0, y + self.grid.image_at.1);
+        if self.view == View::Thumbnails {
+            draw_thumbnail(cr, image, arrow, (left, top), state)?;
         } else {
-            &ICONS
-        };
-        let look = Look {
-            tinted: state.selected && state.active,
-            ..Look::NORMAL
-        };
-        let (left, top) = (x + grid.icon_at.0, y + grid.icon_at.1);
-        for icon in icons {
-            cr.set_source_surface(icon_surface(icon, look)?, left.into(), top.into())?;
-            cr.paint()?;
+            let look = Look {
+                tinted: state.selected && state.active,
+                ..Look::NORMAL
+            };
+            for icon in image.iter().chain(&arrow) {
+                cr.set_source_surface(icon_surface(icon, look)?, left.into(), top.into())?;
+                cr.paint()?;
+            }
         }
         if state.editing {
             return Ok(());
@@ -333,6 +368,49 @@ impl Labelled {
     }
 }
 
+/// Draw a thumbnail, or an icon, in the middle of its square, in a frame which a selected one has
+/// around it; and in its corner a shortcut's arrow.
+fn draw_thumbnail(
+    cr: &cairo::Context,
+    image: Option<&Pixbuf>,
+    arrow: Option<&Pixbuf>,
+    (x, y): (i32, i32),
+    state: State,
+) -> Result<(), cairo::Error> {
+    let size = thumbnails::SIZE;
+    let put = |image: &Pixbuf, x: i32, y: i32| {
+        cr.set_source_surface(icon_surface(image, Look::NORMAL)?, x.into(), y.into())?;
+        cr.paint()
+    };
+    if let Some(image) = image {
+        let (left, top) = ((size - image.width()) / 2, (size - image.height()) / 2);
+        put(image, x + left, y + top)?;
+    }
+    if let Some(arrow) = arrow {
+        put(arrow, x, y + size - arrow.height())?;
+    }
+    let lit = state.selected && state.active;
+    set_color(cr, if lit { HIGHLIGHT } else { FACE });
+    // Around its square, or the square's outermost pixels.
+    let (out, width) = if state.selected {
+        (FRAME, FRAME)
+    } else {
+        (0, 1)
+    };
+    let (x, y, size) = (x - out, y - out, size + 2 * out);
+    cr.set_fill_rule(cairo::FillRule::EvenOdd);
+    for inset in [0, width] {
+        let size = size - 2 * inset;
+        cr.rectangle(
+            (x + inset).into(),
+            (y + inset).into(),
+            size.into(),
+            size.into(),
+        );
+    }
+    cr.fill()
+}
+
 /// What a tile says of a file under its name: its type and size; a picture's dimensions and type;
 /// of a sound, which XP gives its artist and album, and of folders and drives nothing. `recent`
 /// says it's one of My Recent Documents, whose shortcuts XP has as files.
@@ -381,6 +459,10 @@ mod tests {
     fn grids_are_xps() {
         assert_eq!((TILES.columns(446), TILES.columns(429)), (2, 1));
         assert_eq!((ICONS.columns(446), ICONS.columns(429)), (5, 5));
+        assert_eq!((THUMBNAILS.columns(446), THUMBNAILS.columns(429)), (3, 3));
+        assert_eq!(THUMBNAILS.corner(15, 3), (1, 695));
+        // 16 items scroll to 533.
+        assert_eq!(THUMBNAILS.extent(16, 3, 117), (-3, 533 + 279));
         assert_eq!(TILES.corner(26, 1), (3, 1458));
         assert_eq!(ICONS.corner(26, 5), (76, 375));
         // 27 items scroll from -2 to 1235, or from -3 to 151, in a view 279px high.

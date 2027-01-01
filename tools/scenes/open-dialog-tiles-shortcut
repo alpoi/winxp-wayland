@@ -1,0 +1,9 @@
+# A shortcut's arrow in Tiles, on an icon of 48px.
+include open-dialog-pictures-odd
+both click 474 195
+sleep 0.7
+both key s
+sleep 0.7
+both move 790 30
+sleep 0.3
+diff icon 331 273 48 48
