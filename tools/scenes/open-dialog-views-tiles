@@ -1,0 +1,13 @@
+# The View Menu in Tiles.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key s
+sleep 0.7
+both click 474 195
+sleep 0.7
+both move 790 30
+sleep 0.3
+diff items 451 226 97 51
+undo both key esc
+undo sleep 0.4

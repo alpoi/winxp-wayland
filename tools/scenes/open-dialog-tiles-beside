@@ -1,0 +1,11 @@
+# A tile selected while the focus is elsewhere, and two columns without a scroll bar.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key s
+sleep 0.7
+both click 200 240
+both click 300 517
+both move 790 30
+sleep 0.3
+diff labels 168 213 150 60

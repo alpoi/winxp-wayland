@@ -138,6 +138,8 @@ pub struct Item {
     pub checked: bool,
     /// Drawn with XP's bullet, as the chosen one of a group.
     pub bullet: bool,
+    /// That bullet 1px further left and up, as in the Open dialog's View Menu.
+    pub raised: bool,
     /// The submenu the item opens, with an arrow, instead of doing anything itself.
     pub submenu: Option<Vec<Entry>>,
     pub action: Box<dyn Fn()>,
@@ -157,6 +159,7 @@ impl Item {
             default: false,
             checked: false,
             bullet: false,
+            raised: false,
             submenu: None,
             action: Box::new(action),
         }
@@ -419,6 +422,7 @@ fn build(
                 })
                 .build();
             let (glyph, checked, bullet) = (item.glyph, item.checked, item.bullet);
+            let raised = if item.raised { -1.0 } else { 0.0 };
             if glyph.is_some() || checked || bullet {
                 gutter.set_draw_func(move |area, cr, _, _| {
                     if let Some(glyph) = glyph {
@@ -428,6 +432,7 @@ fn build(
                         fill(area, cr, CHECK, dy);
                     }
                     if bullet {
+                        cr.translate(raised, raised);
                         fill(area, cr, BULLET, dy);
                     }
                 });

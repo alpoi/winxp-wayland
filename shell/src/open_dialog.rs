@@ -1,5 +1,6 @@
 //! XP's Open dialog (comdlg32's GetOpenFileName), as the Browse... buttons of Run, Open With,
-//! Change Icon and Display Properties open it, with its List view. Laid out as XP's, which grows
+//! Change Icon and Display Properties open it, with its List, Icons and Tiles views (the
+//! last two in file_view.rs). Laid out as XP's, which grows
 //! from its grip or edges and keeps its size until the program that opened it ends, here the
 //! shell (`xp.sh probe windows`, scenes `open-dialog*`).
 //!
@@ -12,6 +13,7 @@
 //! - A name may be a path, or a pattern, which then chooses the files that show in place of Files
 //!   of type's, in other folders too until another type is picked.
 //! - Going elsewhere keeps the name, except that a folder's path typed there is selected.
+//! - It opens in List, and keeps the view picked as it goes from folder to folder.
 //! - Look in lists the desktop's places and My Computer's, and the folders down to the one shown.
 
 use std::cell::{Cell, RefCell};
@@ -30,6 +32,7 @@ use crate::balloon::Balloon;
 use crate::browse::{self, COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, set_color};
 use crate::desktop::{self, Listed, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::file_view::{self, Grid, ICONS, Labelled, State, Step, TILES, View};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::popup_menu::{self, Entry, Item};
 use crate::tiled::Tiled;
@@ -330,8 +333,13 @@ struct Dialog {
     tools: [gtk::Button; 4],
     places: Vec<gtk::Button>,
     area: gtk::DrawingArea,
-    /// In columns.
+    /// List's, in columns.
     across: gtk::Adjustment,
+    /// The other views', in pixels.
+    down: gtk::Adjustment,
+    /// What's around the list, whose size its scroll bars don't change.
+    list: gtk::Box,
+    view: Cell<View>,
     /// The box over a new folder's name, and which item it's over.
     name_box: gtk::Entry,
     balloon: Rc<Balloon>,
@@ -358,7 +366,9 @@ struct Dialog {
     /// Whether the focus shows: XP shows it from the first key on.
     cues: Cell<bool>,
     search: RefCell<(String, Option<Instant>)>,
-    icons: RefCell<HashMap<String, Option<Pixbuf>>>,
+    icons: RefCell<HashMap<(String, i32), Option<Pixbuf>>>,
+    /// What tiles say under the names of `listed`, once they've shown.
+    lines: RefCell<HashMap<usize, Vec<String>>>,
     chosen: Box<dyn Fn(&Path)>,
 }
 
@@ -469,12 +479,26 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
             }
         }
     });
+    let down = gtk::Adjustment::new(0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    let down_bar = gtk::Scrollbar::new(gtk::Orientation::Vertical, Some(&down));
+    down_bar.set_visible(false);
+    down.connect_changed({
+        let down_bar = down_bar.downgrade();
+        move |down| {
+            if let Some(down_bar) = down_bar.upgrade() {
+                down_bar.set_visible(down.upper() - down.lower() > down.page_size());
+            }
+        }
+    });
+    let beside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    beside.append(&view);
+    beside.append(&down_bar);
     let list = gtk::Box::builder()
         .css_classes(["files"])
         .orientation(gtk::Orientation::Vertical)
         .margin_end(6)
         .build();
-    list.append(&view);
+    list.append(&beside);
     list.append(&scroll_bar);
 
     let entry = gtk::Entry::builder()
@@ -562,6 +586,9 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         places,
         area,
         across,
+        down,
+        list,
+        view: Cell::new(View::List),
         name_box,
         balloon,
         editing: Cell::new(None),
@@ -583,6 +610,7 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         cues: Cell::new(message_box::by_keyboard()),
         search: RefCell::default(),
         icons: RefCell::default(),
+        lines: RefCell::default(),
         chosen: Box::new(chosen),
     });
     dialog.connect();
@@ -876,6 +904,16 @@ impl Dialog {
             }
         });
         let weak = Rc::downgrade(self);
+        self.down.connect_value_changed(move |down| {
+            let whole = down.value().round();
+            if whole != down.value() {
+                down.set_value(whole);
+            } else if let Some(dialog) = weak.upgrade() {
+                dialog.place_name_box();
+                dialog.area.queue_draw();
+            }
+        });
+        let weak = Rc::downgrade(self);
         self.area.connect_has_focus_notify(move |area| {
             area.queue_draw();
             if let Some(dialog) = weak.upgrade()
@@ -911,9 +949,15 @@ impl Dialog {
         });
         self.area.add_controller(press);
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
-        let across = self.across.clone();
+        let weak = Rc::downgrade(self);
         scroll.connect_scroll(move |_, _, notches| {
-            across.set_value(across.value() + (notches * 3.0).round());
+            if let Some(dialog) = weak.upgrade() {
+                let by = match dialog.grid() {
+                    Some(grid) => (&dialog.down, f64::from(grid.line)),
+                    None => (&dialog.across, 1.0),
+                };
+                (by.0).set_value(by.0.value() + (notches * 3.0 * by.1).round());
+            }
             glib::Propagation::Stop
         });
         self.area.add_controller(scroll);
@@ -1076,6 +1120,7 @@ impl Dialog {
         }
         self.end_edit(false);
         self.listed.replace(listed);
+        self.lines.take();
         self.fill_look_in(&place, &drives);
         let [back, up, make, _] = &self.tools;
         back.set_sensitive(!self.back.borrow().is_empty());
@@ -1159,6 +1204,31 @@ impl Dialog {
         self.focused.set(0);
         self.across.set_value(0.0);
         self.measure();
+        self.fit_grid(0.0);
+    }
+
+    /// How items are put in rows, but in List.
+    fn grid(&self) -> Option<&'static Grid> {
+        match self.view.get() {
+            View::Tiles => Some(&TILES),
+            View::Icons => Some(&ICONS),
+            View::List => None,
+        }
+    }
+
+    /// Show the files another way, from the first, or from as far as the focused one needs.
+    fn set_view(&self, view: View) {
+        if self.view.replace(view) == view {
+            return;
+        }
+        self.across.set_value(0.0);
+        self.fit();
+        self.fit_grid(0.0);
+        if self.focused.get() < self.items.borrow().len() {
+            self.bring_in(self.focused.get());
+        }
+        self.place_name_box();
+        self.area.queue_draw();
     }
 
     /// Make the columns as wide as the widest name.
@@ -1191,6 +1261,12 @@ impl Dialog {
         if width == 0 {
             return;
         }
+        if self.grid().is_some() {
+            self.across.configure(0.0, 0.0, 1.0, 1.0, 1.0, 1.0);
+            self.fit_grid(self.down.value());
+            return;
+        }
+        self.down.configure(0.0, 0.0, 1.0, 1.0, 1.0, 1.0);
         let columns = self.items.borrow().len().div_ceil(self.rows()) as i32;
         let (upper, page) = if columns * self.column.get() > width {
             let page = (width / self.column.get()).max(1);
@@ -1205,8 +1281,75 @@ impl Dialog {
         self.place_name_box();
     }
 
+    /// Fit the other views' scroll bar, scrolled to `top` if it goes as far.
+    fn fit_grid(&self, top: f64) {
+        let (width, height) = (self.list.width(), self.list.height());
+        let Some(grid) = self.grid().filter(|_| width > 0) else {
+            return;
+        };
+        let items = self.items.borrow().len();
+        let extent = |width: i32| {
+            let columns = grid.columns(width);
+            let last_row = items.saturating_sub(1) / columns * columns;
+            let tallest = (last_row..items)
+                .map(|item| self.labelled(item, false).height())
+                .max();
+            grid.extent(items, columns, tallest.unwrap_or(0))
+        };
+        let (mut lower, mut upper) = extent(width);
+        if upper - lower > height {
+            (lower, upper) = extent(width - BAR);
+        }
+        let page = f64::from(height);
+        let (lower, upper) = (
+            f64::from(lower),
+            f64::from(upper).max(f64::from(lower) + page),
+        );
+        let top = top.min(upper - page).max(lower);
+        // Without a scroll bar, from the start.
+        let top = if upper - lower > page { top } else { lower };
+        (self.down).configure(top, lower, upper, grid.line.into(), page, page);
+        self.place_name_box();
+    }
+
+    /// How many items a row has, but in List.
+    fn columns(&self, grid: &Grid) -> usize {
+        let bar = self.down.upper() - self.down.lower() > self.down.page_size();
+        grid.columns(self.list.width() - if bar { BAR } else { 0 })
+    }
+
+    /// An item's label in Tiles or Icons, `full` for the focused one's.
+    fn labelled(&self, item: usize, full: bool) -> Labelled {
+        let i = self.items.borrow()[item];
+        let listed = &self.listed.borrow()[i];
+        let layout = self.area.create_pango_layout(None);
+        let view = self.view.get();
+        let mut lines = self.lines.borrow_mut();
+        let more: &[String] = if view == View::Tiles {
+            let recent = matches!(*self.here.borrow(), Place::Recent);
+            (lines.entry(i)).or_insert_with(|| file_view::tile_lines(listed, recent))
+        } else {
+            &[]
+        };
+        Labelled::new(&layout, view, &listed.name, more, full)
+    }
+
+    /// Whether the list has the focus, in the window that does.
+    fn active(&self) -> bool {
+        self.window.is_active() && self.area.has_focus()
+    }
+
+    /// The same, as the item shows now.
+    fn shown(&self, item: usize) -> Labelled {
+        self.labelled(item, self.active() && self.focused.get() == item)
+    }
+
     /// Where an item is in the view.
     fn corner(&self, item: usize) -> (i32, i32) {
+        if let Some(grid) = self.grid() {
+            let (x, y) = grid.corner(item, self.columns(grid));
+            return (x, y - self.down.value() as i32);
+        }
         let rows = self.rows();
         let column = (item / rows) as i32 - self.across.value() as i32;
         (column * self.column.get(), (item % rows) as i32 * ROW)
@@ -1214,6 +1357,12 @@ impl Dialog {
 
     /// The item whose icon or label is at a point.
     fn at(&self, x: i32, y: i32) -> Option<usize> {
+        if let Some(grid) = self.grid() {
+            let item = grid.cell(x, y + self.down.value() as i32, self.columns(grid));
+            let item = item.filter(|&item| item < self.items.borrow().len())?;
+            let corner = self.corner(item);
+            return (self.shown(item).hit(x - corner.0, y - corner.1)).then_some(item);
+        }
         let (rows, column) = (self.rows(), self.column.get());
         let row = usize::try_from(y / ROW).ok().filter(|&row| row < rows)?;
         let item = (x / column + self.across.value() as i32) as usize * rows + row;
@@ -1242,6 +1391,16 @@ impl Dialog {
     }
 
     fn bring_in(&self, item: usize) {
+        if self.grid().is_some() {
+            let top = self.corner(item).1 + self.down.value() as i32;
+            let bottom = top + self.shown(item).height();
+            let page = self.down.page_size() as i32;
+            if self.down.upper() - self.down.lower() > self.down.page_size() {
+                let to = (self.down.value() as i32).max(bottom - page).min(top);
+                self.down.set_value(to.into());
+            }
+            return;
+        }
         let column = (item / self.rows()) as i32;
         let (left, page) = (self.across.value(), self.across.page_size());
         if self.across.upper() > page {
@@ -1262,6 +1421,24 @@ impl Dialog {
             }
         };
         self.area.queue_draw();
+        if let Some(grid) = self.grid() {
+            let step = match key {
+                Key::Up | Key::KP_Up => Some(Step::Up),
+                Key::Down | Key::KP_Down => Some(Step::Down),
+                Key::Left | Key::KP_Left => Some(Step::Left),
+                Key::Right | Key::KP_Right => Some(Step::Right),
+                Key::Page_Up | Key::KP_Page_Up => Some(Step::PageUp),
+                Key::Page_Down | Key::KP_Page_Down => Some(Step::PageDown),
+                _ => None,
+            };
+            if let Some(step) = step {
+                if last >= 0 {
+                    let (columns, height) = (self.columns(grid), self.list.height());
+                    to(grid.moved(step, at as usize, last as usize, columns, height) as i32);
+                }
+                return glib::Propagation::Stop;
+            }
+        }
         match key {
             Key::Up | Key::KP_Up => to(at - 1),
             Key::Down | Key::KP_Down => to(at + 1),
@@ -1426,18 +1603,25 @@ impl Dialog {
     /// The View Menu, below its button.
     fn show_views(self: &Rc<Self>) {
         let views = &self.tools[3];
-        let item = |label: &str, list: bool| {
+        let here = self.view.get();
+        let item = |label: &str, view: Option<View>| {
+            let weak = Rc::downgrade(self);
             Entry::Item(Item {
-                bullet: list,
-                ..Item::new(label, list, || {})
+                bullet: view == Some(here),
+                raised: true,
+                ..Item::new(label, view.is_some(), move || {
+                    if let (Some(dialog), Some(view)) = (weak.upgrade(), view) {
+                        dialog.set_view(view);
+                    }
+                })
             })
         };
         let entries = vec![
-            item("T_humbnails", false),
-            item("Tile_s", false),
-            item("Ico_ns", false),
-            item("_List", true),
-            item("_Details", false),
+            item("T_humbnails", None),
+            item("Tile_s", Some(View::Tiles)),
+            item("Ico_ns", Some(View::Icons)),
+            item("_List", Some(View::List)),
+            item("_Details", None),
         ];
         views.add_css_class("open");
         // From the button's corner, beyond its padding, and as if that were the screen's: where the
@@ -1509,10 +1693,19 @@ impl Dialog {
             return;
         };
         let (x, y) = self.corner(item);
-        let width = self.text_width(&self.name_box.text()) + AROUND_EDIT;
+        let text = self.text_width(&self.name_box.text());
+        let (x, y, width) = if self.view.get() == View::List {
+            (x + LABEL_X - EDIT_LEFT, y, text + AROUND_EDIT)
+        } else {
+            let i = self.items.borrow()[item];
+            let was = self.text_width(&self.listed.borrow()[i].name);
+            let (left, top, width) = self.labelled(item, false).edit(was, text);
+            (x + left, y + top, width)
+        };
+        let centred = self.view.get() == View::Icons;
+        EditableExt::set_alignment(&self.name_box, if centred { 0.5 } else { 0.0 });
         self.name_box.set_size_request(width, ROW);
-        self.name_box
-            .set_margin_start((x + LABEL_X - EDIT_LEFT).max(0));
+        self.name_box.set_margin_start(x.max(0));
         self.name_box.set_margin_top(y.max(0));
     }
 
@@ -1542,6 +1735,7 @@ impl Dialog {
                     listed.file = file;
                     listed.name = name;
                 }
+                self.lines.borrow_mut().remove(&i);
                 self.measure();
             }
             // The box stays while XP says why not, then starts again.
@@ -1554,14 +1748,14 @@ impl Dialog {
         }
     }
 
-    fn icon(&self, icon: &gio::Icon) -> Option<Pixbuf> {
+    fn icon(&self, icon: &gio::Icon, size: i32) -> Option<Pixbuf> {
         let key = IconExt::to_string(icon).map_or_else(String::new, Into::into);
         let mut icons = self.icons.borrow_mut();
         icons
-            .entry(key)
+            .entry((key, size))
             .or_insert_with(|| {
                 let theme = gtk::IconTheme::for_display(&self.area.display());
-                desktop::pixbuf(&theme, icon, 16)
+                desktop::pixbuf(&theme, icon, size)
             })
             .clone()
     }
@@ -1574,9 +1768,12 @@ impl Dialog {
     ) -> Result<(), cairo::Error> {
         set_color(cr, WHITE);
         cr.paint()?;
-        let active = self.window.is_active() && area.has_focus();
+        if let Some(grid) = self.grid() {
+            return self.draw_grid(cr, grid);
+        }
+        let active = self.active();
         let layout = area.create_pango_layout(None);
-        let arrow = self.icon(&themed("emblem-symbolic-link"));
+        let arrow = self.icon(&themed("emblem-symbolic-link"), 16);
         let (listed, items) = (self.listed.borrow(), self.items.borrow());
         let first = self.across.value() as usize * self.rows();
         for (item, &i) in items.iter().enumerate().skip(first) {
@@ -1590,7 +1787,7 @@ impl Dialog {
                 tinted: selected && active,
                 ..Look::NORMAL
             };
-            let icon = self.icon(&listed.icon);
+            let icon = self.icon(&listed.icon, 16);
             let arrow = arrow.as_ref().filter(|_| listed.shortcut);
             for icon in icon.iter().chain(arrow) {
                 cr.set_source_surface(icon_surface(icon, look)?, x.into(), y.into())?;
@@ -1622,6 +1819,40 @@ impl Dialog {
             if active && self.cues.get() && self.focused.get() == item {
                 focus_rect(cr, label)?;
             }
+        }
+        Ok(())
+    }
+
+    fn draw_grid(&self, cr: &cairo::Context, grid: &Grid) -> Result<(), cairo::Error> {
+        let (top, height) = (self.down.value() as i32, self.list.height());
+        let columns = self.columns(grid);
+        let active = self.active();
+        let layout = self.area.create_pango_layout(None);
+        let arrow = self.icon(&themed("emblem-symbolic-link"), grid.icon);
+        // A full label can reach into the row below.
+        let first = (top / grid.pitch.1 - 1).max(0) as usize * columns;
+        let items = self.items.borrow().len();
+        let end = ((top + height) / grid.pitch.1 + 1) as usize * columns;
+        let focused = self.focused.get();
+        // The focused one last, over what its label reaches.
+        let others = (first..items.min(end)).filter(|&item| item != focused);
+        for item in others.chain((focused < items).then_some(focused)) {
+            let corner = self.corner(item);
+            let (icon, shortcut) = {
+                let i = self.items.borrow()[item];
+                let listed = &self.listed.borrow()[i];
+                (self.icon(&listed.icon, grid.icon), listed.shortcut)
+            };
+            let arrow = arrow.as_ref().filter(|_| shortcut);
+            let state = State {
+                selected: self.selected.get() == Some(item),
+                active,
+                focused: focused == item,
+                cue: self.cues.get(),
+                editing: self.editing.get() == Some(item),
+            };
+            let icons = icon.iter().chain(arrow);
+            (self.shown(item)).draw(cr, &layout, icons, corner, state)?;
         }
         Ok(())
     }
@@ -1678,9 +1909,15 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
         .enumerate()
         .map(|(item, &i)| {
             let (x, y) = dialog.corner(item);
-            let mut line = if (0..dialog.area.width()).contains(&x) {
+            let (width, height) = match dialog.grid() {
+                Some(grid) => (grid.width(), dialog.shown(item).height()),
+                None => (dialog.column.get(), ROW),
+            };
+            let shows = (0..dialog.area.width()).contains(&x)
+                && (1 - height..dialog.area.height()).contains(&y);
+            let mut line = if shows {
                 let (x, y) = (x + origin.0 as i32, y + origin.1 as i32);
-                format!("{x},{y} {}x{ROW}", dialog.column.get())
+                format!("{x},{y} {width}x{height}")
             } else {
                 "-".to_owned()
             };

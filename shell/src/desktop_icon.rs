@@ -54,7 +54,7 @@ const SHADOW_UP: usize = 3;
 /// An icon's label, broken into lines as XP's desktop shows it.
 pub struct Label {
     lines: Vec<(String, i32)>,
-    /// The widest line's width.
+    /// The widest line's width, before it's cut.
     width: i32,
     line_height: i32,
 }
@@ -64,21 +64,30 @@ impl Label {
     /// "..." when more text follows, a word too wide for a line cut with "..."; or of a
     /// selected one, all of it, a word too wide broken where the line ends.
     pub fn new(layout: &pango::Layout, text: &str, full: bool) -> Self {
+        Self::wrapped(layout, text, full, WRAP)
+    }
+
+    /// The same, in lines `wrap` wide.
+    pub fn wrapped(layout: &pango::Layout, text: &str, full: bool, wrap: i32) -> Self {
         let width_of = |s: &str| {
             layout.set_text(s);
             layout.pixel_size().0
         };
         let mut lines: Vec<String> = Vec::new();
+        // What the lines take, by DrawText's DT_CALCRECT: before any is cut, which then has only
+        // that much room.
+        let mut width = 0;
         let mut rest = text;
         while !rest.is_empty() {
-            let end = line_end(rest, &width_of, WRAP, full);
+            let end = line_end(rest, &width_of, wrap, full);
+            let line = rest[..end].trim_end_matches(' ');
+            width = width.max(width_of(line).min(wrap));
             if !full && lines.len() == LINES - 1 && end < rest.len() {
-                lines.push(crate::truncated::with_dots(layout, &rest[..end], WRAP));
+                lines.push(crate::truncated::with_dots(layout, &rest[..end], width));
                 break;
             }
-            let line = rest[..end].trim_end_matches(' ');
-            lines.push(if width_of(line) > WRAP {
-                crate::truncated::with_dots(layout, line, WRAP)
+            lines.push(if width_of(line) > wrap {
+                crate::truncated::with_dots(layout, line, wrap)
             } else {
                 line.to_owned()
             });
@@ -93,11 +102,36 @@ impl Label {
                 (l, w)
             })
             .collect();
-        let width = lines.iter().map(|l| l.1).max().unwrap_or(0);
         Label {
             lines,
             width,
             line_height,
+        }
+    }
+
+    /// The label's rectangle, the highlight a lit one is drawn on.
+    pub fn size(&self) -> (i32, i32) {
+        let lines = self.lines.len() as i32;
+        (
+            self.width + 2 * PAD_X,
+            self.line_height * lines + PAD_BOTTOM,
+        )
+    }
+
+    /// Its lines, and how wide each is.
+    pub fn lines(&self) -> &[(String, i32)] {
+        &self.lines
+    }
+
+    /// Draw the text in that rectangle from `x`,`y`, each line centred in the widest, as
+    /// DrawText's DT_CENTER puts it.
+    pub fn draw(&self, cr: &cairo::Context, layout: &pango::Layout, x: i32, y: i32) {
+        for (i, (line, width)) in self.lines.iter().enumerate() {
+            let x = x + PAD_X + (self.width - width) / 2;
+            let y = y + self.line_height * i as i32;
+            layout.set_text(line);
+            cr.move_to(x.into(), y.into());
+            pangocairo::functions::show_layout(cr, layout);
         }
     }
 }
@@ -331,12 +365,12 @@ impl Placed {
     /// unselected one's.
     pub fn label_rect(&self, full: bool) -> Rect {
         let label = if full { &self.full } else { &self.label };
-        let width = label.width + 2 * PAD_X;
+        let (width, height) = label.size();
         Rect {
             x: self.x + CELL_WIDTH / 2 - label.width / 2 - PAD_X,
             y: self.y + LABEL_Y,
             width,
-            height: label.line_height * label.lines.len() as i32 + PAD_BOTTOM,
+            height,
         }
     }
 
@@ -430,14 +464,7 @@ impl Placed {
             let black = look.ground == Ground::Light && !look.lit;
             let white = if black { 0.0 } else { 1.0 };
             tc.set_source_rgb(white, white, white);
-            for (i, (line, width)) in label.lines.iter().enumerate() {
-                // Each line centred in the widest, as DrawText's DT_CENTER puts it.
-                let x = PAD_X + (label.width - width) / 2 + margin;
-                let y = label.line_height * i as i32 + margin;
-                layout.set_text(line);
-                tc.move_to(x.into(), y.into());
-                pangocairo::functions::show_layout(&tc, layout);
-            }
+            label.draw(&tc, layout, margin, margin);
         }
         if !look.lit && look.ground == Ground::Picture {
             add_shadow(&mut text)?;

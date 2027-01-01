@@ -1,0 +1,29 @@
+# Names too long for their icons: cut to the width of the widest line, or in a word.
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c cd /d "%USERPROFILE%\Desktop" & md "a long folder name that wraps" "aaaaaaaaaaa name that wrapsaround" cccccccccccccccccccccccccccccccccc'
+xp key ret
+vm run sh -c 'cd "$HOME/Desktop" && mkdir "a long folder name that wraps" "aaaaaaaaaaa name that wrapsaround" cccccccccccccccccccccccccccccccccc'
+sleep 2
+both click 600 300 right
+sleep 0.8
+both click 650 311
+sleep 0.8
+both click 500 311
+sleep 0.8
+both click 600 300
+both move 500 300
+sleep 0.5
+diff names 0 0 80 330
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c cd /d "%USERPROFILE%\Desktop" & rd "a long folder name that wraps" "aaaaaaaaaaa name that wrapsaround" cccccccccccccccccccccccccccccccccc'
+undo xp key ret
+undo vm run sh -c 'cd "$HOME/Desktop" && rmdir "a long folder name that wraps" "aaaaaaaaaaa name that wrapsaround" cccccccccccccccccccccccccccccccccc'
+undo sleep 1
+undo both click 600 300 right
+undo sleep 0.8
+undo both click 650 311
+undo sleep 0.8
+undo both click 500 311
+undo sleep 0.8

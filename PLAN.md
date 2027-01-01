@@ -8,26 +8,28 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [open-dialog-views](plan/dialogs.md#open-dialog-views): Thumbnails, Tiles, Icons and Details
-2. [display-settings](plan/desktop.md#display-settings): the resolution
-3. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
-4. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
-5. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
-6. [display-themes](plan/desktop.md#display-themes): the whole look at once
-7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
-8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-10. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
-11. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-12. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
-13. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-14. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-15. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-16. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-17. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
-18. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
-19. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
-20. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
+1. [open-dialog-details](plan/dialogs.md#open-dialog-details): Details, as My Recent Documents opens
+2. [open-dialog-thumbnails](plan/dialogs.md#open-dialog-thumbnails): Thumbnails, as Display Properties' Browse opens
+3. [open-dialog-groups](plan/dialogs.md#open-dialog-groups): My Computer's drives and folders in groups
+4. [display-settings](plan/desktop.md#display-settings): the resolution
+5. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
+6. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
+7. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
+8. [display-themes](plan/desktop.md#display-themes): the whole look at once
+9. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
+10. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+11. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+12. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
+13. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+14. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+15. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+16. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+17. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+18. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+19. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+20. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+21. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+22. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 

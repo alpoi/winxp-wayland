@@ -26,6 +26,7 @@ mod file_ops;
 mod file_progress;
 mod file_properties;
 mod file_types;
+mod file_view;
 mod group_box;
 mod group_menu;
 mod hot_key;

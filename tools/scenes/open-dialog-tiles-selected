@@ -1,0 +1,17 @@
+# A tile whose name takes two lines, which End and the arrows scrolled to.
+include open-dialog-kinds
+both click 474 195
+sleep 0.7
+both key s
+sleep 0.7
+both click 200 300
+both key end
+both key home
+both key down
+both key down
+both key down
+both key down
+both key down
+both move 790 30
+sleep 0.3
+diff list 109 213 431 283

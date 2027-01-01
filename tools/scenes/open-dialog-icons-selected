@@ -1,0 +1,11 @@
+# An icon whose whole name shows as it's selected.
+include open-dialog-kinds
+both click 474 195
+sleep 0.7
+both key n
+sleep 0.7
+both click 147 310
+sleep 0.2
+both move 790 30
+sleep 0.3
+diff list 109 213 431 283

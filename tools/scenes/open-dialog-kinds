@@ -1,0 +1,29 @@
+# Not a scene of its own: a folder of folders and files of a type nobody knows, whose names and
+# sizes differ, named in File name with a pattern that shows all of them.
+xp key meta_l-r
+sleep 1.5
+xp type cmd
+xp key ret
+sleep 1.5
+xp type 'md "%USERPROFILE%\My Documents\kinds" & cd /d "%USERPROFILE%\My Documents\kinds" & md "a long folder name that wraps" b cccccccccccccccccccccccccccccccccc & fsutil file createnew d.xyz 3 & fsutil file createnew e.xyz 3000 & fsutil file createnew "f a name too long for two lines of an icon.xyz" 1234567 & fsutil file createnew g 0 & (for /l %i in (1,1,20) do fsutil file createnew h%i.xyz %i000) & exit'
+xp key ret
+sleep 3
+vm run sh -c 'mkdir -p "$HOME/Documents/kinds" && cd "$HOME/Documents/kinds" && mkdir -p "a long folder name that wraps" b cccccccccccccccccccccccccccccccccc && truncate -s 3 d.xyz && truncate -s 3000 e.xyz && truncate -s 1234567 "f a name too long for two lines of an icon.xyz" && : > g && for i in $(seq 20); do truncate -s ${i}000 h$i.xyz; done'
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q "%USERPROFILE%\My Documents\kinds"'
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'rm -r "$HOME/Documents/kinds"'
+include open-dialog-open
+both click 60 390
+sleep 1
+both click 300 517
+xp type 'kinds\*'
+vm type 'kinds/*'
+both key ret
+sleep 1

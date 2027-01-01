@@ -1,0 +1,11 @@
+# An icon selected while the focus is elsewhere.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key n
+sleep 0.7
+both click 147 235
+both click 300 517
+both move 790 30
+sleep 0.3
+diff labels 112 254 150 20

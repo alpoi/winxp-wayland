@@ -932,6 +932,9 @@ popover.color-palette > contents {
 .open-dialog label, .open-dialog entry.combo text, .open-dialog button {
   font-family: "Microsoft Sans Serif";
 }
+.open-dialog .xp-menu label {
+  font-family: Tahoma;
+}
 .open-dialog .files {
   padding: 1px;
   background: #FFFFFF;

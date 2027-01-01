@@ -1,8 +1,8 @@
 # Run, the Open dialog, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
+Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `file_view.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its List view, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its List, Icons and Tiles views, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
 
 ## Tasks
 
@@ -12,17 +12,29 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
-### open-dialog-views
+### open-dialog-details
 
-- **build** The View Menu's Thumbnails, Tiles, Icons and Details, which are disabled now.
-- **fix** The View Menu is 1px wider than XP's, its text and bullet 1px further right (scene `open-dialog-views`).
-- **fix** Display Properties' Browse opens in Thumbnails, and My Recent Documents in Details, by date.
+- **build** The View Menu's Details, which is disabled now, its columns and sorting by them.
+- **fix** My Recent Documents opens in Details, by date.
+
+### open-dialog-thumbnails
+
+- **build** The View Menu's Thumbnails, which is disabled now.
+- **fix** Display Properties' Browse opens in Thumbnails.
+
+### open-dialog-groups
+
+Needs: `open-dialog-details`
+
+- **build** My Computer's items in groups (Files Stored on This Computer, Hard Disk Drives, Devices with Removable Storage) in every view but List.
 
 ### open-dialog-menus
 
 - **build** Right-clicking in the Open dialog's list, on a file and beside, and dragging from and to it.
 - **build** The names File name suggests as one is typed, and those in its list.
 - **build** Renaming in the list (F2, or clicking the selected name again) and Delete. Ours names only a new folder.
+- **fix** In Icons, the box to name a folder in wraps a name wider than 71px, as the desktop's; ours stays on one line.
+- **check** XP puts a selected file's name in File name without its extension, even one no program opens (`h14` for `h14.xyz`); ours keeps it. When does it?
 
 ### turn-off-fade
 
@@ -47,6 +59,8 @@ Needs: `balloon-tips`
   - XP opens the next one where the last was, until the program that opened them ends: ours opens at its first place, as a Wayland program can't know where its window is. Its size is kept.
   - **Rounding, by 1 level:** the translucent edges of its buttons, tools, places and Look in's icons; 2 pixels of the View button's image by 13 and 19 levels.
   - Glyphs (FreeType against GDI): 1 pixel in some of Look in's names, 4 in the places' labels.
+  - XP draws the clear pixels of an icon without an alpha channel (the unknown file's) 4 levels darker than the white around it, in Icons and Tiles.
+  - A program's tile has its type and size: XP's has its description and company, which Linux's programs don't have.
   - XP shows the caret after the selected text in File name and a new folder's, GTK none.
   - Its scroll bar, by up to 5 levels, as the GTK theme's, whose arrows do nothing.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
