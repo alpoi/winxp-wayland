@@ -393,6 +393,8 @@ pub fn grip(window: &gtk::ApplicationWindow) -> gtk::DrawingArea {
                     at.y().into(),
                     press.current_event_time(),
                 );
+                // labwc keeps the release, without which the next press wouldn't count.
+                press.reset();
             }
         }
     });
