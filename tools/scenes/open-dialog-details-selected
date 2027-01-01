@@ -1,0 +1,21 @@
+# Keys in Details: a page down, then scrolled sideways to the end.
+include open-dialog-kinds
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both click 160 252
+sleep 0.3
+both key pgdn
+both key pgdn
+both key right
+both key right
+both key right
+both move 790 30
+sleep 0.4
+diff list 109 213 431 283
+undo both key left
+undo both key left
+undo both key left
+undo both key home
+undo sleep 0.3

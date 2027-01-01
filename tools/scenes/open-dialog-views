@@ -1,4 +1,4 @@
-# The View Menu: ours has no Thumbnails or Details yet.
+# The View Menu: ours has no Thumbnails yet.
 include open-dialog-documents
 both click 474 195
 sleep 0.7

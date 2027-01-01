@@ -1,0 +1,10 @@
+# The pointer on a column's title.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both move 430 225
+sleep 0.5
+diff before 111 215 300 20
+diff after 450 215 100 20

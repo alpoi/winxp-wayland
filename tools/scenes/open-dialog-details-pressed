@@ -1,0 +1,12 @@
+# The title of the column it's sorted by, pressed.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both down 250 225
+sleep 0.5
+diff before 111 215 130 20
+diff after 265 215 280 20
+undo both up 250 400
+undo sleep 0.3

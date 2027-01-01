@@ -720,10 +720,37 @@ static void say_named_color(const WCHAR *name, COLORREF c) {
     else say_color(c);
 }
 
+/* A header's columns: each its rect, format (HDF_SORTUP 0x400, HDF_SORTDOWN 0x200) and text. */
+static int header_items(HWND w, struct remote *r) {
+    int i, n = (int)send(w, HDM_GETITEMCOUNT, 0, 0);
+    HDITEMW in;
+    RECT rc;
+    for (i = 0; i < n; i++) {
+        say(L"column %d ", i);
+        if (send(w, HDM_GETITEMRECT, i, (LPARAM)r->mem)) {
+            remote_get(r, 0, &rc, sizeof rc);
+            item_rect(w, &rc);
+        }
+        memset(&in, 0, sizeof in);
+        in.mask = HDI_TEXT | HDI_FORMAT | HDI_IMAGE;
+        in.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
+        in.cchTextMax = 1024;
+        remote_put(r, 0, &in, sizeof in);
+        if (send(w, HDM_GETITEMW, i, (LPARAM)r->mem)) {
+            remote_get(r, 0, &in, sizeof in);
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+            text[1023] = 0;
+            say(L" format %x \"%s\"", (UINT)in.fmt, text);
+        }
+        say(L"\n");
+    }
+    return n;
+}
+
 static void listview_items(HWND w, struct remote *r) {
     static const int parts[] = {LVIR_BOUNDS, LVIR_ICON, LVIR_LABEL};
     static const WCHAR *names[] = {L"", L" icon ", L" label "};
-    int i, j, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0);
+    int i, j, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0), columns = 1;
     DWORD sp = (DWORD)send(w, LVM_GETITEMSPACING, FALSE, 0);
     LVITEMW it;
     RECT rc;
@@ -740,6 +767,9 @@ static void listview_items(HWND w, struct remote *r) {
     say_named_color(L"textbk", (COLORREF)send(w, LVM_GETTEXTBKCOLOR, 0, 0));
     say(L" style %08x exstyle %08x\n", (UINT)GetWindowLongW(w, GWL_STYLE),
         (UINT)send(w, LVM_GETEXTENDEDLISTVIEWSTYLE, 0, 0));
+    /* In details, its columns, and below each item's text in them. */
+    if (send(w, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS)
+        columns = header_items((HWND)send(w, LVM_GETHEADER, 0, 0), r);
     for (i = 0; i < n; i++) {
         say(L"%d ", i);
         for (j = 0; j < 3; j++) {
@@ -757,15 +787,19 @@ static void listview_items(HWND w, struct remote *r) {
         if (st & LVIS_SELECTED) say(L" selected");
         if (st & LVIS_FOCUSED) say(L" focused");
         if (st & LVIS_CUT) say(L" cut");
-        memset(&it, 0, sizeof it);
-        it.iSubItem = 0;
-        it.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
-        it.cchTextMax = 1024;
-        remote_put(r, 0, &it, sizeof it);
-        if (send(w, LVM_GETITEMTEXTW, i, (LPARAM)r->mem) > 0) {
-            remote_get(r, REMOTE_TEXT, text, sizeof text);
-            text[1023] = 0;
-            say(L" \"%s\"", text);
+        for (j = 0; j < columns; j++) {
+            memset(&it, 0, sizeof it);
+            it.iSubItem = j;
+            it.pszText = (WCHAR *)(r->mem + REMOTE_TEXT);
+            it.cchTextMax = 1024;
+            remote_put(r, 0, &it, sizeof it);
+            if (send(w, LVM_GETITEMTEXTW, i, (LPARAM)r->mem) > 0) {
+                remote_get(r, REMOTE_TEXT, text, sizeof text);
+                text[1023] = 0;
+                say(L" \"%s\"", text);
+            } else if (columns > 1) {
+                say(L" \"\"");
+            }
         }
         say(L"\n");
     }
@@ -1105,9 +1139,10 @@ static void cmd_items(int argc, WCHAR **argv) {
         return;
     }
     if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32") &&
-        lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"SysTreeView32")) {
+        lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"SysTreeView32") &&
+        lstrcmpW(cls, L"SysHeader32")) {
         say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32, SysTreeView32, "
-            L"ListBox, ComboLBox and menus (#32768), not %s\n",
+            L"SysHeader32, ListBox, ComboLBox and menus (#32768), not %s\n",
             cls);
         return;
     }
@@ -1118,6 +1153,7 @@ static void cmd_items(int argc, WCHAR **argv) {
     if (cls[0] == L'T') toolbar_items(w, &r);
     else if (!lstrcmpW(cls, L"SysTabControl32")) tab_items(w, &r);
     else if (!lstrcmpW(cls, L"SysTreeView32")) treeview_items(w, &r);
+    else if (!lstrcmpW(cls, L"SysHeader32")) header_items(w, &r);
     else listview_items(w, &r);
     remote_close(&r);
 }

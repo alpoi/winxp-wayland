@@ -1,0 +1,28 @@
+# My Recent Documents: in Details, the last opened last, with the folder they're in. A pattern
+# shows them all, as documents are no programs. Ours has each a second after the last: the folders,
+# which don't show, put Banana more than the 2 s after doc1 that count as the same time.
+xp probe recent add 'C:\rd\' 'C:\rd\apple.txt' 'C:\rd\doc1.rtf'
+vm run sh /mnt/winxp/dev/vm/recent-test.sh add apple.txt doc1.rtf a/ b/ Banana.txt
+sleep 3
+xp probe recent add 'C:\rd\Banana.txt'
+# Emptied while the dialog shows it, XP's folder loses its desktop.ini: close it first.
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp probe recent clear 'C:\rd'
+undo vm run sh /mnt/winxp/dev/vm/recent-test.sh clear
+include open-dialog-open
+both click 300 517
+both key ctrl-a
+both type *
+both key ret
+sleep 0.5
+both click 60 250
+sleep 1
+both move 790 30
+sleep 0.3
+diff header 111 215 446 20
+diff icons 111 235 20 68
+diff names 131 235 100 68
+diff rest 352 235 205 260

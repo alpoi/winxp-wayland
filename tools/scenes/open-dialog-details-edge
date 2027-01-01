@@ -1,0 +1,12 @@
+# The pointer on a column's edge, which it resizes, a little into the next: the one it lights is
+# the column it resizes.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both move 388 225
+sleep 0.3
+both move 389 226
+sleep 0.5
+diff pointer 365 212 50 40

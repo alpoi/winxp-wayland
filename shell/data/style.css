@@ -940,6 +940,9 @@ popover.color-palette > contents {
   background: #FFFFFF;
   border: 1px solid #7F9DB9;
 }
+.open-dialog .files .corner {
+  background-color: #ECE9D8;
+}
 .open-dialog entry.name {
   min-width: 0;
   min-height: 0;

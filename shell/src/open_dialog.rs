@@ -1,6 +1,6 @@
 //! XP's Open dialog (comdlg32's GetOpenFileName), as the Browse... buttons of Run, Open With,
 //! Change Icon and Display Properties open it, with its List, Icons and Tiles views (the
-//! last two in file_view.rs). Laid out as XP's, which grows
+//! last two in file_view.rs) and Details (details.rs). Laid out as XP's, which grows
 //! from its grip or edges and keeps its size until the program that opened it ends, here the
 //! shell (`xp.sh probe windows`, scenes `open-dialog*`).
 //!
@@ -13,7 +13,8 @@
 //! - A name may be a path, or a pattern, which then chooses the files that show in place of Files
 //!   of type's, in other folders too until another type is picked.
 //! - Going elsewhere keeps the name, except that a folder's path typed there is selected.
-//! - It opens in List, and keeps the view picked as it goes from folder to folder.
+//! - It opens in List, and keeps the view picked as it goes from folder to folder. But My Recent
+//!   Documents opens in Details each time, and another view picked there is for that visit.
 //! - Look in lists the desktop's places and My Computer's, and the folders down to the one shown.
 
 use std::cell::{Cell, RefCell};
@@ -26,12 +27,13 @@ use std::time::Instant;
 use gdk4_wayland::prelude::*;
 use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
 use gtk::prelude::*;
-use gtk::{cairo, gdk, gio, glib};
+use gtk::{cairo, gdk, gio, glib, pango};
 
 use crate::balloon::Balloon;
 use crate::browse::{self, COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, set_color};
 use crate::desktop::{self, Listed, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::details::{self, About, Columns, Part, Rank, Touch};
 use crate::file_view::{self, Grid, ICONS, Labelled, State, Step, TILES, View};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::popup_menu::{self, Entry, Item};
@@ -55,6 +57,8 @@ const EDIT_LEFT: i32 = 2;
 /// How much further in each level of Look in's list is.
 const INDENT: i32 = 10;
 const BAR: i32 = 17;
+/// What a key scrolls Details sideways.
+const SIDEWAYS: i32 = 5;
 
 /// What a type of files takes.
 #[derive(Clone, Copy)]
@@ -203,6 +207,9 @@ const PLACES: [(Place, &str); 5] = [
     ),
 ];
 
+/// Those the desktop lists before what's on it.
+const OWN: [Place; 3] = [Place::Documents, Place::Computer, Place::Network];
+
 /// A row of Look in's list.
 #[derive(Clone)]
 struct Level {
@@ -333,13 +340,21 @@ struct Dialog {
     tools: [gtk::Button; 4],
     places: Vec<gtk::Button>,
     area: gtk::DrawingArea,
-    /// List's, in columns.
+    /// List's, in columns, and Details', in pixels.
     across: gtk::Adjustment,
-    /// The other views', in pixels.
+    /// Details', in rows, and the other views', in pixels.
     down: gtk::Adjustment,
     /// What's around the list, whose size its scroll bars don't change.
     list: gtk::Box,
     view: Cell<View>,
+    /// The view that isn't My Recent Documents' own.
+    kept: Cell<View>,
+    /// Details' header and columns, how the pointer has a title, and the column whose edge it
+    /// drags, with its width less where that began.
+    header: gtk::DrawingArea,
+    columns: RefCell<Columns>,
+    touch: Cell<Option<Touch>>,
+    edge: Cell<Option<(usize, i32)>>,
     /// The box over a new folder's name, and which item it's over.
     name_box: gtk::Entry,
     balloon: Rc<Balloon>,
@@ -369,6 +384,9 @@ struct Dialog {
     icons: RefCell<HashMap<(String, i32), Option<Pixbuf>>>,
     /// What tiles say under the names of `listed`, once they've shown.
     lines: RefCell<HashMap<usize, Vec<String>>>,
+    /// What Details says of them, and what it's from.
+    cells: RefCell<HashMap<usize, Vec<String>>>,
+    about: RefCell<HashMap<usize, About>>,
     chosen: Box<dyn Fn(&Path)>,
 }
 
@@ -490,16 +508,40 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
             }
         }
     });
+    let header = gtk::DrawingArea::builder()
+        .content_height(details::HEADER)
+        .visible(false)
+        .build();
+    let headed = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    headed.append(&header);
+    headed.append(&view);
     let beside = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    beside.append(&view);
+    beside.append(&headed);
     beside.append(&down_bar);
     let list = gtk::Box::builder()
         .css_classes(["files"])
         .orientation(gtk::Orientation::Vertical)
         .margin_end(6)
         .build();
+    // Between both bars is a corner that's neither's.
+    let corner = gtk::Box::builder()
+        .css_classes(["corner"])
+        .width_request(BAR)
+        .build();
+    down_bar
+        .bind_property("visible", &corner, "visible")
+        .sync_create()
+        .build();
+    scroll_bar.set_hexpand(true);
+    let below = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    below.append(&scroll_bar);
+    below.append(&corner);
+    scroll_bar
+        .bind_property("visible", &below, "visible")
+        .sync_create()
+        .build();
     list.append(&beside);
-    list.append(&scroll_bar);
+    list.append(&below);
 
     let entry = gtk::Entry::builder()
         .css_classes(["combo"])
@@ -589,6 +631,11 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         down,
         list,
         view: Cell::new(View::List),
+        kept: Cell::new(View::List),
+        header,
+        columns: RefCell::new(Columns::of_folder()),
+        touch: Cell::new(None),
+        edge: Cell::new(None),
         name_box,
         balloon,
         editing: Cell::new(None),
@@ -611,6 +658,8 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         search: RefCell::default(),
         icons: RefCell::default(),
         lines: RefCell::default(),
+        cells: RefCell::default(),
+        about: RefCell::default(),
         chosen: Box::new(chosen),
     });
     dialog.connect();
@@ -856,6 +905,7 @@ fn level_factory(in_list: bool) -> gtk::SignalListItemFactory {
 impl Dialog {
     fn connect(self: &Rc<Self>) {
         self.connect_area();
+        self.connect_header();
         self.connect_controls();
         let (place, end) = (Rc::downgrade(self), Rc::downgrade(self));
         browse::connect_name(
@@ -901,6 +951,7 @@ impl Dialog {
             } else if let Some(dialog) = weak.upgrade() {
                 dialog.place_name_box();
                 dialog.area.queue_draw();
+                dialog.header.queue_draw();
             }
         });
         let weak = Rc::downgrade(self);
@@ -954,6 +1005,7 @@ impl Dialog {
             if let Some(dialog) = weak.upgrade() {
                 let by = match dialog.grid() {
                     Some(grid) => (&dialog.down, f64::from(grid.line)),
+                    None if dialog.in_details() => (&dialog.down, 1.0),
                     None => (&dialog.across, 1.0),
                 };
                 (by.0).set_value(by.0.value() + (notches * 3.0 * by.1).round());
@@ -968,6 +1020,223 @@ impl Dialog {
             _ => glib::Propagation::Proceed,
         });
         self.area.add_controller(keys);
+    }
+
+    /// Details' header: titles sort, and edges are dragged, or fit their columns.
+    fn connect_header(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.header.set_draw_func(move |header, cr, width, _| {
+            let Some(dialog) = weak.upgrade() else {
+                return;
+            };
+            let layout = header.create_pango_layout(None);
+            let (columns, touch) = (dialog.columns.borrow(), dialog.touch.get());
+            let scrolled = dialog.across.value() as i32;
+            if let Err(e) = details::draw_header(cr, &layout, &columns, touch, scrolled, width) {
+                log!("cannot draw the columns: {e}");
+            }
+        });
+        let motion = gtk::EventControllerMotion::new();
+        let weak = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, _| {
+            if let Some(dialog) = weak.upgrade()
+                && !matches!(dialog.touch.get(), Some(Touch::Pressed(_)))
+                && dialog.edge.get().is_none()
+            {
+                let part = dialog.header_part(x);
+                let edge = matches!(part, Some(Part::Edge(_)));
+                let cursor = edge.then_some("col-resize");
+                dialog.header.set_cursor_from_name(cursor);
+                dialog.set_touch(dialog.title_at(x).map(Touch::Hot));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        motion.connect_leave(move |_| {
+            if let Some(dialog) = weak.upgrade()
+                && !matches!(dialog.touch.get(), Some(Touch::Pressed(_)))
+            {
+                dialog.set_touch(None);
+            }
+        });
+        self.header.add_controller(motion);
+
+        let press = gtk::GestureClick::new();
+        let weak = Rc::downgrade(self);
+        press.connect_pressed(move |_, presses, x, _| {
+            let Some(dialog) = weak.upgrade() else {
+                return;
+            };
+            match dialog.header_part(x) {
+                Some(Part::Edge(column)) if presses == 2 => {
+                    dialog.edge.set(None);
+                    dialog.fit_column(column);
+                }
+                Some(Part::Edge(column)) => {
+                    let width = dialog.columns.borrow().width_of(column);
+                    dialog.edge.set(Some((column, width - x as i32)));
+                }
+                // XP takes a double click for one.
+                Some(Part::Title(_)) if presses % 2 == 0 => {}
+                Some(Part::Title(column)) => dialog.set_touch(Some(Touch::Pressed(column))),
+                None => {}
+            }
+        });
+        self.header.add_controller(press);
+        let drag = gtk::GestureDrag::new();
+        let weak = Rc::downgrade(self);
+        drag.connect_drag_update(move |drag, dx, _| {
+            if let Some(dialog) = weak.upgrade()
+                && let (Some((column, from)), Some((x, _))) =
+                    (dialog.edge.get(), drag.start_point())
+            {
+                dialog.set_column(column, from + (x + dx) as i32);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        drag.connect_drag_end(move |drag, dx, dy| {
+            let Some(dialog) = weak.upgrade() else {
+                return;
+            };
+            dialog.edge.set(None);
+            let touch = dialog.touch.replace(None);
+            dialog.header.queue_draw();
+            let Some((x, y)) = drag.start_point().map(|(x, y)| (x + dx, y + dy)) else {
+                return;
+            };
+            if !(0.0..f64::from(details::HEADER)).contains(&y) {
+                return;
+            }
+            let at = dialog.title_at(x);
+            dialog.set_touch(at.map(Touch::Hot));
+            if let Some(Touch::Pressed(column)) = touch
+                && at == Some(column)
+            {
+                dialog.sort_by(column);
+            }
+        });
+        self.header.add_controller(drag);
+    }
+
+    fn header_part(&self, x: f64) -> Option<Part> {
+        let x = x as i32 + self.across.value() as i32;
+        self.columns.borrow().at(x)
+    }
+
+    /// The column a point lights or presses: by its edge too, which reaches into the next.
+    fn title_at(&self, x: f64) -> Option<usize> {
+        self.header_part(x).map(|part| match part {
+            Part::Title(column) | Part::Edge(column) => column,
+        })
+    }
+
+    fn set_touch(&self, touch: Option<Touch>) {
+        if self.touch.replace(touch) != touch {
+            self.header.queue_draw();
+        }
+    }
+
+    fn set_column(&self, column: usize, width: i32) {
+        self.columns.borrow_mut().set_width(column, width);
+        self.fit();
+        self.header.queue_draw();
+        self.area.queue_draw();
+    }
+
+    /// Make a column as wide as its widest text.
+    fn fit_column(&self, column: usize) {
+        let items = self.items.borrow().clone();
+        let widest = items
+            .iter()
+            .filter_map(|&i| self.cells(i).get(column).map(|text| self.text_width(text)))
+            .max();
+        let width = (self.columns.borrow()).fitting(column, widest.unwrap_or(0));
+        self.set_column(column, width);
+    }
+
+    /// Sort by a column, or the other way. My Computer's are for grouping by.
+    fn sort_by(&self, column: usize) {
+        if matches!(*self.here.borrow(), Place::Computer) || self.editing.get().is_some() {
+            return;
+        }
+        self.columns.borrow_mut().sort_by(column);
+        let items = self.items.borrow().clone();
+        let of = |item: Option<usize>| item.and_then(|item| items.get(item).copied());
+        let (selected, focused) = (of(self.selected.get()), of(Some(self.focused.get())));
+        self.sort_items();
+        let items = self.items.borrow();
+        let to = |i: Option<usize>| i.and_then(|i| items.iter().position(|&at| at == i));
+        self.selected.set(to(selected));
+        self.focused.set(to(focused).unwrap_or(0));
+        self.header.queue_draw();
+        self.area.queue_draw();
+    }
+
+    /// Put the items that show in the order of the column they're sorted by. They start as in
+    /// `listed`, by name.
+    fn sort_items(&self) {
+        let sort = self.columns.borrow().sort;
+        let column = sort.and_then(|sort| self.columns.borrow().kinds().nth(sort.column));
+        let (Some(sort), Some(column)) = (sort, column) else {
+            return;
+        };
+        let mut items = self.items.borrow_mut();
+        items.sort_unstable();
+        let listed = self.listed.borrow();
+        let keys: Vec<(Rank, details::Key)> = items
+            .iter()
+            .map(|&i| {
+                let rank = self.rank(i, &listed[i]);
+                // Names are in order already: don't ask for what isn't needed.
+                let about = match column {
+                    details::Column::Size | details::Column::Modified => self.about(i, &listed[i]),
+                    _ => About::default(),
+                };
+                (rank, details::key(column, &listed[i], rank, about))
+            })
+            .collect();
+        *items = (details::sorted(&keys, sort.down).into_iter())
+            .map(|at| items[at])
+            .collect();
+    }
+
+    fn rank(&self, i: usize, listed: &Listed) -> Rank {
+        match *self.here.borrow() {
+            Place::Desktop if i < OWN.len() => Rank::Own,
+            _ if listed.folder => Rank::Folder,
+            _ => Rank::File,
+        }
+    }
+
+    fn about(&self, i: usize, listed: &Listed) -> About {
+        *(self.about.borrow_mut())
+            .entry(i)
+            .or_insert_with(|| About::of(&listed.file))
+    }
+
+    /// What Details says of one of `listed`, in each column.
+    fn cells(&self, i: usize) -> Vec<String> {
+        if let Some(cells) = self.cells.borrow().get(&i) {
+            return cells.clone();
+        }
+        let listed = &self.listed.borrow()[i];
+        let columns = self.columns.borrow();
+        let cells: Vec<String> = if matches!(*self.here.borrow(), Place::Computer) {
+            let drive = !browse::is_plain_folder(&listed.icon);
+            (columns.kinds())
+                .map(|column| details::computer_text(column, listed, drive))
+                .collect()
+        } else {
+            let (rank, about) = (self.rank(i, listed), self.about(i, listed));
+            (columns.kinds())
+                .map(|column| details::text(column, listed, rank, about))
+                .collect()
+        };
+        self.cells.borrow_mut().insert(i, cells.clone());
+        cells
+    }
+
+    fn in_details(&self) -> bool {
+        self.view.get() == View::Details
     }
 
     fn connect_controls(self: &Rc<Self>) {
@@ -1090,6 +1359,8 @@ impl Dialog {
         let going = self.going.get() + 1;
         self.going.set(going);
         let drives = browse::computer();
+        // When each of My Recent Documents was last, not its file's own date.
+        let mut used = HashMap::new();
         let mut listed = match place.dir() {
             Some(dir) => match browse::read(&dir).await {
                 Ok(listed) => listed,
@@ -1105,7 +1376,15 @@ impl Dialog {
                     return false;
                 }
             },
-            None if matches!(place, Place::Recent) => recent_files(),
+            None if matches!(place, Place::Recent) => {
+                let (listed, times): (Vec<Listed>, Vec<i64>) = recent_files().into_iter().unzip();
+                let about = |at| About {
+                    modified: Some(at),
+                    ..About::default()
+                };
+                used.extend(times.into_iter().map(about).enumerate());
+                listed
+            }
             None => drives.clone(),
         };
         if going != self.going.get() {
@@ -1115,12 +1394,20 @@ impl Dialog {
             listed.sort_by(Listed::cmp);
         }
         if matches!(place, Place::Desktop) {
-            let own = [Place::Documents, Place::Computer, Place::Network].map(own_item);
+            let own = OWN.map(own_item);
             listed.splice(0..0, own);
         }
         self.end_edit(false);
         self.listed.replace(listed);
         self.lines.take();
+        self.cells.take();
+        self.about.replace(used);
+        self.columns.replace(match place {
+            Place::Recent => Columns::of_recent(),
+            Place::Computer => Columns::of_computer(),
+            Place::Network => Columns::of_network(),
+            _ => Columns::of_folder(),
+        });
         self.fill_look_in(&place, &drives);
         let [back, up, make, _] = &self.tools;
         back.set_sensitive(!self.back.borrow().is_empty());
@@ -1133,7 +1420,12 @@ impl Dialog {
                 button.remove_css_class("here");
             }
         }
+        let view = match place {
+            Place::Recent => View::Details,
+            _ => self.kept.get(),
+        };
         self.here.replace(place);
+        self.show_view(view);
         self.filter();
         true
     }
@@ -1199,6 +1491,7 @@ impl Dialog {
         let items: Vec<usize> = (0..listed.len()).filter(|&i| shows(&listed[i])).collect();
         self.items.replace(items);
         drop(listed);
+        self.sort_items();
         self.selected.set(None);
         self.picked.set(false);
         self.focused.set(0);
@@ -1212,16 +1505,26 @@ impl Dialog {
         match self.view.get() {
             View::Tiles => Some(&TILES),
             View::Icons => Some(&ICONS),
-            View::List => None,
+            View::List | View::Details => None,
         }
+    }
+
+    fn show_view(&self, view: View) {
+        self.view.set(view);
+        self.header.set_visible(view == View::Details);
     }
 
     /// Show the files another way, from the first, or from as far as the focused one needs.
     fn set_view(&self, view: View) {
-        if self.view.replace(view) == view {
+        if !matches!(*self.here.borrow(), Place::Recent) {
+            self.kept.set(view);
+        }
+        if self.view.get() == view {
             return;
         }
+        self.show_view(view);
         self.across.set_value(0.0);
+        self.down.set_value(0.0);
         self.fit();
         self.fit_grid(0.0);
         if self.focused.get() < self.items.borrow().len() {
@@ -1266,6 +1569,10 @@ impl Dialog {
             self.fit_grid(self.down.value());
             return;
         }
+        if self.in_details() {
+            self.fit_details();
+            return;
+        }
         self.down.configure(0.0, 0.0, 1.0, 1.0, 1.0, 1.0);
         let columns = self.items.borrow().len().div_ceil(self.rows()) as i32;
         let (upper, page) = if columns * self.column.get() > width {
@@ -1278,6 +1585,32 @@ impl Dialog {
         let (upper, page) = (f64::from(upper), f64::from(page));
         let value = self.across.value().min(most);
         self.across.configure(value, 0.0, upper, 1.0, page, page);
+        self.place_name_box();
+    }
+
+    /// Fit Details' scroll bars, each of which takes room the other may need.
+    fn fit_details(&self) {
+        let (width, height) = (self.list.width(), self.list.height());
+        let (rows, total) = (
+            self.items.borrow().len() as i32,
+            self.columns.borrow().width(),
+        );
+        let page_of = |wide: bool| {
+            let bar = if wide { BAR } else { 0 };
+            ((height - details::HEADER - bar) / details::ROW).max(1)
+        };
+        let mut wide = total > width;
+        let tall = rows > page_of(wide);
+        let shown = width - if tall { BAR } else { 0 };
+        wide = total > shown;
+        let page = page_of(wide);
+        let fit = |adjustment: &gtk::Adjustment, all: i32, page: i32, line: i32| {
+            let (upper, page) = (f64::from(all.max(page)), f64::from(page));
+            let value = adjustment.value().clamp(0.0, upper - page);
+            adjustment.configure(value, 0.0, upper, line.into(), page, page);
+        };
+        fit(&self.down, rows, page, 1);
+        fit(&self.across, total, shown.max(1), SIDEWAYS);
         self.place_name_box();
     }
 
@@ -1350,6 +1683,10 @@ impl Dialog {
             let (x, y) = grid.corner(item, self.columns(grid));
             return (x, y - self.down.value() as i32);
         }
+        if self.in_details() {
+            let row = item as i32 - self.down.value() as i32;
+            return (-(self.across.value() as i32), row * details::ROW);
+        }
         let rows = self.rows();
         let column = (item / rows) as i32 - self.across.value() as i32;
         (column * self.column.get(), (item % rows) as i32 * ROW)
@@ -1362,6 +1699,17 @@ impl Dialog {
             let item = item.filter(|&item| item < self.items.borrow().len())?;
             let corner = self.corner(item);
             return (self.shown(item).hit(x - corner.0, y - corner.1)).then_some(item);
+        }
+        if self.in_details() {
+            let item = (y / details::ROW + self.down.value() as i32) as usize;
+            let i = *self.items.borrow().get(item)?;
+            let layout = self.area.create_pango_layout(None);
+            let name = &self.listed.borrow()[i].name;
+            let (_, label) = details::label(&layout, name, self.columns.borrow().width_of(0));
+            let x = x - self.corner(item).0;
+            return (details::ICON_X..label.x + label.width)
+                .contains(&x)
+                .then_some(item);
         }
         let (rows, column) = (self.rows(), self.column.get());
         let row = usize::try_from(y / ROW).ok().filter(|&row| row < rows)?;
@@ -1399,6 +1747,12 @@ impl Dialog {
                 let to = (self.down.value() as i32).max(bottom - page).min(top);
                 self.down.set_value(to.into());
             }
+            return;
+        }
+        if self.in_details() {
+            let (top, page) = (self.down.value() as i32, self.down.page_size() as i32);
+            let top = browse::scrolled_to(top, page, item as i32, item as i32);
+            self.down.set_value(top.into());
             return;
         }
         let column = (item / self.rows()) as i32;
@@ -1439,14 +1793,41 @@ impl Dialog {
                 return glib::Propagation::Stop;
             }
         }
+        if self.in_details() {
+            // A view's worth of rows but one; sideways it only scrolls.
+            let page = (self.down.page_size() as i32 - 1).max(1);
+            let scroll = |by: i32| (self.across).set_value(self.across.value() + f64::from(by));
+            match key {
+                Key::Left | Key::KP_Left => scroll(-SIDEWAYS),
+                Key::Right | Key::KP_Right => scroll(SIDEWAYS),
+                Key::Page_Up | Key::KP_Page_Up => to(at - page),
+                Key::Page_Down | Key::KP_Page_Down => to(at + page),
+                _ => return self.key_anywhere(key, at, last),
+            }
+            return glib::Propagation::Stop;
+        }
         match key {
-            Key::Up | Key::KP_Up => to(at - 1),
-            Key::Down | Key::KP_Down => to(at + 1),
             // To the next column, if it has that row.
             Key::Left | Key::KP_Left => to(if at >= rows { at - rows } else { at }),
             Key::Right | Key::KP_Right => to(if at + rows <= last { at + rows } else { at }),
             Key::Page_Up | Key::KP_Page_Up => to(at - page),
             Key::Page_Down | Key::KP_Page_Down => to(at + page),
+            _ => return self.key_anywhere(key, at, last),
+        }
+        glib::Propagation::Stop
+    }
+
+    /// A key that does the same in every view, `at` being the focused item.
+    fn key_anywhere(self: &Rc<Self>, key: gdk::Key, at: i32, last: i32) -> glib::Propagation {
+        use gdk::Key;
+        let to = |item: i32| {
+            if last >= 0 {
+                self.select(Some(item.clamp(0, last) as usize));
+            }
+        };
+        match key {
+            Key::Up | Key::KP_Up => to(at - 1),
+            Key::Down | Key::KP_Down => to(at + 1),
             Key::Home | Key::KP_Home => to(0),
             Key::End | Key::KP_End => to(last),
             Key::BackSpace => self.go_up(),
@@ -1621,7 +2002,7 @@ impl Dialog {
             item("Tile_s", Some(View::Tiles)),
             item("Ico_ns", Some(View::Icons)),
             item("_List", Some(View::List)),
-            item("_Details", None),
+            item("_Details", Some(View::Details)),
         ];
         views.add_css_class("open");
         // From the button's corner, beyond its padding, and as if that were the screen's: where the
@@ -1696,6 +2077,8 @@ impl Dialog {
         let text = self.text_width(&self.name_box.text());
         let (x, y, width) = if self.view.get() == View::List {
             (x + LABEL_X - EDIT_LEFT, y, text + AROUND_EDIT)
+        } else if self.in_details() {
+            (x + details::LABEL_X - EDIT_LEFT, y, text + AROUND_EDIT)
         } else {
             let i = self.items.borrow()[item];
             let was = self.text_width(&self.listed.borrow()[i].name);
@@ -1736,6 +2119,7 @@ impl Dialog {
                     listed.name = name;
                 }
                 self.lines.borrow_mut().remove(&i);
+                self.cells.borrow_mut().remove(&i);
                 self.measure();
             }
             // The box stays while XP says why not, then starts again.
@@ -1771,6 +2155,9 @@ impl Dialog {
         if let Some(grid) = self.grid() {
             return self.draw_grid(cr, grid);
         }
+        if self.in_details() {
+            return self.draw_details(cr, width);
+        }
         let active = self.active();
         let layout = area.create_pango_layout(None);
         let arrow = self.icon(&themed("emblem-symbolic-link"), 16);
@@ -1803,22 +2190,93 @@ impl Dialog {
                 width: layout.pixel_size().0 + AROUND_TEXT,
                 height: ROW,
             };
-            if selected {
-                set_color(cr, if active { HIGHLIGHT } else { FACE });
-                cr.rectangle(
-                    label.x.into(),
-                    label.y.into(),
-                    label.width.into(),
-                    label.height.into(),
-                );
-                cr.fill()?;
+            self.draw_label(cr, &layout, &listed.name, label, item)?;
+        }
+        Ok(())
+    }
+
+    fn draw_details(&self, cr: &cairo::Context, width: i32) -> Result<(), cairo::Error> {
+        let (height, left) = (self.area.height(), self.corner(0).0);
+        let placed: Vec<_> = self.columns.borrow().placed().collect();
+        let sort = self.columns.borrow().sort;
+        if let Some(&(_, at, wide)) = sort.and_then(|sort| placed.get(sort.column)) {
+            set_color(cr, details::TINT);
+            cr.rectangle((left + at).into(), 0.0, wide.into(), height.into());
+            cr.fill()?;
+        }
+        let active = self.active();
+        let layout = self.area.create_pango_layout(None);
+        let arrow = self.icon(&themed("emblem-symbolic-link"), 16);
+        let items = self.items.borrow().clone();
+        for (item, &i) in items.iter().enumerate().skip(self.down.value() as usize) {
+            let y = self.corner(item).1;
+            if y >= height {
+                break;
             }
-            set_color(cr, if selected && active { WHITE } else { 0 });
-            cr.move_to((label.x + TEXT.0).into(), (y + TEXT.1).into());
-            pangocairo::functions::show_layout(cr, &layout);
-            if active && self.cues.get() && self.focused.get() == item {
-                focus_rect(cr, label)?;
+            let cells = self.cells(i);
+            for (&(column, at, wide), text) in placed.iter().zip(&cells).skip(1) {
+                if left + at < width && left + at + wide > 0 {
+                    set_color(cr, 0);
+                    details::draw_cell(cr, &layout, column, text, (left + at, wide), y)?;
+                }
             }
+            let listed = &self.listed.borrow()[i];
+            let name = self.columns.borrow().width_of(0);
+            cr.save()?;
+            cr.rectangle(left.into(), y.into(), name.into(), details::ROW.into());
+            cr.clip();
+            let selected = self.selected.get() == Some(item);
+            let look = Look {
+                tinted: selected && active,
+                ..Look::NORMAL
+            };
+            let icon = self.icon(&listed.icon, 16);
+            let arrow = arrow.as_ref().filter(|_| listed.shortcut);
+            for icon in icon.iter().chain(arrow) {
+                let x = left + details::ICON_X;
+                cr.set_source_surface(icon_surface(icon, look)?, x.into(), y.into())?;
+                cr.paint()?;
+            }
+            if self.editing.get() != Some(item) {
+                let (text, label) = details::label(&layout, &listed.name, name);
+                let label = Rect {
+                    x: left + label.x,
+                    y,
+                    ..label
+                };
+                self.draw_label(cr, &layout, &text, label, item)?;
+            }
+            cr.restore()?;
+        }
+        Ok(())
+    }
+
+    /// Draw a name in its label, in List and Details.
+    fn draw_label(
+        &self,
+        cr: &cairo::Context,
+        layout: &pango::Layout,
+        text: &str,
+        label: Rect,
+        item: usize,
+    ) -> Result<(), cairo::Error> {
+        let (active, selected) = (self.active(), self.selected.get() == Some(item));
+        if selected {
+            set_color(cr, if active { HIGHLIGHT } else { FACE });
+            cr.rectangle(
+                label.x.into(),
+                label.y.into(),
+                label.width.into(),
+                label.height.into(),
+            );
+            cr.fill()?;
+        }
+        set_color(cr, if selected && active { WHITE } else { 0 });
+        layout.set_text(text);
+        cr.move_to((label.x + TEXT.0).into(), (label.y + TEXT.1).into());
+        pangocairo::functions::show_layout(cr, layout);
+        if active && self.cues.get() && self.focused.get() == item {
+            focus_rect(cr, label)?;
         }
         Ok(())
     }
@@ -1881,17 +2339,34 @@ fn own_item(place: Place) -> Listed {
     }
 }
 
-/// My Recent Documents', the last opened first.
-fn recent_files() -> Vec<Listed> {
-    let listed = recent::documents().into_iter().map(|document| Listed {
-        name: document.name,
-        icon: document.icon,
-        folder: false,
-        shortcut: true,
-        file: gio::File::for_uri(&document.uri),
-        dir: None,
+/// My Recent Documents' by name, the folders they're in among them, and when each was last used.
+fn recent_files() -> Vec<(Listed, i64)> {
+    let documents = recent::documents();
+    let folders = recent::folders(&documents).into_iter().map(|(dir, used)| {
+        let listed = Listed {
+            name: Place::Folder(dir.clone()).name(),
+            icon: themed("folder"),
+            folder: false,
+            shortcut: true,
+            file: dir.clone(),
+            dir: Some(dir),
+        };
+        (listed, used)
     });
-    listed.collect()
+    let mut files: Vec<(Listed, i64)> = folders.collect();
+    files.extend(documents.into_iter().map(|document| {
+        let listed = Listed {
+            name: document.name,
+            icon: document.icon,
+            folder: false,
+            shortcut: true,
+            file: gio::File::for_uri(&document.uri),
+            dir: None,
+        };
+        (listed, document.used)
+    }));
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files
 }
 
 /// For `winxp-shell --tree`: the files in `widget`, if it is the list's, as `xp.sh probe items`
@@ -1900,6 +2375,19 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
     let Some(dialog) = OPEN.with(|open| open.borrow().upgrade()) else {
         return Vec::new();
     };
+    if dialog.header.upcast_ref::<gtk::Widget>() == widget {
+        let (left, columns) = (
+            dialog.corner(0).0 + origin.0 as i32,
+            dialog.columns.borrow(),
+        );
+        let placed = columns.placed();
+        return placed
+            .map(|(column, at, width)| {
+                let (x, y, height) = (left + at, origin.1, details::HEADER);
+                format!("{x},{y} {width}x{height} {column:?}")
+            })
+            .collect();
+    }
     if dialog.area.upcast_ref::<gtk::Widget>() != widget {
         return Vec::new();
     }
@@ -1911,9 +2399,10 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
             let (x, y) = dialog.corner(item);
             let (width, height) = match dialog.grid() {
                 Some(grid) => (grid.width(), dialog.shown(item).height()),
+                None if dialog.in_details() => (dialog.columns.borrow().width(), ROW),
                 None => (dialog.column.get(), ROW),
             };
-            let shows = (0..dialog.area.width()).contains(&x)
+            let shows = (1 - width..dialog.area.width()).contains(&x)
                 && (1 - height..dialog.area.height()).contains(&y);
             let mut line = if shows {
                 let (x, y) = (x + origin.0 as i32, y + origin.1 as i32);
@@ -1927,7 +2416,13 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
             if dialog.focused.get() == item {
                 line.push_str(" focused");
             }
-            let _ = write!(line, " {:?}", listed[i].name);
+            if dialog.in_details() {
+                for text in dialog.cells(i) {
+                    let _ = write!(line, " {text:?}");
+                }
+            } else {
+                let _ = write!(line, " {:?}", listed[i].name);
+            }
             line
         })
         .collect()

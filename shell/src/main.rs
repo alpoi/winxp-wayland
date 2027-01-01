@@ -18,6 +18,7 @@ mod desktop;
 mod desktop_grid;
 mod desktop_icon;
 mod desktop_items;
+mod details;
 mod dialogs;
 mod display_properties;
 mod extraction_wizard;

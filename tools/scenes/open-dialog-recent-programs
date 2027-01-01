@@ -1,0 +1,16 @@
+# My Recent Documents while only programs show: the folder the documents are in.
+xp probe recent add 'C:\rd\' 'C:\rd\zzz.rtf'
+vm run sh /mnt/winxp/dev/vm/recent-test.sh add zzz.rtf
+# Emptied while the dialog shows it, XP's folder loses its desktop.ini: close it first.
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp probe recent clear 'C:\rd'
+undo vm run sh /mnt/winxp/dev/vm/recent-test.sh clear
+include open-dialog-open
+both click 60 250
+sleep 1
+both move 790 30
+sleep 0.3
+diff list 111 215 446 279

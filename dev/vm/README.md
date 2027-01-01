@@ -90,7 +90,7 @@ windows [HWND]            # visible top-level windows, front to back, or HWND's 
                           # and a control's state: [text "..." selected FROM-TO] [choice N] [hotkey MODIFIERS:KEY] [ticked]
                           # [disabled] [default] [focus]
 at X Y                    # the window at a pixel and its ancestors
-items HWND                # what's inside a toolbar, list view, tree view, list box (or a combo box's list), tab control or popup menu: index, X,Y WxH, state, "text"
+items HWND                # what's inside a toolbar, list view, tree view, list box (or a combo box's list), tab control, list header or popup menu: index, X,Y WxH, state, "text"
 metrics                   # GetSystemMetrics
 params                    # non-client metrics and fonts, work area, menu and effect settings
 colors                    # system colors
@@ -109,7 +109,7 @@ recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
 mail on | log | off       # a mail program that logs what Send To hands it (xpmail.dll, mail.c); what it logged; undo
 ```
 
-- `items` also gives a list view's icon and label rects, spacing and colours, and a tab control's display area. Popup menus are windows of class `#32768`.
+- `items` also gives a list view's icon and label rects, spacing and colours, in Details its columns (with their format: 0x400 sorted up, 0x200 down) and each item's text in them, and a tab control's display area. Popup menus are windows of class `#32768`.
 - `text` gives positions relative to where DrawText starts the text.
 - `theme`'s part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.
 - `controls`' SET is none for scroll bars and progress bars, or `combo`, `tabs`, `tabs-side`, `spin`, `sliders`, `list`, `tree` or `toolbar`; `qt-test controls SET` lays out the same, `gtk-test controls` the first. It prints the window's tree, after what `windows` can't see: trackbars' thumbs and channels (a vertical one's channel with its axes swapped), and lists', trees' and tool bars' rects.

@@ -23,6 +23,8 @@ pub struct Document {
     pub name: String,
     pub icon: gio::Icon,
     pub uri: String,
+    /// When it was last used, in seconds.
+    pub used: i64,
 }
 
 /// The documents to list, sorted as XP sorts them.
@@ -59,6 +61,7 @@ pub fn documents() -> Vec<Document> {
                 name: stem(file_name).to_owned(),
                 icon: file_icon(gio::content_type_get_icon(&content_type)),
                 uri: info.uri().to_string(),
+                used: info.modified().to_unix(),
             }
         })
         .collect();
@@ -67,6 +70,22 @@ pub fn documents() -> Vec<Document> {
         o => o,
     });
     documents
+}
+
+/// The folders `documents` are in, each used when the last of them was: XP records them too, but
+/// shows them only where the folder itself does, in the Open dialog.
+pub fn folders(documents: &[Document]) -> Vec<(gio::File, i64)> {
+    let mut folders: Vec<(gio::File, i64)> = Vec::new();
+    for document in documents {
+        let Some(dir) = gio::File::for_uri(&document.uri).parent() else {
+            continue;
+        };
+        match folders.iter_mut().find(|(known, _)| known.equal(&dir)) {
+            Some((_, used)) => *used = document.used.max(*used),
+            None => folders.push((dir, document.used)),
+        }
+    }
+    folders
 }
 
 /// Which documents XP lists, given each one's type (its extension), most recently used first.

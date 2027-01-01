@@ -17,6 +17,7 @@ Works: both panes, All Programs, My Recent Documents, keyboard and mnemonics, mo
 - **check** A document whose file is gone (ours lists it).
 - **check** A menu too wide for the screen's right.
 - **check** A long name given to My Documents or My Computer (ours: the menu widens).
+- **check** Which folders XP keeps in the Open dialog's My Recent Documents, whose documents have left the list. Ours: those of the documents it lists (`recent::folders`).
 
 ### start-classic
 

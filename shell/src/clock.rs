@@ -47,6 +47,15 @@ pub fn long_date_and_time(at: &glib::DateTime) -> String {
         .unwrap_or_default()
 }
 
+/// The same in short, as a list's columns have it: the short date, and the time without seconds.
+pub fn short_date_and_time(at: &glib::DateTime) -> String {
+    let date = short_date_format(&langinfo(libc::D_FMT));
+    let time = time_format(&langinfo(libc::T_FMT), &langinfo(libc::T_FMT_AMPM));
+    at.format(&format!("{date} {time}"))
+        .map(Into::into)
+        .unwrap_or_default()
+}
+
 fn langinfo(item: libc::nl_item) -> String {
     // SAFETY: nl_langinfo returns a NUL-terminated string that stays valid until the next
     // setlocale, and we copy it at once.
@@ -144,9 +153,39 @@ fn long_date_format(d_fmt: &str) -> String {
     }
 }
 
+/// XP's short date: the locale's own with the year in full, and month first, en-US's "M/d/yyyy".
+fn short_date_format(d_fmt: &str) -> String {
+    let tokens: Vec<String> = tokens(d_fmt)
+        .iter()
+        .flat_map(|t| match conversion(t) {
+            Some('D') => tokens("%m/%d/%y"),
+            Some('F') => tokens("%Y-%m-%d"),
+            _ => vec![t.clone()],
+        })
+        .collect();
+    let month_first = tokens.first().and_then(|t| conversion(t)) == Some('m');
+    tokens
+        .iter()
+        .map(|t| match conversion(t) {
+            Some('y') => "%Y",
+            Some('m') if month_first => "%-m",
+            Some('d') if month_first => "%-d",
+            _ => t,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_dates() {
+        assert_eq!(short_date_format("%d/%m/%y"), "%d/%m/%Y");
+        assert_eq!(short_date_format("%m/%d/%Y"), "%-m/%-d/%Y");
+        assert_eq!(short_date_format("%d.%m.%Y"), "%d.%m.%Y");
+        assert_eq!(short_date_format("%F"), "%Y-%m-%d");
+    }
 
     #[test]
     fn times() {

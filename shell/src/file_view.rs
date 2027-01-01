@@ -18,6 +18,8 @@ pub enum View {
     Tiles,
     Icons,
     List,
+    /// In details.rs.
+    Details,
 }
 
 /// How a view puts items in rows. The first row's top is the scroll position's 0 but for `first`.
@@ -366,7 +368,7 @@ fn size(file: &gio::File) -> u64 {
 }
 
 /// A size in whole KB, rounded up, as shlwapi's StrFormatKBSize gives it.
-fn size_text(bytes: u64) -> String {
+pub fn size_text(bytes: u64) -> String {
     format!("{} KB", message_box::thousands(bytes.div_ceil(1024)))
 }
 

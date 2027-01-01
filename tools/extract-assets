@@ -149,7 +149,7 @@ CURSORS=(
   "104=up-arrow center_ptr sb_up_arrow"
   "105=nwse-resize nw-resize se-resize size_fdiag top_left_corner bottom_right_corner"
   "106=nesw-resize ne-resize sw-resize size_bdiag top_right_corner bottom_left_corner"
-  "107=ew-resize e-resize w-resize col-resize size_hor sb_h_double_arrow h_double_arrow left_side right_side"
+  "107=ew-resize e-resize w-resize size_hor sb_h_double_arrow h_double_arrow left_side right_side"
   "108=ns-resize n-resize s-resize row-resize size_ver sb_v_double_arrow v_double_arrow top_side bottom_side"
   "109=move all-scroll fleur size_all"
   "110=not-allowed no-drop crossed_circle forbidden circle"
@@ -170,6 +170,8 @@ DRAG_CURSORS=(
   "ole32.dll:2=dnd-move"
   "ole32.dll:3=dnd-copy"
   "ole32.dll:4=dnd-link"
+  # Not a drag's, but without the shadow too: on the edge of a list's column.
+  "comctl32.dll:106=col-resize"
 )
 
 usage() { sed -n '2,/^set /{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }

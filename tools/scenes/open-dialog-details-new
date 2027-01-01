@@ -1,0 +1,19 @@
+# A new folder in Details, being named. Its date is now, and ours lacks the caret.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both click 447 195
+sleep 0.8
+both move 790 30
+sleep 0.3
+diff names 111 235 180 51
+diff types 387 235 110 51
+undo both key ret
+undo sleep 0.5
+undo xp key shift-delete
+undo sleep 1
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'rmdir "$HOME/Documents/New Folder"'

@@ -1,0 +1,13 @@
+# Columns: Name narrowed until names are cut, Size fitted to its texts.
+include open-dialog-kinds
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both drag 291 225 200 225
+sleep 0.4
+both click 296 225 --double
+sleep 0.5
+both move 790 30
+sleep 0.3
+diff list 109 213 431 283

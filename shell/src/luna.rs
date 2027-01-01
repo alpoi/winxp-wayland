@@ -83,6 +83,12 @@ pub fn tree_button() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("qt/tree-button.png")).ok()
 }
 
+/// A list's header ([Header.HeaderItem]), from the Qt style's bitmaps, its states below each other:
+/// details.rs.
+pub fn list_header() -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join("qt/header.png")).ok()
+}
+
 /// The Open dialog's places bar ([Placesbar::Toolbar]): open_dialog.rs.
 pub fn open_places() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("open-places.png")).ok()
