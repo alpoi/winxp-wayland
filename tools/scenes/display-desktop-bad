@@ -1,0 +1,25 @@
+# A picture that can't be read, chosen after Blue Lace 16: that stays on the monitor.
+xp key meta_l-r
+sleep 0.8
+xp type 'cmd /c echo bad>"%USERPROFILE%\My Documents\My Pictures\bad.bmp"'
+xp key ret
+vm run sh -c 'echo bad > $(xdg-user-dir PICTURES)/bad.bmp'
+sleep 0.8
+include display-desktop
+both type Blue
+sleep 1.5
+both type bad
+sleep 0.5
+both move 700 500
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137
+diff side 326 290 80 125
+undo both key esc
+undo sleep 0.6
+undo xp key meta_l-r
+undo sleep 0.8
+undo xp type 'cmd /c del "%USERPROFILE%\My Documents\My Pictures\bad.bmp"'
+undo xp key ret
+undo vm run sh -c 'rm $(xdg-user-dir PICTURES)/bad.bmp'
+undo sleep 0.8

@@ -307,7 +307,7 @@ impl Pixels {
 }
 
 /// A surface, each of its pixels as `pixel` says.
-fn surface(
+pub fn surface(
     (width, height): (i32, i32),
     pixel: impl Fn(i32, i32) -> [u8; 3],
 ) -> Result<cairo::ImageSurface, cairo::Error> {

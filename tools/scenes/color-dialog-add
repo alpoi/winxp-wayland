@@ -1,0 +1,28 @@
+# Two colours put in the Color dialog's custom ones, from the third place on.
+include color-dialog-open
+both key tab
+both key right
+both key spc
+both click 75 143
+sleep 0.3
+both click 365 368
+sleep 0.3
+both click 300 200
+sleep 0.3
+both click 365 368
+sleep 0.3
+both move 700 530
+sleep 0.4
+diff colors 31 87 220 240
+diff buttons 31 327 220 59
+diff numbers 251 289 227 97
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 0.8
+undo xp type 'reg delete "HKCU\Control Panel\Appearance" /v CustomColors /f'
+undo xp key ret
+undo vm run rm -f /home/winxp/.local/state/winxp-wayland/custom-colors
+undo sleep 1

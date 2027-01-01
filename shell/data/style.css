@@ -693,7 +693,8 @@ popover.group-menu > contents {
    Its group boxes' labels (group_box.rs) are XP's blue; its previews sit in a 1px sunken edge,
    the shadow's colour above and left, white below and right. */
 .taskbar-properties label, .desktop-items label, .desktop-items .list,
-.display-properties label, .display-properties .list, .display-properties entry text {
+.display-properties label, .display-properties .list, .display-properties entry text,
+.color-dialog label, .color-dialog entry text {
   font-family: "Microsoft Sans Serif";
 }
 .taskbar-properties .group-box > label, .desktop-items .group-box > label,
@@ -737,6 +738,10 @@ popover.color-palette > contents {
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+/* Its Other... is in MS Shell Dlg 2, which GDI gives as Tahoma. */
+popover.color-palette label {
+  font-family: Tahoma;
 }
 /* Files' Properties (file_properties.rs). */
 .file-properties.folder label, .file-properties.folder entry text {

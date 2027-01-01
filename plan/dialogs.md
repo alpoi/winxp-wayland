@@ -10,6 +10,9 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 
 - **check** The open drop-down list (GTK's popover).
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
+- **fix** A letter typed in a list shows its focus rectangle in ours; XP's shows once Tab or an arrow is pressed (scene `display-desktop-bad`).
+- **fix** A button pressed by its access key or Enter acts after 250 ms, GTK's, and ignores the key meanwhile; XP's acts at once. The Color dialog's Add to Custom Colors does (`color_dialog.rs`).
+- **check** A button pressed with the pointer keeps the focus and so looks the default one in XP. Ours do only in Display Properties and the Color dialog (`dialogs::default_follows_focus`).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
 ### open-dialog-menus

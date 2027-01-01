@@ -1,0 +1,11 @@
+# A hue and saturation pressed in the Color dialog, then a luminance.
+include color-dialog-open
+both click 300 200
+sleep 0.3
+both click 456 200
+sleep 0.3
+both move 700 530
+sleep 0.4
+diff colors 31 87 220 240
+diff picture 251 87 227 202
+diff numbers 251 289 227 97

@@ -728,8 +728,15 @@ pub fn show_background() {
         return;
     };
     let mut s = state.borrow_mut();
-    s.background = Background::kept();
-    s.picture = s.background.load();
+    let kept = Background::kept();
+    let loaded = kept.load();
+    if loaded.is_some() || kept.picture.is_none() {
+        s.background = kept;
+        s.picture = loaded;
+    } else {
+        // One that can't be read leaves the last as it was, as in XP.
+        s.background.color = kept.color;
+    }
     s.paint_wallpaper(&area, (area.width(), area.height()));
     area.queue_draw();
 }

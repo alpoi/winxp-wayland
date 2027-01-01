@@ -1,0 +1,14 @@
+# Color's palette by the keyboard: Tab to its Other..., after Space opened it.
+include display-desktop
+both click 365 401
+sleep 0.6
+both click 342 480
+sleep 0.4
+both move 700 530
+both key spc
+sleep 0.5
+both key tab
+sleep 0.3
+diff palette 326 410 102 154
+undo both key esc
+undo sleep 0.4

@@ -13,6 +13,7 @@ mod browse;
 mod change_icon;
 mod clock;
 mod color_button;
+mod color_dialog;
 mod columns;
 mod desktop;
 mod desktop_grid;

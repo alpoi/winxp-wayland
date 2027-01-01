@@ -1,19 +1,22 @@
 //! XP's colour button (desk.cpl's), as Display Properties' Color: a button showing a colour, and
-//! the palette it opens below it, of twenty. Its Other... is still to come, so disabled.
+//! the palette it opens below it, of twenty. Its Other... opens the Color dialog (color_dialog.rs).
 //!
 //! Each part is where XP draws it (`xp.sh probe windows`, and the pixels of a screenshot; scenes
 //! `display-desktop-colors*`): the palette is 98x151, with a dialog's raised edge 3px wide round
 //! a 92x145 client area; its colours are 23px apart, each 15x15 in a sunken edge. The button's own
 //! colour, if it isn't one of them, is beside Other.... The one pointed at last is ringed, the
-//! button's own to begin with. As XP's, it takes no keys but Escape and Tab.
+//! button's own to begin with, until Other... is pointed at, which opens as it's pressed; the ring
+//! leaves a white frame behind, as XP doesn't take it all back. As XP's, it takes no keys but Tab,
+//! to Other..., O, to open that, and Enter and Escape, which close it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use gtk::{cairo, glib};
+use gtk::{cairo, gdk, glib};
 
 use crate::browse::{FACE, WHITE, set_color};
+use crate::{color_dialog, message_box};
 
 const SIZE: (i32, i32) = (75, 21);
 /// The colour, in its black edge.
@@ -34,15 +37,15 @@ const COLORS: [u32; 20] = [
     0xc0_dc_c0, 0xa6_ca_f0, 0xff_fb_f0, 0xa0_a0_a4,
 ];
 /// The edges' colours, from Luna's [SysMetrics].
-const LIGHT: u32 = 0xf1_ef_e2;
-const SHADOW: u32 = 0xac_a8_99;
-const DARK: u32 = 0x71_6f64;
+pub const LIGHT: u32 = 0xf1_ef_e2;
+pub const SHADOW: u32 = 0xac_a8_99;
+pub const DARK: u32 = 0x71_6f64;
 
 fn rgb([r, g, b]: [u8; 3]) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
-fn fill(cr: &cairo::Context, color: u32, (x, y, w, h): (i32, i32, i32, i32)) {
+pub fn fill(cr: &cairo::Context, color: u32, (x, y, w, h): (i32, i32, i32, i32)) {
     set_color(cr, color);
     cr.rectangle(x.into(), y.into(), w.into(), h.into());
     // Kept by the context, for whoever finishes with it.
@@ -50,7 +53,7 @@ fn fill(cr: &cairo::Context, color: u32, (x, y, w, h): (i32, i32, i32, i32)) {
 }
 
 /// A 1px edge, its top and left one colour, its bottom and right another.
-fn edge(cr: &cairo::Context, (x, y, w, h): (i32, i32, i32, i32), top: u32, bottom: u32) {
+pub fn edge(cr: &cairo::Context, (x, y, w, h): (i32, i32, i32, i32), top: u32, bottom: u32) {
     fill(cr, bottom, (x, y + h - 1, w, 1));
     fill(cr, bottom, (x + w - 1, y, 1, h));
     fill(cr, top, (x, y, w - 1, 1));
@@ -155,6 +158,89 @@ impl ColorButton {
         }
     }
 
+    /// Have the palette's Other... open the Color dialog.
+    fn connect_other(
+        self: &Rc<Self>,
+        popover: &gtk::Popover,
+        palette: &Rc<Palette>,
+        other: &gtk::Button,
+    ) {
+        let open = {
+            let (this, popover) = (Rc::downgrade(self), popover.downgrade());
+            move || {
+                let Some(this) = this.upgrade() else {
+                    return;
+                };
+                let owner = this.button.root().and_downcast::<gtk::Window>();
+                if let Some(owner) = owner {
+                    color_dialog::open(&owner, this.color.get(), {
+                        let this = this.clone();
+                        move |color| this.choose(rgb(color))
+                    });
+                }
+                if let Some(popover) = popover.upgrade() {
+                    popover.popdown();
+                }
+                // The pointer has left it, which GTK missed under the palette.
+                this.button.unset_state_flags(gtk::StateFlags::PRELIGHT);
+            }
+        };
+        other.connect_clicked({
+            let open = open.clone();
+            move |_| open()
+        });
+        let press = gtk::GestureClick::new();
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        press.connect_pressed({
+            let open = open.clone();
+            move |press, _, _, _| {
+                press.set_state(gtk::EventSequenceState::Claimed);
+                open();
+            }
+        });
+        other.add_controller(press);
+
+        // XP's isn't lit when it's pointed at.
+        other.connect_state_flags_changed(|other, _| {
+            if other.state_flags().contains(gtk::StateFlags::PRELIGHT) {
+                other.unset_state_flags(gtk::StateFlags::PRELIGHT);
+            }
+        });
+        let motion = gtk::EventControllerMotion::new();
+        let weak = Rc::downgrade(palette);
+        motion.connect_motion(move |_, _, _| {
+            if let Some(palette) = weak.upgrade() {
+                palette.ring(None);
+            }
+        });
+        other.add_controller(motion);
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let (other, weak) = (other.downgrade(), popover.downgrade());
+        keys.connect_key_pressed(move |_, key, _, _| {
+            use gdk::Key;
+            let (Some(other), Some(popover)) = (other.upgrade(), weak.upgrade()) else {
+                return glib::Propagation::Proceed;
+            };
+            match key {
+                Key::Tab | Key::ISO_Left_Tab => {
+                    other.grab_focus();
+                    other.add_css_class("default");
+                    if let Some(window) = other.root().and_downcast::<gtk::Window>() {
+                        window.set_focus_visible(true);
+                    }
+                    popover.set_mnemonics_visible(true);
+                }
+                Key::o | Key::O => open(),
+                Key::Return | Key::KP_Enter if !other.has_focus() => popover.popdown(),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        popover.add_controller(keys);
+    }
+
     fn open(self: &Rc<Self>) {
         let popover = gtk::Popover::builder()
             .css_classes(["color-palette"])
@@ -167,10 +253,17 @@ impl ColorButton {
         let fixed = gtk::Fixed::new();
         fixed.put(&palette.area, 0.0, 0.0);
         let other = gtk::Button::with_mnemonic("_Other...");
-        other.set_size_request(67, 23);
-        other.set_sensitive(false);
-        fixed.put(&other, 4.0, 124.0);
+        // Narrower with the button's own colour beside it.
+        let (x, width) = if palette.colors.len() > COLORS.len() {
+            (4.0, 67)
+        } else {
+            (3.0, 71)
+        };
+        other.set_size_request(width, 23);
+        fixed.put(&other, x, 124.0);
         popover.set_child(Some(&fixed));
+        popover.set_mnemonics_visible(message_box::by_keyboard());
+        self.connect_other(&popover, &palette, &other);
 
         palette.connect({
             let (this, popover) = (Rc::downgrade(self), popover.downgrade());
@@ -183,7 +276,17 @@ impl ColorButton {
                 }
             }
         });
+        // XP's dialog has no default button meanwhile, nor while the Color dialog is open.
+        if let Some(window) = self.button.root().and_downcast::<gtk::Window>() {
+            default_looks(&window, false);
+        }
+        let window = self.button.root().and_downcast::<gtk::Window>();
         popover.connect_closed(move |popover| {
+            if let Some(window) = &window
+                && !color_dialog::is_open()
+            {
+                default_looks(window, true);
+            }
             // The popover holds it.
             let _ = &palette;
             // Once GTK is done with it.
@@ -194,13 +297,26 @@ impl ColorButton {
     }
 }
 
+/// Have a dialog's default button look like it or not.
+pub fn default_looks(window: &gtk::Window, on: bool) {
+    if let Some(ok) = window.default_widget() {
+        if on {
+            ok.add_css_class("default");
+        } else {
+            ok.remove_css_class("default");
+        }
+    }
+}
+
 /// The open palette.
 struct Palette {
     area: gtk::DrawingArea,
     /// The twenty, and the button's own if it's another.
     colors: Vec<u32>,
     /// The one ringed.
-    hot: Cell<usize>,
+    hot: Cell<Option<usize>>,
+    /// Those that were.
+    left: RefCell<Vec<usize>>,
 }
 
 impl Palette {
@@ -214,11 +330,12 @@ impl Palette {
         if !colors.contains(&own) {
             colors.push(own);
         }
-        let hot = colors.iter().position(|c| *c == own).unwrap_or(0);
+        let hot = colors.iter().position(|c| *c == own).or(Some(0));
         let this = Rc::new(Self {
             area,
             colors,
             hot: Cell::new(hot),
+            left: RefCell::default(),
         });
         let weak = Rc::downgrade(&this);
         this.area.set_draw_func(move |_, cr, _, _| {
@@ -237,12 +354,26 @@ impl Palette {
         edge(cr, (4, 120, 90, 2), SHADOW, WHITE);
         for (i, color) in self.colors.iter().enumerate() {
             let (x, y) = place(i);
+            if self.left.borrow().contains(&i) {
+                fill(cr, WHITE, (x - 1, y - 1, 21, 21));
+            }
             edge(cr, (x, y, 19, 19), SHADOW, WHITE);
             edge(cr, (x + 1, y + 1, 17, 17), DARK, LIGHT);
             fill(cr, *color, (x + 2, y + 2, 15, 15));
         }
-        let (x, y) = place(self.hot.get());
-        ringed(cr, self.colors[self.hot.get()], (x - 2, y - 2));
+        if let Some(hot) = self.hot.get() {
+            let (x, y) = place(hot);
+            ringed(cr, self.colors[hot], (x - 2, y - 2));
+        }
+    }
+
+    /// Move the ring.
+    fn ring(&self, hot: Option<usize>) {
+        let last = self.hot.replace(hot);
+        if last != hot {
+            self.left.borrow_mut().extend(last);
+            self.area.queue_draw();
+        }
     }
 
     /// The colour at a point.
@@ -256,9 +387,8 @@ impl Palette {
         motion.connect_motion(move |_, x, y| {
             if let Some(this) = weak.upgrade()
                 && let Some(hot) = this.at(x, y)
-                && this.hot.replace(hot) != hot
             {
-                this.area.queue_draw();
+                this.ring(Some(hot));
             }
         });
         self.area.add_controller(motion);

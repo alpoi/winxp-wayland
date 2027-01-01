@@ -1,0 +1,19 @@
+# The Color dialog by the keyboard: another basic colour chosen, then the focus moved on; a number
+# too high in Hue, and Tab to the next.
+include color-dialog-open
+both click 75 143
+both key right
+both key spc
+both key right
+both key down
+sleep 0.4
+both move 700 530
+sleep 0.4
+diff colors 31 87 220 240
+diff picture 251 87 227 202
+both key alt-e
+both type 779
+both key tab
+sleep 0.4
+diff numbers 251 289 227 97
+diff labels 31 87 220 20

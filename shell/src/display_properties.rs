@@ -11,7 +11,10 @@
 //! - A picture chosen gets its own position (`Position::of`), whatever was chosen for another.
 //!   Without one, the position is disabled, but stays.
 //! - A click beside the names leaves none selected, and the background as it was.
-//! - Anything chosen enables Apply, even what was there already.
+//! - Choosing another enables Apply, even the one there already after that; the same again doesn't.
+//! - Space selects the name with the focus, once none is; a double-click does no more than a click.
+//! - A picture that can't be read leaves the last one on the monitor, and on the desktop.
+//! - One from elsewhere, by Browse..., goes last, and is there again while it's the background.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -58,6 +61,8 @@ struct Dialog {
     /// What it shows, and its picture.
     shown: RefCell<Background>,
     picture: RefCell<Option<Pixbuf>>,
+    /// How that's drawn, if it's the last one's, as what's shown can't be read.
+    last: Cell<Option<Position>>,
     /// What Desktop Items' OK left for this one's: XP's own icons to show or not, by their keys.
     icons: RefCell<Vec<(&'static str, bool)>>,
     saver: Rc<SaverTab>,
@@ -145,6 +150,7 @@ pub fn open(app: &gtk::Application) {
 
     window.set_child(Some(&fixed));
     window.set_default_widget(Some(&ok));
+    dialogs::default_follows_focus(&window, &ok);
     notebook.set_current_page(Some(1));
     dialog.list.area.grab_focus();
     OPEN.set(Rc::downgrade(&dialog));
@@ -239,6 +245,7 @@ fn desktop_page(
         position_label,
         picture: RefCell::new(shown.load()),
         shown: RefCell::new(shown),
+        last: Cell::new(None),
         icons: RefCell::default(),
         saver,
         settings,
@@ -267,6 +274,7 @@ fn desktop_page(
             && !dialog.setting.get()
         {
             dialog.shown.borrow_mut().position = *position;
+            dialog.last.take();
             dialog.changed();
         }
     });
@@ -308,12 +316,20 @@ impl Dialog {
     fn choose(&self, picture: Option<PathBuf>) {
         {
             let mut shown = self.shown.borrow_mut();
-            shown.picture = picture;
-            let loaded = shown.load();
-            if let Some(loaded) = &loaded {
-                shown.position = Position::of(loaded);
+            if shown.picture == picture {
+                return;
             }
-            self.picture.replace(loaded);
+            shown.picture = picture;
+            let last = self.last.take().unwrap_or(shown.position);
+            if shown.picture.is_none() {
+                self.picture.take();
+            } else if let Some(loaded) = shown.load() {
+                shown.position = Position::of(&loaded);
+                self.picture.replace(Some(loaded));
+            } else {
+                shown.position = Position::Stretch;
+                self.last.set(Some(last));
+            }
         }
         self.show_position();
         self.changed();
@@ -357,7 +373,9 @@ impl Dialog {
     ) -> Result<(), cairo::Error> {
         let screen = background::screen(area).unwrap_or((800, 600));
         let picture = self.picture.borrow();
-        let preview = self.shown.borrow().preview(picture.as_ref(), screen)?;
+        let mut shown = self.shown.borrow().clone();
+        shown.position = self.last.get().unwrap_or(shown.position);
+        let preview = shown.preview(picture.as_ref(), screen)?;
         cr.set_source_surface(&preview, 0.0, 0.0)?;
         cr.paint()
     }
@@ -453,7 +471,7 @@ impl List {
         if let Some(picture) = &picture
             && !pictures.contains(picture)
         {
-            pictures.insert(place(&pictures, picture), picture.clone());
+            pictures.push(picture.clone());
         }
         let rows: Vec<Listed> = std::iter::once(None)
             .chain(pictures.into_iter().map(Some))
@@ -504,12 +522,9 @@ impl List {
             let mut rows = self.rows.borrow_mut();
             let there = (rows.iter()).position(|row| row.picture.as_ref() == Some(&picture));
             there.unwrap_or_else(|| {
-                let pictures: Vec<PathBuf> =
-                    rows.iter().filter_map(|row| row.picture.clone()).collect();
-                let at = 1 + place(&pictures, &picture);
                 let theme = gtk::IconTheme::for_display(&self.area.display());
-                rows.insert(at, Listed::new(&theme, Some(picture)));
-                at
+                rows.push(Listed::new(&theme, Some(picture)));
+                rows.len() - 1
             })
         };
         self.fit();
@@ -594,6 +609,7 @@ impl List {
             Key::Page_Down | Key::KP_Page_Down => at + page - 1,
             Key::Home | Key::KP_Home => 0,
             Key::End | Key::KP_End => last,
+            Key::space | Key::KP_Space if !self.searching() => at,
             _ => match key.to_unicode().filter(|c| !c.is_control()) {
                 Some(c) => match self.search(c) {
                     Some(row) => row,
@@ -607,6 +623,12 @@ impl List {
             self.select(to);
         }
         glib::Propagation::Stop
+    }
+
+    /// Whether a name is still being typed, which a space can be in.
+    fn searching(&self) -> bool {
+        let (text, when) = &*self.typed.borrow();
+        !text.is_empty() && when.is_some_and(|when| when.elapsed() <= SEARCH_TIME)
     }
 
     /// The row whose name begins with what's typed: the next one, or with more of its name typed,
@@ -693,12 +715,6 @@ impl List {
         }
         Ok(())
     }
-}
-
-/// Where a picture goes among others, by name.
-fn place(pictures: &[PathBuf], picture: &std::path::Path) -> usize {
-    let name = |path: &std::path::Path| background::name(path).to_lowercase();
-    pictures.partition_point(|p| name(p) < name(picture))
 }
 
 /// For `winxp-shell --tree`: the backgrounds, if `widget` is their list, as `xp.sh probe items`

@@ -1,0 +1,39 @@
+# The Color dialog opened again at one of the user's own colours, which was put in the last place
+# and then, as the places go round, in the first. Typing a letter in Hue then changes nothing.
+include color-dialog-open
+both click 225 309
+both key alt-r
+both type 11
+both key alt-g
+both type 22
+both key alt-u
+both type 33
+both key alt-a
+both key alt-a
+sleep 0.4
+both key ret
+sleep 0.8
+both move 400 404
+both click 365 401
+sleep 0.6
+both click 362 548
+sleep 1
+both key alt-e
+both type 7x
+sleep 0.4
+both move 700 530
+sleep 0.4
+diff colors 31 87 220 240
+diff buttons 31 327 220 59
+diff picture 251 87 227 202
+diff numbers 251 289 227 97
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 0.8
+undo xp type 'reg delete "HKCU\Control Panel\Appearance" /v CustomColors /f'
+undo xp key ret
+undo vm run rm -f /home/winxp/.local/state/winxp-wayland/custom-colors
+undo sleep 1

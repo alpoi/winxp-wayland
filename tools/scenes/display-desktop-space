@@ -1,0 +1,9 @@
+# The Desktop tab's list: a click beside the names selects none, and Space the one with the focus.
+include display-desktop
+both click 250 320
+sleep 0.4
+both key spc
+sleep 0.4
+diff monitor 120 90 210 180
+diff list 46 272 274 137
+diff side 326 290 80 125

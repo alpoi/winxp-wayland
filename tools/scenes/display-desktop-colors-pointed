@@ -1,0 +1,10 @@
+# Color's palette, its Other... pointed at: no colour is ringed.
+include display-desktop
+both click 365 401
+sleep 0.6
+both move 350 540
+both move 362 548
+sleep 0.5
+diff palette 326 410 102 154
+undo both key esc
+undo sleep 0.4

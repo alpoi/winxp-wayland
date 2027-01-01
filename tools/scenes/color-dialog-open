@@ -1,0 +1,8 @@
+# Not a scene of its own: the Color dialog, from Color's Other....
+include display-desktop
+both click 365 401
+sleep 0.6
+both click 362 548
+sleep 1
+undo both key esc
+undo sleep 0.5

@@ -1,0 +1,15 @@
+# A picture from elsewhere, chosen with Browse...: it goes last in the list. (XP's Sunset; ours is
+# another by that name, so the monitor isn't compared.)
+vm run sh -c 'cp /var/lib/winxp-wayland/assets/winxp/wallpaper/Azul.jpg ~/Sunset.jpg'
+include display-desktop
+both click 365 304
+sleep 1.2
+xp type 'C:\Documents and Settings\All Users\Documents\My Pictures\Sample Pictures\Sunset.jpg'
+vm type '/home/winxp/Sunset.jpg'
+both key ret
+sleep 1
+both move 700 500
+sleep 0.4
+diff list 46 272 274 137
+diff side 326 290 80 125
+undo vm run rm /home/winxp/Sunset.jpg

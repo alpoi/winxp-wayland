@@ -1,6 +1,6 @@
 //! System dialogs: Run and Turn Off Computer. message_box.rs has the message boxes.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -458,6 +458,25 @@ pub fn keep_focus(window: &gtk::ApplicationWindow, shown: bool) -> Rc<Cell<bool>
     keep(window);
     window.connect_focus_visible_notify(keep);
     shown
+}
+
+/// Have a button with the focus look the default one, however that came, and `ok` otherwise, as XP
+/// does: GTK has it so only once the keyboard is used. Not a colour button, which has its own look.
+pub fn default_follows_focus(window: &gtk::ApplicationWindow, ok: &gtk::Button) {
+    let looks = RefCell::new(ok.downgrade());
+    let ok = ok.downgrade();
+    window.connect_focus_widget_notify(move |window| {
+        let focused = gtk::prelude::GtkWindowExt::focus(window)
+            .filter(|w| !w.is::<gtk::ToggleButton>() && !w.has_css_class("color-button"))
+            .and_downcast::<gtk::Button>();
+        let Some(button) = focused.or_else(|| ok.upgrade()) else {
+            return;
+        };
+        if let Some(last) = looks.replace(button.downgrade()).upgrade() {
+            last.remove_css_class("default");
+        }
+        button.add_css_class("default");
+    });
 }
 
 /// Have Enter press `button` on a check box or radio button too, where GTK's would choose it.
