@@ -927,6 +927,131 @@ popover.color-palette > contents {
   background: #FFFFFF;
 }
 
+/* The Open dialog (open_dialog.rs): its list's edge, Look in, the tool bar and the places bar,
+ * whose backgrounds are look-alikes until luna.rs draws Luna's. */
+.open-dialog label, .open-dialog entry.combo text, .open-dialog button {
+  font-family: "Microsoft Sans Serif";
+}
+.open-dialog .files {
+  padding: 1px;
+  background: #FFFFFF;
+  border: 1px solid #7F9DB9;
+}
+.open-dialog entry.name {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 4px;
+  border: 1px solid #000000;
+  border-image: none;
+  border-radius: 0;
+  background: #FFFFFF;
+}
+.open-dialog combobox entry.combo {
+  min-height: 0;
+  padding: 4px 0 3px 2px;
+}
+.open-dialog combobox button.combo {
+  min-height: 20px;
+}
+.open-dialog dropdown.look-in > button > box > stack > row {
+  min-height: 16px;
+  padding: 0 0 0 3px;
+  background: none;
+  color: #000000;
+}
+.open-dialog dropdown.look-in > button > box > arrow {
+  min-height: 20px;
+}
+.open-dialog dropdown.look-in row image {
+  -gtk-icon-size: 16px;
+  min-width: 16px;
+  min-height: 16px;
+}
+.open-dialog dropdown.look-in label {
+  margin-left: 3px;
+  padding: 1px 1px 2px;
+}
+.open-dialog dropdown.look-in > button:focus label,
+.open-dialog dropdown.look-in > popover listview > row:selected label {
+  background: #316AC5;
+  color: #FFFFFF;
+}
+/* Its focus rectangle, from the label's corner, XORed with the selection's colour. */
+.open-dialog dropdown.look-in > button:focus-visible label,
+.open-dialog dropdown.look-in > popover listview > row:selected label {
+  background-repeat: no-repeat;
+  background-image: repeating-linear-gradient(to right, #316AC5 0, #316AC5 1px, #CE953A 1px, #CE953A 2px),
+    repeating-linear-gradient(to bottom, #316AC5 0, #316AC5 1px, #CE953A 1px, #CE953A 2px),
+    repeating-linear-gradient(to right, #CE953A 0, #CE953A 1px, #316AC5 1px, #316AC5 2px),
+    repeating-linear-gradient(to bottom, #316AC5 0, #316AC5 1px, #CE953A 1px, #CE953A 2px),
+    repeating-linear-gradient(to bottom, #CE953A 0, #CE953A 1px, #316AC5 1px, #316AC5 2px);
+  background-position: 0 0, 0 0, 0 100%, 100% 0, 100% 0;
+  background-size: 100% 1px, 1px 100%, 100% 1px,
+    calc(100% - 2px - round(down, 100% - 2px, 2px)) 100%,
+    calc(100% - 1px - round(down, 100% - 1px, 2px)) 100%;
+}
+/* And in the closed one, as the theme's: with the selection's colour and its white text's in turn. */
+.open-dialog dropdown.look-in > button:focus-visible label {
+  background-image: repeating-linear-gradient(to right, #CE953A 0, #CE953A 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #CE953A 0, #CE953A 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to right, #000000 0, #000000 1px, #CE953A 1px, #CE953A 2px),
+    repeating-linear-gradient(to bottom, #CE953A 0, #CE953A 1px, #000000 1px, #000000 2px),
+    repeating-linear-gradient(to bottom, #000000 0, #000000 1px, #CE953A 1px, #CE953A 2px);
+}
+.open-dialog dropdown.look-in > popover listview > row {
+  min-height: 16px;
+  padding: 0 0 0 3px;
+}
+.open-dialog dropdown.look-in > popover listview > row:selected {
+  background: none;
+  color: #000000;
+}
+.open-dialog dropdown.look-in > popover listview > row > image {
+  min-width: 0;
+  -gtk-icon-size: 0;
+}
+.open-dialog button.tool, .open-dialog button.place {
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background-color: transparent;
+  background-image: none;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: auto;
+  background-origin: border-box;
+  background-clip: border-box;
+}
+.open-dialog button.tool {
+  min-width: 17px;
+  min-height: 16px;
+  padding: 3px;
+}
+.open-dialog button.tool.wide {
+  min-width: 24px;
+}
+/* Pressed, or the one shown, what's on it is a pixel further right. */
+.open-dialog button.tool:active image, .open-dialog button.tool.open image,
+.open-dialog button.place:active > box, .open-dialog button.place.here > box {
+  transform: translateX(1px);
+}
+.open-dialog button.tool:active widget, .open-dialog button.tool.open widget {
+  transform: translate(1px, 1px);
+}
+.open-dialog button.tool image:disabled {
+  opacity: 1;
+  filter: none;
+}
+.open-dialog button.place {
+  padding: 7px 5px 0 4px;
+}
+.open-dialog .places {
+  background: #F9F8F3;
+}
+
 /* Open With (open_with.rs): its list's edge, its group box's blue label, and its link. */
 .open-with .programs {
   padding: 1px;

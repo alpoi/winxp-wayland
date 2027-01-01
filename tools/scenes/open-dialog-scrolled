@@ -1,0 +1,7 @@
+# A folder gone into by its name, which stays, selected, and more in it than fits.
+include open-dialog-many
+both move 790 30
+sleep 0.3
+diff look-in 109 184 240 22
+diff list 109 213 450 283
+diff names 110 500 342 56

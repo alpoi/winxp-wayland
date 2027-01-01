@@ -1,0 +1,9 @@
+# Look in's list. The drives and My Network Places are each system's own.
+include open-dialog-documents
+both click 360 195
+sleep 0.7
+both move 790 30
+sleep 0.3
+diff top 109 184 261 86
+undo both key esc
+undo sleep 0.4

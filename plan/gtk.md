@@ -27,6 +27,8 @@ Hold a button with `down` on both VMs.
 - **fix** With a drop-down list open, XP's box shows the row the keys are on, which has a dotted focus rectangle; ours shows the choice until Enter, and has no rectangle (scene `shortcut-properties-run`).
 - **fix** With the list closed, the arrows, Home, End and letters choose in XP, and Enter presses the default button. Ours opens the list, but in a shortcut's Run (`dialogs::combo_keys`).
 - **check** A drop-down list long enough to scroll.
+- **fix** A drop-down list that doesn't fit above the taskbar opens upwards, as labwc keeps popups in the work area; XP's goes over the taskbar (scene `open-dialog-types`).
+- **fix** What's behind shows through GTK's own file dialog, which other programs open from the desktop portal: its bars and side pane have no background, with their text white.
 - **check** Lists, and every widget not in the scenes above.
 - **check** Notebooks: tabs other than on top, more than two tabs (which XP draws narrower: seen only on the last), disabled tabs, and keyboard focus on a tab.
 

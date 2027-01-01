@@ -90,7 +90,7 @@ windows [HWND]            # visible top-level windows, front to back, or HWND's 
                           # and a control's state: [text "..." selected FROM-TO] [choice N] [hotkey MODIFIERS:KEY] [ticked]
                           # [disabled] [default] [focus]
 at X Y                    # the window at a pixel and its ancestors
-items HWND                # what's inside a toolbar, list view, tree view, list box, tab control or popup menu: index, X,Y WxH, state, "text"
+items HWND                # what's inside a toolbar, list view, tree view, list box (or a combo box's list), tab control or popup menu: index, X,Y WxH, state, "text"
 metrics                   # GetSystemMetrics
 params                    # non-client metrics and fonts, work area, menu and effect settings
 colors                    # system colors

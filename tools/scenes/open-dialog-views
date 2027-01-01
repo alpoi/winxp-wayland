@@ -1,0 +1,10 @@
+# The View Menu: ours has only List yet.
+include open-dialog-documents
+both click 474 195
+sleep 0.7
+both move 790 30
+sleep 0.3
+diff button 451 184 30 22
+diff menu 451 206 97 91
+undo both key esc
+undo sleep 0.4

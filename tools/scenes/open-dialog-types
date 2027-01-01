@@ -1,0 +1,8 @@
+include open-dialog-open
+both click 441 544
+sleep 0.6
+both move 790 30
+sleep 0.3
+diff list 205 533 246 50
+undo both key esc
+undo sleep 0.4

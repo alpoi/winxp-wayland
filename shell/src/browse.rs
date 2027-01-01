@@ -347,7 +347,7 @@ pub enum Location {
 }
 
 /// The size grip: three diagonals of dots in the corner, which the window is sized by.
-fn grip(window: &gtk::ApplicationWindow) -> gtk::DrawingArea {
+pub fn grip(window: &gtk::ApplicationWindow) -> gtk::DrawingArea {
     let grip = gtk::DrawingArea::builder()
         .content_width(17)
         .content_height(17)
@@ -420,14 +420,17 @@ fn is_empty(dir: &gio::File, folders: bool) -> bool {
         })
 }
 
-fn is_plain_folder(icon: &gio::Icon) -> bool {
-    icon.downcast_ref::<gio::ThemedIcon>()
-        .is_some_and(|icon| icon.names().first().is_some_and(|name| name == "folder"))
+/// Whether an icon is a folder's without one of its own: GIO names its type first.
+pub fn is_plain_folder(icon: &gio::Icon) -> bool {
+    icon.downcast_ref::<gio::ThemedIcon>().is_some_and(|icon| {
+        let names = icon.names();
+        (names.first()).is_some_and(|name| name == "folder" || name == "inode-directory")
+    })
 }
 
 /// My Computer's drives and folders: the file system, what's mounted for the user, then the
 /// shared documents and the user's.
-fn computer() -> Vec<Listed> {
+pub fn computer() -> Vec<Listed> {
     let place = |name: String, icon: gio::Icon, file: gio::File| Listed {
         name,
         icon,
@@ -627,59 +630,26 @@ impl Browse {
 
     /// The box over a new folder's name.
     fn connect_entry(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.entry
-            .delegate()
-            .expect("an entry's text")
-            .connect_insert_text(move |text, typed, at| {
-                let Some(browse) = weak.upgrade() else {
-                    return;
-                };
-                // XP leaves refused characters out of what's typed or pasted, and says so.
-                if typed.contains(desktop::REFUSED) {
-                    text.stop_signal_emission_by_name("insert-text");
-                    text.insert_text(&typed.replace(desktop::REFUSED, ""), at);
-                    let entry = &browse.entry;
-                    let x = entry.margin_start() + entry.width_request() / 2;
-                    let y = entry.margin_top() + ROW;
-                    let (why, time) = (desktop::REFUSED_WHY, desktop::REFUSED_TIME);
-                    browse.balloon.show(why, (x, y), time);
+        let place = Rc::downgrade(self);
+        let end = Rc::downgrade(self);
+        connect_name(
+            &self.entry,
+            &self.balloon,
+            move || {
+                if let Some(browse) = place.upgrade() {
+                    browse.place_entry();
                 }
-            });
-        let weak = Rc::downgrade(self);
-        self.entry.connect_changed(move |_| {
-            if let Some(browse) = weak.upgrade() {
-                browse.balloon.hide();
-                browse.place_entry();
-            }
-        });
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| {
-            let commit = match key {
-                gdk::Key::Return | gdk::Key::KP_Enter => true,
-                gdk::Key::Escape => false,
-                _ => return glib::Propagation::Proceed,
-            };
-            if let Some(browse) = weak.upgrade() {
-                browse.end_edit(commit);
-                if browse.edit.borrow().is_none() {
-                    browse.named.set(true);
-                    browse.area.grab_focus();
+            },
+            move |commit, by_key| {
+                if let Some(browse) = end.upgrade() {
+                    browse.end_edit(commit);
+                    if by_key && browse.edit.borrow().is_none() {
+                        browse.named.set(true);
+                        browse.area.grab_focus();
+                    }
                 }
-            }
-            glib::Propagation::Stop
-        });
-        self.entry.add_controller(keys);
-        let focus = gtk::EventControllerFocus::new();
-        let weak = Rc::downgrade(self);
-        focus.connect_leave(move |_| {
-            if let Some(browse) = weak.upgrade() {
-                browse.end_edit(true);
-            }
-        });
-        self.entry.add_controller(focus);
+            },
+        );
     }
 
     /// The desktop, open: My Documents, My Computer, then what's on it.
@@ -1356,24 +1326,74 @@ impl Browse {
     }
 }
 
+/// Have `entry` edit a name in a list, as XP's: `changed` as it's typed, and `ended` with whether
+/// to keep it, and whether a key ended it or the focus leaving.
+pub fn connect_name(
+    entry: &gtk::Entry,
+    balloon: &Rc<Balloon>,
+    changed: impl Fn() + 'static,
+    ended: impl Fn(bool, bool) + 'static,
+) {
+    let (weak, tip) = (entry.downgrade(), balloon.clone());
+    entry
+        .delegate()
+        .expect("an entry's text")
+        .connect_insert_text(move |text, typed, at| {
+            // XP leaves refused characters out of what's typed or pasted, and says so.
+            if let Some(entry) = weak.upgrade()
+                && typed.contains(desktop::REFUSED)
+            {
+                text.stop_signal_emission_by_name("insert-text");
+                text.insert_text(&typed.replace(desktop::REFUSED, ""), at);
+                let x = entry.margin_start() + entry.width_request() / 2;
+                let y = entry.margin_top() + ROW;
+                tip.show(desktop::REFUSED_WHY, (x, y), desktop::REFUSED_TIME);
+            }
+        });
+    let tip = balloon.clone();
+    entry.connect_changed(move |_| {
+        tip.hide();
+        changed();
+    });
+    let ended = Rc::new(ended);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed({
+        let ended = ended.clone();
+        move |_, key, _, _| {
+            match key {
+                gdk::Key::Return | gdk::Key::KP_Enter => ended(true, true),
+                gdk::Key::Escape => ended(false, true),
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        }
+    });
+    entry.add_controller(keys);
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_leave(move |_| ended(true, false));
+    entry.add_controller(focus);
+}
+
 pub const COMMAND: gdk::ModifierType = gdk::ModifierType::CONTROL_MASK
     .union(gdk::ModifierType::ALT_MASK)
     .union(gdk::ModifierType::SUPER_MASK);
 
+/// What's in a folder, or as much of it as can be read.
+async fn list(dir: &gio::File) -> Vec<Listed> {
+    read(dir).await.unwrap_or_else(|e| {
+        log!("cannot read {}: {e}", dir.uri());
+        Vec::new()
+    })
+}
+
 /// What's in a folder, as the desktop shows files, read in parts so that a long one doesn't hold
 /// the shell up.
-async fn list(dir: &gio::File) -> Vec<Listed> {
+pub async fn read(dir: &gio::File) -> Result<Vec<Listed>, glib::Error> {
     let flags = gio::FileQueryInfoFlags::NONE;
     let entries = dir
         .enumerate_children_future(desktop::LISTED, flags, glib::Priority::DEFAULT)
-        .await;
-    let entries = match entries {
-        Ok(entries) => entries,
-        Err(e) => {
-            log!("cannot read {}: {e}", dir.uri());
-            return Vec::new();
-        }
-    };
+        .await?;
     let mut listed = Vec::new();
     loop {
         match entries
@@ -1392,7 +1412,7 @@ async fn list(dir: &gio::File) -> Vec<Listed> {
             }
         }
     }
-    listed
+    Ok(listed)
 }
 
 /// For `winxp-shell --tree`: the rows in `widget`, if it is the tree's, as `xp.sh probe items`

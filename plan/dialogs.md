@@ -1,8 +1,8 @@
-# Run, Turn Off and message boxes
+# Run, the Open dialog, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`, `message_box.rs`. Scenes: `run*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
+Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its List view, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
 
 ## Tasks
 
@@ -12,10 +12,17 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
-### open-dialog
+### open-dialog-views
 
-- **build** XP's Open dialog, as the Browse... of Run, Open With, Change Icon and Display Properties opens it: ours is GTK's, from the desktop portal.
-- **fix** Until then, what's behind shows through GTK's: its bars and side pane have no background, with their text white.
+- **build** The View Menu's Thumbnails, Tiles, Icons and Details, which are disabled now.
+- **fix** The View Menu is 1px wider than XP's, its text and bullet 1px further right (scene `open-dialog-views`).
+- **fix** Display Properties' Browse opens in Thumbnails, and My Recent Documents in Details, by date.
+
+### open-dialog-menus
+
+- **build** Right-clicking in the Open dialog's list, on a file and beside, and dragging from and to it.
+- **build** The names File name suggests as one is typed, and those in its list.
+- **build** Renaming in the list (F2, or clicking the selected name again) and Delete. Ours names only a new folder.
 
 ### turn-off-fade
 
@@ -36,6 +43,12 @@ Needs: `balloon-tips`
 - **Message boxes:** the icons' translucent edges, by 1 level, 2 at most where shell32 stretches them.
 - XP's first box opened by a key after Explorer starts lacks the focus rectangle on its button, though it underlines the access keys; the later ones have it, as all of ours (scenes `delete-for-good*`, played alone).
 - Yes's and No's corners in the boxes about one file, and the progress dialog's Cancel's, in one pixel column each: up to 59 levels on 35 pixels.
+- **The Open dialog:**
+  - XP opens the next one where the last was, until the program that opened them ends: ours opens at its first place, as a Wayland program can't know where its window is. Its size is kept.
+  - **Rounding, by 1 level:** the translucent edges of its buttons, tools, places and Look in's icons; 2 pixels of the View button's image by 13 and 19 levels.
+  - Glyphs (FreeType against GDI): 1 pixel in some of Look in's names, 4 in the places' labels.
+  - XP shows the caret after the selected text in File name and a new folder's, GTK none.
+  - Its scroll bar, by up to 5 levels, as the GTK theme's, whose arrows do nothing.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).
 - Turn Off's title's glyphs (FreeType against GDI): msgina asks for "Franklin Gothic" 14pt, which GDI gives as Arial 19px, as ours.

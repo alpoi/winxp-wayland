@@ -27,12 +27,16 @@ use crate::desktop::{self, themed};
 use crate::desktop_icon::{Rect, focus_rect};
 use crate::group_box::GroupBox;
 use crate::message_box::{self, Unknown};
+use crate::open_dialog::{self, Kind};
 use crate::shortcut_start::Start;
 use crate::{dialogs, file_types};
 
 const TITLE: &str = "Open With";
 /// Where a type's programs are looked up, by its extension: Microsoft's service for it is gone.
 const WEB: &str = "https://fileinfo.com/extension/";
+
+/// Where Browse... opens, as XP's in Program Files: the system's programs.
+const PROGRAM_FILES: &str = "/run/current-system/sw/share/applications";
 
 /// The list's rows, how much further in a heading's programs are, and in a row the icon, the label,
 /// its text, and how much wider the label is than that.
@@ -413,17 +417,19 @@ impl Dialog {
 
     /// Have a program picked that isn't in the list: a desktop entry or an executable file.
     fn browse(self: &Rc<Self>) {
-        let dialog = gtk::FileDialog::builder()
-            .title("Open With...")
-            .accept_label("Open")
-            .build();
+        let purpose = open_dialog::Purpose {
+            title: "Open With...",
+            kinds: &[("Programs", Kind::Programs), ("All Files", Kind::All)],
+            folder: PROGRAM_FILES.into(),
+            name: String::new(),
+            from: "with",
+        };
         let weak = Rc::downgrade(self);
-        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |file| {
-            let path = file.ok().and_then(|file| file.path());
-            let (Some(path), Some(this)) = (path, weak.upgrade()) else {
+        open_dialog::open(self.window.upcast_ref(), purpose, move |path| {
+            let Some(this) = weak.upgrade() else {
                 return;
             };
-            match file_types::program_at(&path) {
+            match file_types::program_at(path) {
                 Some(app) => this.list.add(app),
                 None => {
                     let path = path.to_string_lossy();

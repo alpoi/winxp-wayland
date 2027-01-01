@@ -102,6 +102,7 @@ fn widget(out: &mut String, frame: &Frame, w: &gtk::Widget, depth: usize, note: 
             .chain(crate::change_icon::tree_items(w, origin))
             .chain(crate::desktop_items::tree_items(w, origin))
             .chain(crate::display_properties::tree_items(w, origin))
+            .chain(crate::open_dialog::tree_items(w, origin))
             .chain(crate::open_with::tree_items(w, origin))
             .chain(crate::photo_lists::tree_items(w, origin))
         {

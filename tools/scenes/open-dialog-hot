@@ -1,0 +1,5 @@
+# A place and a tool with the pointer on them, before their tooltips.
+include open-dialog-documents
+both move 92 348
+sleep 0.35
+diff place 16 284 87 71

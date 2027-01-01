@@ -1,0 +1,12 @@
+# And to the places bar.
+include open-dialog-documents
+both click 360 195
+sleep 0.4
+both key esc
+sleep 0.3
+both key tab
+sleep 0.2
+both key tab
+both move 790 30
+sleep 0.3
+diff places 15 212 89 339

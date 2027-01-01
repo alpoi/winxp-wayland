@@ -2343,6 +2343,7 @@ pub fn shown(file: &gio::File, info: &gio::FileInfo) -> (String, gio::Icon, bool
 }
 
 /// How a file shows in Browse For Folder's tree (browse.rs): as its icon on the desktop.
+#[derive(Clone)]
 pub struct Listed {
     pub name: String,
     pub icon: gio::Icon,
@@ -2383,8 +2384,9 @@ pub fn themed(name: &str) -> gio::Icon {
     gio::ThemedIcon::new(name).upcast()
 }
 
-/// A file type's icon, in colour (without GIO's symbolic names), and where the icon theme has
-/// none of its names, XP's for a type it has no program for: `application-x-generic`.
+/// A file type's icon, in colour (without GIO's symbolic names), a home folder's as any other's,
+/// and where the icon theme has none of its names, XP's for a type it has no program for:
+/// `application-x-generic`.
 pub fn file_icon(icon: gio::Icon) -> gio::Icon {
     let Some(themed) = icon.downcast_ref::<gio::ThemedIcon>() else {
         return icon;
@@ -2394,6 +2396,7 @@ pub fn file_icon(icon: gio::Icon) -> gio::Icon {
         .iter()
         .map(|n| n.as_str())
         .filter(|n| !n.ends_with("-symbolic"))
+        .map(|n| if n == "user-home" { "folder" } else { n })
         .chain(["application-x-generic"])
         .collect();
     gio::ThemedIcon::from_names(&names).upcast()

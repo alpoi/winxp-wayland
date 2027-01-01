@@ -1,0 +1,11 @@
+# A name that isn't there.
+include open-dialog-documents
+both click 300 517
+both type nothere
+both key ret
+sleep 1
+both move 790 30
+sleep 0.3
+diff message 253 243 302 141
+undo both key esc
+undo sleep 0.4

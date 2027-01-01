@@ -1,0 +1,24 @@
+# Not a scene of its own: a folder of 99 folders, named in File name, which scrolls.
+xp key meta_l-r
+sleep 1.5
+xp type 'cmd /c md "%USERPROFILE%\My Documents\many" & cd /d "%USERPROFILE%\My Documents\many" & for /l %i in (1,1,99) do md f%i'
+xp key ret
+sleep 2
+vm run sh -c 'mkdir -p "$HOME/Documents/many" && cd "$HOME/Documents/many" && for i in $(seq 99); do mkdir -p f$i; done'
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5
+undo xp key meta_l-r
+undo sleep 1.5
+undo xp type 'cmd /c rd /s /q "%USERPROFILE%\My Documents\many"'
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'cd "$HOME/Documents" && rmdir many/f* many'
+include open-dialog-open
+both click 60 390
+sleep 1
+both click 300 517
+both type many
+both key ret
+sleep 1

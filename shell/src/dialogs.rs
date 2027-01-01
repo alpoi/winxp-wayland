@@ -8,6 +8,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+use crate::open_dialog::{self, Kind};
 use crate::{launch_uri, message_box, spawn};
 
 /// A check box (or radio button, once in a group), with an access key in its label. GTK stretches
@@ -139,15 +140,20 @@ fn run_dialog_with(app: &gtk::Application, keyboard: bool, command: Option<&str>
         let window = window.downgrade();
         let entry = entry.downgrade();
         move |_| {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
             let entry = entry.clone();
-            let dialog = gtk::FileDialog::builder()
-                .title("Browse")
-                .accept_label("Open")
-                .build();
-            let parent = window.upgrade();
-            dialog.open(parent.as_ref(), gio::Cancellable::NONE, move |file| {
-                if let (Ok(file), Some(entry)) = (file, entry.upgrade()) {
-                    browsed(&entry, &file);
+            let purpose = open_dialog::Purpose {
+                title: "Browse",
+                kinds: &[("Programs", Kind::Executables), ("All Files", Kind::All)],
+                folder: glib::home_dir(),
+                name: String::new(),
+                from: "run",
+            };
+            open_dialog::open(window.upcast_ref(), purpose, move |path| {
+                if let Some(entry) = entry.upgrade() {
+                    browsed(&entry, path);
                 }
             });
         }
@@ -162,10 +168,7 @@ fn run_dialog_with(app: &gtk::Application, keyboard: bool, command: Option<&str>
 
 /// Fill the Run dialog's entry with the file chosen with Browse. XP quotes a path with spaces,
 /// so it runs as one program.
-fn browsed(entry: &gtk::Entry, file: &gio::File) {
-    let Some(path) = file.path() else {
-        return;
-    };
+fn browsed(entry: &gtk::Entry, path: &std::path::Path) {
     let path = path.to_string_lossy();
     if path.contains(' ') {
         entry.set_text(&format!("\"{path}\""));
@@ -459,6 +462,35 @@ pub fn enter_presses(choice: &gtk::CheckButton, button: &gtk::Button) {
         _ => glib::Propagation::Proceed,
     });
     choice.add_controller(keys);
+}
+
+/// Have a row of buttons be one stop for Tab, as a tool bar's, and the arrows move in it.
+pub fn one_stop(buttons: &[gtk::Button]) {
+    let all: Rc<[glib::WeakRef<gtk::Button>]> = buttons.iter().map(|b| b.downgrade()).collect();
+    for (i, button) in buttons.iter().enumerate() {
+        button.set_focusable(i == 0);
+        button.set_focus_on_click(false);
+        let all = all.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            use gdk::Key;
+            let enabled = |i: &usize| all[*i].upgrade().is_some_and(|b| b.is_sensitive());
+            let to = match key {
+                Key::Left | Key::Up => (0..i).rev().find(enabled),
+                Key::Right | Key::Down => (i + 1..all.len()).find(enabled),
+                _ => return glib::Propagation::Proceed,
+            };
+            if let Some(to) = to.and_then(|to| all[to].upgrade()) {
+                to.set_focusable(true);
+                to.grab_focus();
+                if let Some(from) = all[i].upgrade() {
+                    from.set_focusable(false);
+                }
+            }
+            glib::Propagation::Stop
+        });
+        button.add_controller(keys);
+    }
 }
 
 /// Have a combo box whose list is closed take keys as XP's does, where GTK's opens it: the arrows,

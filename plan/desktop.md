@@ -100,12 +100,12 @@ Needs: display-appearance
 
 ### desktop-file-types
 
-- **ask** File names keep their extensions; XP hides known types', in Mail Recipient's message too. Hide them as XP?
+- **ask** File names keep their extensions; XP hides known types', in Mail Recipient's message and the Open dialog too. Hide them as XP?
 - **fix** New lists `~/Templates`' files (the session makes the folder with `xdg-user-dirs-update`), by name, without their extensions; XP lists its registry's `ShellNew` types (Briefcase, Bitmap Image, Wordpad Document, Rich Text Document, Text Document, Wave Sound, Compressed (zipped) Folder) in its own order. The icons are XP's already.
 - **fix** Arrange Icons By's Type sorts by shared-mime-info's type names, and Properties shows them, not XP's (a BMP file: XP's "Bitmap Image" first, ours "Windows BMP image" last).
 - **fix** Text, audio and video types XP doesn't register (Markdown, Ogg, MKV ...) take XP's text file's or Media Player's icon, where XP shows its unknown file's. Those it registers are checked: text, HTML, XML, CSS, JavaScript, batch, registry, Word and RTF, BMP, JPEG, GIF, PNG, TIFF, ZIP, CAB, audio and video.
 - **fix** A type given a program with Open With's "Always use the selected program" keeps its icon; XP's gets the program's small icon on a blank page.
-- **fix** A program whose only icon is an SVG file (foot) has none on the desktop, in its shortcut's Properties or in Change Icon: gdk-pixbuf, which loads them there, has no SVG loader in the package (librsvg's). GTK's own images show them.
+- **fix** A program whose only icon is an SVG file (foot) has none on the desktop, in the Open dialog, in its shortcut's Properties or in Change Icon: gdk-pixbuf, which loads them there, has no SVG loader in the package (librsvg's). GTK's own images show them.
 - **fix** A `.dll`'s icon is a program's, on the desktop and in Caution (scene `open-with-caution`); XP's is a page with gears.
 - **fix** Enter on Open With's check box should press OK, as in XP: GTK's checks it (`dialogs::enter_presses` makes up for it in Run As and Send Pictures via E-Mail).
 - **check** The menu of a program's own file, XP's `.exe` (ours: any other file's, without Run as and Pin to Start menu).

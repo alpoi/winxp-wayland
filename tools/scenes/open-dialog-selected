@@ -1,0 +1,8 @@
+# A folder clicked, which leaves File name empty.
+include open-dialog-documents
+both click 160 240
+sleep 0.3
+both move 790 30
+sleep 0.3
+diff list 127 213 432 283
+diff names 110 500 342 56

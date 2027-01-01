@@ -1,0 +1,14 @@
+# Not a scene of its own: the Open dialog, from Run's Browse. XP keeps its place and size until its
+# Explorer ends: leave them as they were.
+both move 400 300
+both key meta_l-r
+sleep 2
+both type notepad
+sleep 0.5
+both click 298 534
+sleep 1.5
+both move 790 30
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5

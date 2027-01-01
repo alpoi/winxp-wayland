@@ -18,10 +18,11 @@ use std::rc::{Rc, Weak};
 
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
-use gtk::{cairo, gdk, gio, glib};
+use gtk::{cairo, gdk, glib};
 
 use crate::browse::{COMMAND, HIGHLIGHT, WHITE, set_color};
 use crate::desktop_icon::ICON_SIZE;
+use crate::open_dialog::{self, Kind};
 use crate::own_icons::{self, Picked};
 use crate::{dialogs, icon_file, message_box};
 
@@ -417,34 +418,35 @@ impl ChangeIcon {
 
     /// Have the file chosen in a dialog.
     fn browse(self: &Rc<Self>) {
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        for (name, suffixes) in [
-            ("Icon Files", &["ico", "icl", "exe", "dll"][..]),
-            ("Programs", &["exe"]),
-            ("Libraries", &["dll"]),
-            ("Icons", &["ico"]),
-            ("Pictures", &["png", "svg"]),
-            ("All Files", &[]),
-        ] {
-            let filter = gtk::FileFilter::new();
-            filter.set_name(Some(name));
-            for suffix in suffixes {
-                filter.add_suffix(suffix);
-            }
-            if suffixes.is_empty() {
-                filter.add_pattern("*");
-            }
-            filters.append(&filter);
-        }
-        let dialog = gtk::FileDialog::builder()
-            .title(TITLE)
-            .accept_label("Open")
-            .filters(&filters)
-            .build();
+        // XP opens it where the file is, and names it.
+        let file = resolve(&self.entry.text());
+        let at = file.parent().map(Path::to_owned);
+        let name = file.file_name().unwrap_or_default();
+        let owner = self.window.transient_for();
+        let from_items = owner.is_some_and(|owner| owner.has_css_class("desktop-items"));
+        let purpose = open_dialog::Purpose {
+            title: TITLE,
+            kinds: &[
+                (
+                    "Icon Files",
+                    Kind::Suffixes(&["ico", "icl", "exe", "dll", "png", "svg"]),
+                ),
+                ("Programs", Kind::Suffixes(&["exe"])),
+                ("Libraries", Kind::Suffixes(&["dll"])),
+                ("Icons", Kind::Suffixes(&["ico"])),
+                ("All Files", Kind::All),
+            ],
+            folder: at.unwrap_or_else(glib::home_dir),
+            name: name.to_string_lossy().into_owned(),
+            from: if from_items {
+                "icon-from-items"
+            } else {
+                "icon"
+            },
+        };
         let weak = Rc::downgrade(self);
-        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |file| {
-            let path = file.ok().and_then(|file| file.path());
-            if let (Some(path), Some(dialog)) = (path, weak.upgrade()) {
+        open_dialog::open(self.window.upcast_ref(), purpose, move |path| {
+            if let Some(dialog) = weak.upgrade() {
                 dialog.entry.set_text(&path.to_string_lossy());
                 dialog.read_new();
             }

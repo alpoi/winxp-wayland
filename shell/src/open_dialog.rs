@@ -1,0 +1,1741 @@
+//! XP's Open dialog (comdlg32's GetOpenFileName), as the Browse... buttons of Run, Open With,
+//! Change Icon and Display Properties open it, with its List view. Laid out as XP's, which grows
+//! from its grip or edges and keeps its size until the program that opened it ends, here the
+//! shell (`xp.sh probe windows`, scenes `open-dialog*`).
+//!
+//! As seen in XP:
+//!
+//! - The list runs down, then across, in columns as wide as its widest name, and has room for its
+//!   scroll bar whether it shows or not. It scrolls by whole columns.
+//! - Selecting a file puts its name in File name; selecting a folder leaves what's there. Open and
+//!   Enter take whichever was touched last: what's selected, or the name.
+//! - A name may be a path, or a pattern, which then chooses the files that show in place of Files
+//!   of type's, in other folders too until another type is picked.
+//! - Going elsewhere keeps the name, except that a folder's path typed there is selected.
+//! - Look in lists the desktop's places and My Computer's, and the folders down to the one shown.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::time::Instant;
+
+use gdk4_wayland::prelude::*;
+use gtk::gdk_pixbuf::{Colorspace, Pixbuf};
+use gtk::prelude::*;
+use gtk::{cairo, gdk, gio, glib};
+
+use crate::balloon::Balloon;
+use crate::browse::{self, COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, set_color};
+use crate::desktop::{self, Listed, themed};
+use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
+use crate::popup_menu::{self, Entry, Item};
+use crate::tiled::Tiled;
+use crate::{dialogs, luna, message_box, notifications, own_icons, recent};
+
+/// Its client area, as it first opens, which is its smallest.
+const SIZE: (i32, i32) = (555, 385);
+/// An item's height, where its label is, and the label's text in that.
+const ROW: i32 = 17;
+const LABEL_X: i32 = 16;
+const TEXT: (i32, i32) = (2, 2);
+/// How much wider than its text a label is, a column, and the box to edit a name.
+const AROUND_TEXT: i32 = 4;
+const AROUND_COLUMN: i32 = 28;
+const AROUND_EDIT: i32 = 20;
+/// The narrowest column.
+const COLUMN: i32 = 96;
+/// Where that box is, from the label.
+const EDIT_LEFT: i32 = 2;
+/// How much further in each level of Look in's list is.
+const INDENT: i32 = 10;
+const BAR: i32 = 17;
+
+/// What a type of files takes.
+#[derive(Clone, Copy)]
+pub enum Kind {
+    All,
+    /// By the ends of their names, in lower case.
+    Suffixes(&'static [&'static str]),
+    /// Files that can be run.
+    Executables,
+    /// Those, and programs' desktop entries.
+    Programs,
+}
+
+impl Kind {
+    fn takes(self, path: &Path) -> bool {
+        let extension = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        match self {
+            Kind::All => true,
+            Kind::Suffixes(suffixes) => suffixes.contains(&extension.as_str()),
+            Kind::Executables => dialogs::is_executable_file(path),
+            Kind::Programs => extension == "desktop" || dialogs::is_executable_file(path),
+        }
+    }
+}
+
+/// What it's opened for.
+pub struct Purpose {
+    pub title: &'static str,
+    /// Files of type's, the first chosen.
+    pub kinds: &'static [(&'static str, Kind)],
+    /// The folder it opens in.
+    pub folder: PathBuf,
+    /// What File name has at first.
+    pub name: String,
+    /// The end of the window's ID, which labwc places it by (compositor/labwc/rc.xml).
+    pub from: &'static str,
+}
+
+/// What it can show.
+#[derive(Clone)]
+enum Place {
+    Recent,
+    Desktop,
+    Documents,
+    Computer,
+    Network,
+    Folder(gio::File),
+}
+
+impl Place {
+    /// The place a folder is, My Documents and the desktop by their own names.
+    fn of(dir: &gio::File) -> Place {
+        if dir.equal(&desktop::documents_dir()) {
+            Place::Documents
+        } else if dir.equal(&desktop::desktop_dir()) {
+            Place::Desktop
+        } else {
+            Place::Folder(dir.clone())
+        }
+    }
+
+    fn dir(&self) -> Option<gio::File> {
+        match self {
+            Place::Desktop => Some(desktop::desktop_dir()),
+            Place::Documents => Some(desktop::documents_dir()),
+            Place::Network => Some(gio::File::for_uri(desktop::NETWORK)),
+            Place::Folder(dir) => Some(dir.clone()),
+            Place::Recent | Place::Computer => None,
+        }
+    }
+
+    fn is(&self, other: &Place) -> bool {
+        match (self, other) {
+            (Place::Folder(a), Place::Folder(b)) => a.equal(b),
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+
+    /// Where Up One Level goes. `drives` are My Computer's.
+    fn up(&self, drives: &[Listed]) -> Option<Place> {
+        match self {
+            Place::Recent | Place::Desktop => None,
+            Place::Documents | Place::Computer | Place::Network => Some(Place::Desktop),
+            Place::Folder(dir) if drives.iter().any(|drive| drive.file.equal(dir)) => {
+                Some(Place::Computer)
+            }
+            Place::Folder(dir) => Some(dir.parent().map_or(Place::Computer, |up| Place::of(&up))),
+        }
+    }
+
+    fn name(&self) -> String {
+        match self {
+            Place::Recent => "My Recent Documents".into(),
+            Place::Desktop => "Desktop".into(),
+            Place::Documents => own_names::name(MY_DOCUMENTS),
+            Place::Computer => own_names::name(MY_COMPUTER),
+            Place::Network => own_names::name(MY_NETWORK_PLACES),
+            Place::Folder(dir) => dir
+                .basename()
+                .map(|name| glib::filename_display_name(name).into())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn icon(&self) -> gio::Icon {
+        match self {
+            Place::Recent => themed("document-open-recent"),
+            Place::Desktop => themed("user-desktop"),
+            Place::Documents => own_icons::icon("folder-documents"),
+            Place::Computer => own_icons::icon("computer"),
+            Place::Network => own_icons::icon("network-workgroup"),
+            Place::Folder(dir) => dir
+                .query_info(
+                    "standard::icon",
+                    gio::FileQueryInfoFlags::NONE,
+                    gio::Cancellable::NONE,
+                )
+                .ok()
+                .and_then(|info| info.icon())
+                .map_or_else(|| themed("folder"), desktop::file_icon),
+        }
+    }
+}
+
+/// The places bar's, and what their tooltips say.
+const PLACES: [(Place, &str); 5] = [
+    (Place::Recent, "Shows recently opened files and folders."),
+    (
+        Place::Desktop,
+        "Shows the files, folders, program shortcuts, and other items on the desktop.",
+    ),
+    (
+        Place::Documents,
+        "Contains letters, reports, and other documents and files.",
+    ),
+    (
+        Place::Computer,
+        "Shows the disk drives and hardware connected to this computer.",
+    ),
+    (
+        Place::Network,
+        "Shows shortcuts to Web sites, network computers, and FTP sites.",
+    ),
+];
+
+/// A row of Look in's list.
+#[derive(Clone)]
+struct Level {
+    place: Place,
+    name: String,
+    icon: gio::Icon,
+    depth: i32,
+}
+
+/// Look in's list while `here` shows, and which row that is.
+fn levels(here: &Place, drives: &[Listed]) -> (Vec<Level>, usize) {
+    let level = |place: Place, depth| Level {
+        name: place.name(),
+        icon: place.icon(),
+        place,
+        depth,
+    };
+    let mut levels = vec![
+        level(Place::Recent, 0),
+        level(Place::Desktop, 0),
+        level(Place::Documents, 1),
+        level(Place::Computer, 1),
+    ];
+    levels.extend(drives.iter().map(|drive| Level {
+        place: Place::of(&drive.file),
+        name: drive.name.clone(),
+        icon: drive.icon.clone(),
+        depth: 2,
+    }));
+    levels.push(level(Place::Network, 1));
+
+    // The folders from `here` up to one that's there.
+    let mut down = Vec::new();
+    let mut at = here.clone();
+    let mut row = loop {
+        if let Some(row) = levels.iter().position(|level| level.place.is(&at)) {
+            break row;
+        }
+        let up = at.up(drives).unwrap_or(Place::Desktop);
+        down.push(at);
+        at = up;
+    };
+    // XP has the desktop's own folders after its places.
+    let mut depth = levels[row].depth;
+    if matches!(at, Place::Desktop) && !down.is_empty() {
+        row = levels.len() - 1;
+    }
+    for place in down.into_iter().rev() {
+        (row, depth) = (row + 1, depth + 1);
+        levels.insert(row, level(place, depth));
+    }
+    // An open folder is the one shown.
+    if browse::is_plain_folder(&levels[row].icon) {
+        levels[row].icon = gio::ThemedIcon::from_names(&["folder-open", "folder"]).upcast();
+    }
+    (levels, row)
+}
+
+/// What a typed name asks for.
+#[derive(Debug, PartialEq)]
+enum Typed {
+    /// A pattern, and the folder before it.
+    Pattern(Option<PathBuf>, String),
+    Path(PathBuf),
+}
+
+/// What `text` names, from the folder `here`.
+fn typed(text: &str, here: &Path, home: &Path) -> Typed {
+    let text = text.trim();
+    let text = text
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .unwrap_or(text);
+    let path = |text: &str| match text.strip_prefix('~') {
+        Some("") => home.to_owned(),
+        Some(rest) if rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
+        _ => here.join(text),
+    };
+    let name = text.rfind('/').map_or(0, |slash| slash + 1);
+    let (dir, name) = text.split_at(name);
+    if name.contains(['*', '?']) {
+        let dir = Some(dir).filter(|dir| !dir.is_empty()).map(path);
+        return Typed::Pattern(dir, name.to_owned());
+    }
+    Typed::Path(path(text))
+}
+
+/// Whether a name fits a pattern of * and ?, whatever its case.
+fn fits(pattern: &str, name: &str) -> bool {
+    let (pattern, name) = (pattern.to_lowercase(), name.to_lowercase());
+    let (pattern, name): (Vec<char>, Vec<char>) =
+        (pattern.chars().collect(), name.chars().collect());
+    // The last * passed, and how much of the name it holds.
+    let (mut p, mut n, mut star) = (0, 0, None);
+    while n < name.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                star = Some((p, n));
+                p += 1;
+            }
+            Some(&c) if c == '?' || c == name[n] => (p, n) = (p + 1, n + 1),
+            _ => {
+                let Some((at, held)) = star else {
+                    return false;
+                };
+                star = Some((at, held + 1));
+                (p, n) = (at + 1, held + 1);
+            }
+        }
+    }
+    pattern[p..].iter().all(|&c| c == '*')
+}
+
+/// How many rows a column has in a view this high, without a scroll bar.
+fn rows_in(height: i32) -> usize {
+    ((height - BAR) / ROW).max(1) as usize
+}
+
+struct Dialog {
+    title: &'static str,
+    kinds: &'static [(&'static str, Kind)],
+    window: gtk::ApplicationWindow,
+    look_in: gtk::DropDown,
+    /// Whether Look in is being filled, not chosen from.
+    filling: Cell<bool>,
+    levels: RefCell<Vec<Level>>,
+    /// Back, Up One Level, Create New Folder and the View Menu.
+    tools: [gtk::Button; 4],
+    places: Vec<gtk::Button>,
+    area: gtk::DrawingArea,
+    /// In columns.
+    across: gtk::Adjustment,
+    /// The box over a new folder's name, and which item it's over.
+    name_box: gtk::Entry,
+    balloon: Rc<Balloon>,
+    editing: Cell<Option<usize>>,
+    /// While a message box says why a name can't be.
+    refused: Cell<bool>,
+    entry: gtk::Entry,
+    types: gtk::DropDown,
+    open: gtk::Button,
+    cancel: gtk::Button,
+    here: RefCell<Place>,
+    back: RefCell<Vec<Place>>,
+    /// Counts what's been gone to: a folder read too late isn't shown.
+    going: Cell<u32>,
+    /// All that's in it, and those that show, by their place there.
+    listed: RefCell<Vec<Listed>>,
+    items: RefCell<Vec<usize>>,
+    pattern: RefCell<Option<String>>,
+    column: Cell<i32>,
+    selected: Cell<Option<usize>>,
+    focused: Cell<usize>,
+    /// Whether what's selected was touched after the name.
+    picked: Cell<bool>,
+    /// Whether the focus shows: XP shows it from the first key on.
+    cues: Cell<bool>,
+    search: RefCell<(String, Option<Instant>)>,
+    icons: RefCell<HashMap<String, Option<Pixbuf>>>,
+    chosen: Box<dyn Fn(&Path)>,
+}
+
+thread_local! {
+    static OPEN: RefCell<Weak<Dialog>> = const { RefCell::new(Weak::new()) };
+    /// The size it was left at.
+    static KEPT: Cell<(i32, i32)> = const { Cell::new(SIZE) };
+}
+
+/// Open it for `owner`. `chosen` gets the path of the file that's chosen.
+pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'static) {
+    let (width, height) = KEPT.get();
+    let window = gtk::ApplicationWindow::builder()
+        .title(purpose.title)
+        .default_width(width)
+        .default_height(height)
+        .build();
+    window.add_css_class("open-dialog");
+    window.set_application(owner.application().as_ref());
+    dialogs::keep_access_keys(&window, message_box::by_keyboard());
+    dialogs::keep_focus(&window, message_box::by_keyboard());
+    message_box::follow_input(&window);
+
+    let label = |text: &str, target: &gtk::Widget, width: i32| {
+        gtk::Label::builder()
+            .label(text)
+            .use_underline(true)
+            .mnemonic_widget(target)
+            .width_request(width)
+            .xalign(0.0)
+            .valign(gtk::Align::Start)
+            .margin_top(5)
+            .build()
+    };
+    let line = |margin_top: i32| {
+        gtk::Box::builder()
+            .margin_top(margin_top)
+            .margin_end(6)
+            .build()
+    };
+
+    let look_in = gtk::DropDown::builder()
+        .css_classes(["look-in"])
+        .hexpand(true)
+        .valign(gtk::Align::Start)
+        .height_request(22)
+        .build();
+    notifications::without_scroll_bar(&look_in);
+    dialogs::combo_keys(&look_in);
+    let look_in_label = label("Look _in:", look_in.upcast_ref(), 86);
+    look_in_label.set_xalign(1.0);
+    look_in_label.set_margin_top(4);
+    look_in_label.set_margin_start(6);
+    look_in_label.set_margin_end(7);
+    let tools = [
+        tool("back", "go-previous", "Go To Last Folder Visited"),
+        tool("up", "go-up", "Up One Level"),
+        tool("new-folder", "folder-new", "Create New Folder"),
+        tool("views", "view-list", "View Menu"),
+    ];
+    let bar = gtk::Box::builder()
+        .margin_start(12)
+        .margin_end(78)
+        .valign(gtk::Align::Start)
+        .build();
+    for button in &tools {
+        bar.append(button);
+    }
+    dialogs::one_stop(&tools);
+    let top = line(7);
+    for widget in [
+        look_in_label.upcast_ref::<gtk::Widget>(),
+        look_in.upcast_ref(),
+        bar.upcast_ref(),
+    ] {
+        top.append(widget);
+    }
+
+    let (places_bar, places) = places_bar();
+
+    let area = gtk::DrawingArea::builder()
+        .focusable(true)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    let name_box = gtk::Entry::builder()
+        .css_classes(["name"])
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .width_chars(0)
+        .max_width_chars(0)
+        .visible(false)
+        .build();
+    let view = gtk::Overlay::builder()
+        .child(&area)
+        .overflow(gtk::Overflow::Hidden)
+        .build();
+    view.add_overlay(&name_box);
+    let across = gtk::Adjustment::new(0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    let scroll_bar = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(&across));
+    scroll_bar.set_visible(false);
+    // Only when there's more than fits.
+    across.connect_changed({
+        let scroll_bar = scroll_bar.downgrade();
+        move |across| {
+            if let Some(scroll_bar) = scroll_bar.upgrade() {
+                scroll_bar.set_visible(across.upper() > across.page_size());
+            }
+        }
+    });
+    let list = gtk::Box::builder()
+        .css_classes(["files"])
+        .orientation(gtk::Orientation::Vertical)
+        .margin_end(6)
+        .build();
+    list.append(&view);
+    list.append(&scroll_bar);
+
+    let entry = gtk::Entry::builder()
+        .css_classes(["combo"])
+        .hexpand(true)
+        .width_chars(1)
+        .activates_default(true)
+        .build();
+    let drop = gtk::Button::builder()
+        .css_classes(["combo"])
+        .focusable(false)
+        .build();
+    let combo = gtk::Box::builder()
+        .css_name("combobox")
+        .hexpand(true)
+        .valign(gtk::Align::Start)
+        .height_request(22)
+        .build();
+    combo.append(&entry);
+    combo.append(&drop);
+    let names: Vec<&str> = purpose.kinds.iter().map(|(name, _)| *name).collect();
+    let types = gtk::DropDown::from_strings(&names);
+    types.set_hexpand(true);
+    types.set_valign(gtk::Align::Start);
+    types.set_margin_top(2);
+    types.set_size_request(-1, 21);
+    notifications::without_scroll_bar(&types);
+    dialogs::combo_keys(&types);
+    let button = |label: &str| {
+        let button = gtk::Button::with_mnemonic(label);
+        button.set_size_request(75, 23);
+        button.set_margin_start(33);
+        button
+    };
+    let (open, cancel) = (button("_Open"), button("Cancel"));
+    let named = line(9);
+    let typed = line(3);
+    for (line, text, widget, button) in [
+        (
+            &named,
+            "File _name:",
+            combo.upcast_ref::<gtk::Widget>(),
+            &open,
+        ),
+        (&typed, "Files of _type:", types.upcast_ref(), &cancel),
+    ] {
+        let target = if line == &named {
+            entry.upcast_ref()
+        } else {
+            widget
+        };
+        let label = label(text, target, 94);
+        label.set_margin_start(2);
+        line.append(&label);
+        line.append(widget);
+        line.append(button);
+    }
+    typed.set_margin_bottom(8);
+
+    let right = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    right.append(&list);
+    right.append(&named);
+    right.append(&typed);
+    let under = gtk::Box::builder().margin_top(7).spacing(6).build();
+    under.append(&places_bar);
+    under.append(&right);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.set_size_request(SIZE.0, SIZE.1);
+    column.append(&top);
+    column.append(&under);
+    let content = gtk::Overlay::builder().child(&column).build();
+    content.add_overlay(&browse::grip(&window));
+    window.set_child(Some(&content));
+    window.set_default_widget(Some(&open));
+
+    let balloon = Balloon::new(&area, false, || {});
+    let dialog = Rc::new(Dialog {
+        title: purpose.title,
+        kinds: purpose.kinds,
+        window: window.clone(),
+        look_in,
+        filling: Cell::new(false),
+        levels: RefCell::default(),
+        tools,
+        places,
+        area,
+        across,
+        name_box,
+        balloon,
+        editing: Cell::new(None),
+        refused: Cell::new(false),
+        entry,
+        types,
+        open,
+        cancel,
+        here: RefCell::new(Place::Computer),
+        back: RefCell::default(),
+        going: Cell::new(0),
+        listed: RefCell::default(),
+        items: RefCell::default(),
+        pattern: RefCell::default(),
+        column: Cell::new(1),
+        selected: Cell::new(None),
+        focused: Cell::new(0),
+        picked: Cell::new(false),
+        cues: Cell::new(message_box::by_keyboard()),
+        search: RefCell::default(),
+        icons: RefCell::default(),
+        chosen: Box::new(chosen),
+    });
+    dialog.connect();
+    dialogs::close_on_escape(&window);
+    // The window holds it, until it closes.
+    window.connect_close_request({
+        let dialog = Cell::new(Some(dialog.clone()));
+        move |window| {
+            KEPT.set((window.width(), window.height()));
+            dialog.take();
+            glib::Propagation::Proceed
+        }
+    });
+    window.connect_unmap({
+        let owner = owner.downgrade();
+        move |_| {
+            if let Some(owner) = owner.upgrade() {
+                message_box::give_keyboard(&owner);
+            }
+        }
+    });
+    OPEN.with(|open| open.replace(Rc::downgrade(&dialog)));
+
+    let id = format!("winxp-file-open-{}", purpose.from);
+    glib::spawn_future_local(async move {
+        // XP has it filled when it shows.
+        let folder = Place::of(&gio::File::for_path(&purpose.folder));
+        if !dialog.show_place(folder).await {
+            dialog.show_place(Place::Documents).await;
+        }
+        dialog.entry.set_text(&purpose.name);
+        dialog.name_again();
+        dialog.window.present();
+        if let Some(toplevel) = dialog
+            .window
+            .surface()
+            .and_downcast::<gdk4_wayland::WaylandToplevel>()
+        {
+            toplevel.set_application_id(&id);
+        }
+    });
+    message_box::modal_to(window.upcast_ref(), owner);
+}
+
+/// A button of the tool bar, with shell32's image, or the theme's `icon`.
+fn tool(name: &str, icon: &str, tip: &str) -> gtk::Button {
+    let image = gtk::Image::builder()
+        .pixel_size(16)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .build();
+    let button = gtk::Button::builder()
+        .css_classes(["tool"])
+        .tooltip_text(tip)
+        .build();
+    match luna::open_tool(name) {
+        Some(normal) => {
+            let disabled = greyed(&normal).unwrap_or_else(|| normal.clone());
+            let show = move |button: &gtk::Button| {
+                let pixbuf = if button.is_sensitive() {
+                    &normal
+                } else {
+                    &disabled
+                };
+                let image = first_image(button.upcast_ref());
+                if let Some(image) = image {
+                    image.set_paintable(Some(&gdk::Texture::for_pixbuf(pixbuf)));
+                }
+            };
+            button.connect_sensitive_notify(show.clone());
+            button.connect_realize(show);
+        }
+        None => image.set_icon_name(Some(icon)),
+    }
+    if name == "views" {
+        button.add_css_class("wide");
+        let arrow = gtk::DrawingArea::builder()
+            .content_width(7)
+            .content_height(16)
+            .build();
+        arrow.set_draw_func(|area, cr, _, _| {
+            popup_menu::fill(area, cr, &[(2, 7, 5, 1), (3, 8, 3, 1), (4, 9, 1, 1)], 0);
+        });
+        let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        both.append(&image);
+        both.append(&arrow);
+        button.set_child(Some(&both));
+    } else {
+        button.set_child(Some(&image));
+    }
+    button
+}
+
+/// An image as comctl32 draws it disabled (ILS_SATURATE): grey, as bright as it was with red and
+/// blue swapped, at 150/255.
+fn greyed(pixbuf: &Pixbuf) -> Option<Pixbuf> {
+    let pixbuf = pixbuf.add_alpha(false, 0, 0, 0).ok()?;
+    let (w, h, stride) = (pixbuf.width(), pixbuf.height(), pixbuf.rowstride());
+    let mut bytes = pixbuf.read_pixel_bytes().to_vec();
+    for row in bytes.chunks_mut(stride as usize) {
+        for pixel in row.as_chunks_mut::<4>().0.iter_mut().take(w as usize) {
+            let [r, g, b, a] = pixel.map(f64::from);
+            let grey = (0.0722 * r + 0.7152 * g + 0.2126 * b).round() as u8;
+            *pixel = [grey, grey, grey, (a * 150.0 / 255.0).round() as u8];
+        }
+    }
+    let bytes = glib::Bytes::from_owned(bytes);
+    Some(Pixbuf::from_bytes(
+        &bytes,
+        Colorspace::Rgb,
+        true,
+        8,
+        w,
+        h,
+        stride,
+    ))
+}
+
+/// The places bar, whose last place is cut off at its first height, and its buttons.
+fn places_bar() -> (gtk::Widget, Vec<gtk::Button>) {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let buttons: Vec<gtk::Button> = PLACES
+        .iter()
+        .map(|(place, tip)| {
+            let icon = dialogs::static_gicon(&place.icon(), false, false);
+            icon.set_halign(gtk::Align::Center);
+            let label = gtk::Label::builder()
+                .label(place.name())
+                .wrap(true)
+                .justify(gtk::Justification::Center)
+                .max_width_chars(1)
+                // Even, as the 87px it's in are odd: XP rounds the middle down, GTK up.
+                .width_request(78)
+                .lines(2)
+                .build();
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 1);
+            content.append(&icon);
+            content.append(&label);
+            let button = gtk::Button::builder()
+                .css_classes(["place"])
+                .tooltip_text(*tip)
+                .child(&content)
+                .build();
+            button.set_size_request(87, 71);
+            column.append(&button);
+            button
+        })
+        .collect();
+    dialogs::one_stop(&buttons);
+    let clip = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::External)
+        .child(&column)
+        .vexpand(true)
+        .build();
+    // It doesn't scroll.
+    clip.vadjustment()
+        .connect_value_changed(|at| at.set_value(0.0));
+    let bar = gtk::Overlay::builder()
+        .css_classes(["places"])
+        .margin_start(6)
+        .margin_bottom(11)
+        .width_request(87)
+        .build();
+    if let Some(texture) = luna::open_places() {
+        bar.set_child(Some(&Tiled::new(texture, 4, 4, 4, 4)));
+        bar.add_overlay(&clip);
+    } else {
+        bar.set_child(Some(&clip));
+    }
+    (bar.upcast(), buttons)
+}
+
+/// The first image in a widget, however deep.
+fn first_image(widget: &gtk::Widget) -> Option<gtk::Image> {
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if let Some(image) = c.downcast_ref::<gtk::Image>() {
+            return Some(image.clone());
+        }
+        if let Some(image) = first_image(&c) {
+            return Some(image);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
+/// A 16px icon as a selected one's drawn.
+fn tinted(icon: &gio::Icon) -> Option<gdk::Texture> {
+    let theme = gtk::IconTheme::for_display(&gdk::Display::default()?);
+    let pixbuf = desktop::pixbuf(&theme, icon, 16)?;
+    let look = Look {
+        tinted: true,
+        ..Look::NORMAL
+    };
+    let mut surface = icon_surface(&pixbuf, look).ok()?;
+    let (width, height, stride) = (surface.width(), surface.height(), surface.stride());
+    let bytes = glib::Bytes::from(&*surface.data().ok()?);
+    let format = gdk::MemoryFormat::B8g8r8a8Premultiplied;
+    Some(gdk::MemoryTexture::new(width, height, format, &bytes, stride as usize).upcast())
+}
+
+/// The rows of Look in: an icon and a name, in the list as far in as its level.
+fn level_factory(in_list: bool) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.append(&gtk::Image::builder().pixel_size(16).build());
+        row.append(&gtk::Label::new(None));
+        item.set_child(Some(&row));
+    });
+    let show = move |item: &gtk::ListItem| {
+        let level = item.item().and_downcast::<glib::BoxedAnyObject>();
+        let (Some(level), Some(row)) = (level, item.child()) else {
+            return;
+        };
+        let level = level.borrow::<Level>();
+        let image = row.first_child().and_downcast::<gtk::Image>();
+        let label = row.last_child().and_downcast::<gtk::Label>();
+        if let (Some(image), Some(label)) = (image, label) {
+            match tinted(&level.icon).filter(|_| in_list && item.is_selected()) {
+                Some(tinted) => image.set_paintable(Some(&tinted)),
+                None => image.set_from_gicon(&level.icon),
+            }
+            image.set_margin_start(if in_list { level.depth * INDENT } else { 0 });
+            label.set_label(&level.name);
+        }
+    };
+    factory.connect_bind(move |_, item| {
+        if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+            show(item);
+            // It's selected by the pointer too.
+            item.connect_selected_notify(show);
+        }
+    });
+    factory
+}
+
+impl Dialog {
+    fn connect(self: &Rc<Self>) {
+        self.connect_area();
+        self.connect_controls();
+        let (place, end) = (Rc::downgrade(self), Rc::downgrade(self));
+        browse::connect_name(
+            &self.name_box,
+            &self.balloon,
+            move || {
+                if let Some(dialog) = place.upgrade() {
+                    dialog.place_name_box();
+                }
+            },
+            move |commit, by_key| {
+                if let Some(dialog) = end.upgrade() {
+                    dialog.end_edit(commit);
+                    if by_key && dialog.editing.get().is_none() {
+                        dialog.area.grab_focus();
+                    }
+                }
+            },
+        );
+    }
+
+    fn connect_area(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.area.set_draw_func(move |area, cr, width, _| {
+            if let Some(dialog) = weak.upgrade()
+                && let Err(e) = dialog.draw(area, cr, width)
+            {
+                log!("cannot draw the files: {e}");
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.area.connect_resize(move |_, _, _| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.fit();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.across.connect_value_changed(move |across| {
+            // By whole columns.
+            let whole = across.value().round();
+            if whole != across.value() {
+                across.set_value(whole);
+            } else if let Some(dialog) = weak.upgrade() {
+                dialog.place_name_box();
+                dialog.area.queue_draw();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.area.connect_has_focus_notify(move |area| {
+            area.queue_draw();
+            if let Some(dialog) = weak.upgrade()
+                && area.has_focus()
+            {
+                dialog.picked.set(dialog.selected.get().is_some());
+                dialog.window.set_default_widget(Some(&dialog.open));
+            }
+        });
+        let area = self.area.downgrade();
+        self.window.connect_is_active_notify(move |_| {
+            if let Some(area) = area.upgrade() {
+                area.queue_draw();
+            }
+        });
+
+        let press = gtk::GestureClick::new();
+        let weak = Rc::downgrade(self);
+        press.connect_pressed(move |_, presses, x, y| {
+            let Some(dialog) = weak.upgrade() else {
+                return;
+            };
+            dialog.area.grab_focus();
+            // A name that was refused is being typed again.
+            if dialog.editing.get().is_some() {
+                return;
+            }
+            let at = dialog.at(x as i32, y as i32);
+            dialog.select(at);
+            if presses == 2 && at.is_some() {
+                dialog.accept();
+            }
+        });
+        self.area.add_controller(press);
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let across = self.across.clone();
+        scroll.connect_scroll(move |_, _, notches| {
+            across.set_value(across.value() + (notches * 3.0).round());
+            glib::Propagation::Stop
+        });
+        self.area.add_controller(scroll);
+        let keys = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, mods| match weak.upgrade() {
+            Some(dialog) if !mods.intersects(COMMAND) => dialog.key(key),
+            _ => glib::Propagation::Proceed,
+        });
+        self.area.add_controller(keys);
+    }
+
+    fn connect_controls(self: &Rc<Self>) {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, _, _, _| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.cues.set(true);
+            }
+            glib::Propagation::Proceed
+        });
+        self.window.add_controller(keys);
+
+        self.look_in.set_factory(Some(&level_factory(false)));
+        self.look_in.set_list_factory(Some(&level_factory(true)));
+        let weak = Rc::downgrade(self);
+        self.window.connect_focus_widget_notify(move |_| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.tint_look_in();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.look_in.connect_selected_notify(move |look_in| {
+            let Some(dialog) = weak.upgrade().filter(|dialog| !dialog.filling.get()) else {
+                return;
+            };
+            let place = dialog
+                .levels
+                .borrow()
+                .get(look_in.selected() as usize)
+                .map(|l| l.place.clone());
+            if let Some(place) = place {
+                dialog.go(place);
+            }
+        });
+        let [back, up, make, views] = &self.tools;
+        let on = |button: &gtk::Button, act: fn(&Rc<Dialog>)| {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(dialog) = weak.upgrade() {
+                    act(&dialog);
+                }
+            });
+        };
+        on(back, Self::go_back);
+        on(up, Self::go_up);
+        on(make, Self::make_folder);
+        on(views, Self::show_views);
+        on(&self.open, Self::accept);
+        on(&self.cancel, |dialog| dialog.window.close());
+        for (button, (place, _)) in self.places.iter().zip(&PLACES) {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(dialog) = weak.upgrade() {
+                    dialog.go(place.clone());
+                }
+            });
+        }
+        let weak = Rc::downgrade(self);
+        self.types.connect_selected_notify(move |_| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.pattern.take();
+                dialog.filter();
+            }
+        });
+        if let Some(text) = self.entry.delegate() {
+            let weak = Rc::downgrade(self);
+            text.connect_has_focus_notify(move |text| {
+                if let Some(dialog) = weak.upgrade()
+                    && text.has_focus()
+                {
+                    dialog.picked.set(false);
+                    dialog.window.set_default_widget(Some(&dialog.open));
+                }
+            });
+        }
+        // The button with the focus is the default one.
+        for button in [&self.open, &self.cancel] {
+            let window = self.window.downgrade();
+            button.connect_has_focus_notify(move |button| {
+                if let Some(window) = window.upgrade()
+                    && button.has_focus()
+                {
+                    window.set_default_widget(Some(button));
+                }
+            });
+        }
+    }
+
+    /// Go to a place, where Back will come back from.
+    fn go(self: &Rc<Self>, place: Place) {
+        let this = self.clone();
+        glib::spawn_future_local(async move {
+            let from = this.here.borrow().clone();
+            if this.show_place(place).await && !this.here.borrow().is(&from) {
+                this.back.borrow_mut().push(from);
+                this.tools[0].set_sensitive(true);
+            }
+        });
+    }
+
+    fn go_back(self: &Rc<Self>) {
+        let Some(place) = self.back.borrow_mut().pop() else {
+            return;
+        };
+        let this = self.clone();
+        glib::spawn_future_local(async move { this.show_place(place).await });
+    }
+
+    fn go_up(self: &Rc<Self>) {
+        let up = self.here.borrow().up(&browse::computer());
+        if let Some(up) = up {
+            self.go(up);
+        }
+    }
+
+    /// Show what's in a place, unless it can't be read: then a message box says so.
+    async fn show_place(self: &Rc<Self>, place: Place) -> bool {
+        let going = self.going.get() + 1;
+        self.going.set(going);
+        let drives = browse::computer();
+        let mut listed = match place.dir() {
+            Some(dir) => match browse::read(&dir).await {
+                Ok(listed) => listed,
+                // Without a network, it's only empty.
+                Err(e) if matches!(place, Place::Network) => {
+                    log!("cannot read {}: {e}", dir.uri());
+                    Vec::new()
+                }
+                Err(e) => {
+                    if going == self.going.get() && self.window.is_visible() {
+                        self.refuse_place(&dir, &e);
+                    }
+                    return false;
+                }
+            },
+            None if matches!(place, Place::Recent) => recent_files(),
+            None => drives.clone(),
+        };
+        if going != self.going.get() {
+            return false;
+        }
+        if place.dir().is_some() {
+            listed.sort_by(Listed::cmp);
+        }
+        if matches!(place, Place::Desktop) {
+            let own = [Place::Documents, Place::Computer, Place::Network].map(own_item);
+            listed.splice(0..0, own);
+        }
+        self.end_edit(false);
+        self.listed.replace(listed);
+        self.fill_look_in(&place, &drives);
+        let [back, up, make, _] = &self.tools;
+        back.set_sensitive(!self.back.borrow().is_empty());
+        up.set_sensitive(place.up(&drives).is_some());
+        make.set_sensitive(!matches!(place, Place::Computer));
+        for (button, (of, _)) in self.places.iter().zip(&PLACES) {
+            if of.is(&place) {
+                button.add_css_class("here");
+            } else {
+                button.remove_css_class("here");
+            }
+        }
+        self.here.replace(place);
+        self.filter();
+        true
+    }
+
+    /// Say that a folder can't be read, and have Look in show the one that still does.
+    fn refuse_place(self: &Rc<Self>, dir: &gio::File, e: &glib::Error) {
+        let here = self.here.borrow().clone();
+        self.fill_look_in(&here, &browse::computer());
+        let why = if e.matches(gio::IOErrorEnum::PermissionDenied) {
+            "Access is denied."
+        } else {
+            "The system cannot find the path specified."
+        };
+        let text = format!("{} is not accessible.\n\n{why}", dir.parse_name());
+        message_box::error(Some(self.window.upcast_ref()), self.title, &text, || {});
+    }
+
+    fn fill_look_in(&self, place: &Place, drives: &[Listed]) {
+        let (levels, row) = levels(place, drives);
+        let model = gio::ListStore::new::<glib::BoxedAnyObject>();
+        for level in &levels {
+            model.append(&glib::BoxedAnyObject::new(level.clone()));
+        }
+        self.filling.set(true);
+        self.levels.replace(levels);
+        self.look_in.set_model(Some(&model));
+        self.look_in.set_selected(row as u32);
+        self.filling.set(false);
+        self.tint_look_in();
+    }
+
+    /// Draw Look in's icon as selected while it has the focus and its list is closed.
+    fn tint_look_in(&self) {
+        let Some(button) = self.look_in.first_child() else {
+            return;
+        };
+        let focused = GtkWindowExt::focus(&self.window).as_ref() == Some(&button);
+        let levels = self.levels.borrow();
+        let level = levels.get(self.look_in.selected() as usize);
+        if let (Some(image), Some(level)) = (first_image(&button), level) {
+            match tinted(&level.icon).filter(|_| focused) {
+                Some(tinted) => image.set_paintable(Some(&tinted)),
+                None => image.set_from_gicon(&level.icon),
+            }
+        }
+    }
+
+    /// Work out which files show, of the type chosen or by the pattern typed.
+    fn filter(&self) {
+        let kind = (self.kinds.get(self.types.selected() as usize)).map_or(Kind::All, |k| k.1);
+        let pattern = self.pattern.borrow();
+        let shows = |listed: &Listed| {
+            let file = listed.file.path();
+            listed.folder
+                || listed.dir.is_some()
+                || match (&*pattern, file) {
+                    (Some(pattern), _) => fits(pattern, &listed.name),
+                    (None, Some(path)) => kind.takes(&path),
+                    (None, None) => false,
+                }
+        };
+        let listed = self.listed.borrow();
+        let items: Vec<usize> = (0..listed.len()).filter(|&i| shows(&listed[i])).collect();
+        self.items.replace(items);
+        drop(listed);
+        self.selected.set(None);
+        self.picked.set(false);
+        self.focused.set(0);
+        self.across.set_value(0.0);
+        self.measure();
+    }
+
+    /// Make the columns as wide as the widest name.
+    fn measure(&self) {
+        let listed = self.listed.borrow();
+        let items = self.items.borrow();
+        let widest = items
+            .iter()
+            .map(|&i| self.text_width(&listed[i].name))
+            .max();
+        self.column
+            .set((widest.unwrap_or(0) + AROUND_COLUMN).max(COLUMN));
+        self.fit();
+        self.area.queue_draw();
+    }
+
+    fn text_width(&self, text: &str) -> i32 {
+        self.area.create_pango_layout(Some(text)).pixel_size().0
+    }
+
+    /// How many items a column holds.
+    fn rows(&self) -> usize {
+        let bar = self.across.upper() > self.across.page_size();
+        rows_in(self.area.height() + if bar { BAR } else { 0 })
+    }
+
+    /// Fit the scroll bar to the columns and the view.
+    fn fit(&self) {
+        let width = self.area.width();
+        if width == 0 {
+            return;
+        }
+        let columns = self.items.borrow().len().div_ceil(self.rows()) as i32;
+        let (upper, page) = if columns * self.column.get() > width {
+            let page = (width / self.column.get()).max(1);
+            (columns.max(page + 1), page)
+        } else {
+            (1, 1)
+        };
+        let most = f64::from(upper - page);
+        let (upper, page) = (f64::from(upper), f64::from(page));
+        let value = self.across.value().min(most);
+        self.across.configure(value, 0.0, upper, 1.0, page, page);
+        self.place_name_box();
+    }
+
+    /// Where an item is in the view.
+    fn corner(&self, item: usize) -> (i32, i32) {
+        let rows = self.rows();
+        let column = (item / rows) as i32 - self.across.value() as i32;
+        (column * self.column.get(), (item % rows) as i32 * ROW)
+    }
+
+    /// The item whose icon or label is at a point.
+    fn at(&self, x: i32, y: i32) -> Option<usize> {
+        let (rows, column) = (self.rows(), self.column.get());
+        let row = usize::try_from(y / ROW).ok().filter(|&row| row < rows)?;
+        let item = (x / column + self.across.value() as i32) as usize * rows + row;
+        let i = *self.items.borrow().get(item)?;
+        let label = self.text_width(&self.listed.borrow()[i].name) + AROUND_TEXT;
+        (x % column < LABEL_X + label).then_some(item)
+    }
+
+    /// Select an item, or none, and name it if it's a file.
+    fn select(&self, item: Option<usize>) {
+        self.selected.set(item);
+        self.picked.set(item.is_some());
+        if let Some(item) = item {
+            self.focused.set(item);
+            self.bring_in(item);
+            let name = {
+                let i = self.items.borrow()[item];
+                let listed = &self.listed.borrow()[i];
+                (listed.dir.is_none() && !listed.folder).then(|| listed.name.clone())
+            };
+            if let Some(name) = name {
+                self.entry.set_text(&name);
+            }
+        }
+        self.area.queue_draw();
+    }
+
+    fn bring_in(&self, item: usize) {
+        let column = (item / self.rows()) as i32;
+        let (left, page) = (self.across.value(), self.across.page_size());
+        if self.across.upper() > page {
+            let left = browse::scrolled_to(left as i32, page as i32, column, column);
+            self.across.set_value(left.into());
+        }
+    }
+
+    fn key(self: &Rc<Self>, key: gdk::Key) -> glib::Propagation {
+        use gdk::Key;
+        let last = self.items.borrow().len() as i32 - 1;
+        let (at, rows) = (self.focused.get() as i32, self.rows() as i32);
+        // A view's worth of columns, the last cut off too.
+        let page = rows * (self.area.width() + self.column.get() - 1).div_euclid(self.column.get());
+        let to = |item: i32| {
+            if last >= 0 {
+                self.select(Some(item.clamp(0, last) as usize));
+            }
+        };
+        self.area.queue_draw();
+        match key {
+            Key::Up | Key::KP_Up => to(at - 1),
+            Key::Down | Key::KP_Down => to(at + 1),
+            // To the next column, if it has that row.
+            Key::Left | Key::KP_Left => to(if at >= rows { at - rows } else { at }),
+            Key::Right | Key::KP_Right => to(if at + rows <= last { at + rows } else { at }),
+            Key::Page_Up | Key::KP_Page_Up => to(at - page),
+            Key::Page_Down | Key::KP_Page_Down => to(at + page),
+            Key::Home | Key::KP_Home => to(0),
+            Key::End | Key::KP_End => to(last),
+            Key::BackSpace => self.go_up(),
+            Key::Return | Key::KP_Enter => self.accept(),
+            _ => match key.to_unicode().filter(|c| !c.is_control()) {
+                Some(c) => self.type_ahead(c),
+                None => return glib::Propagation::Proceed,
+            },
+        }
+        glib::Propagation::Stop
+    }
+
+    /// Select the next item that begins with what's typed.
+    fn type_ahead(&self, c: char) {
+        let found = {
+            let mut search = self.search.borrow_mut();
+            let (typed, at) = &mut *search;
+            if at.is_none_or(|at| at.elapsed() > SEARCH_TIME) {
+                typed.clear();
+            }
+            typed.push(c);
+            *at = Some(Instant::now());
+            let (listed, items) = (self.listed.borrow(), self.items.borrow());
+            let names: Vec<&str> = items.iter().map(|&i| listed[i].name.as_str()).collect();
+            // A first letter goes on from the one that's selected.
+            let first = typed.chars().count() == 1 && self.selected.get().is_some();
+            let from = (self.focused.get() + usize::from(first)).min(names.len());
+            browse::search(&names, from, typed)
+        };
+        if let Some(item) = found {
+            self.select(Some(item));
+        }
+    }
+
+    /// Open what's selected, or what's named.
+    fn accept(self: &Rc<Self>) {
+        // A name that was refused is being typed again.
+        if self.editing.get().is_some() {
+            return;
+        }
+        if let Some(item) = self.selected.get().filter(|_| self.picked.get()) {
+            let i = self.items.borrow()[item];
+            self.take(i);
+            return;
+        }
+        let text = self.entry.text();
+        if text.trim().is_empty() {
+            return;
+        }
+        // By the name that shows, which a launcher's file doesn't have, whatever its case: as
+        // written first.
+        let shown = {
+            let listed = self.listed.borrow();
+            let lower = text.to_lowercase();
+            (listed
+                .iter()
+                .position(|listed| listed.name == text.as_str()))
+            .or_else(|| listed.iter().position(|l| l.name.to_lowercase() == lower))
+        };
+        if let Some(i) = shown {
+            self.name_again();
+            self.take(i);
+            return;
+        }
+        let dir = self.here.borrow().dir().and_then(|dir| dir.path());
+        let home = glib::home_dir();
+        let path = match typed(&text, dir.as_deref().unwrap_or(&home), &home) {
+            Typed::Pattern(dir, pattern) => {
+                if let Some(dir) = dir {
+                    if !dir.is_dir() {
+                        self.not_found(&text, false);
+                        return;
+                    }
+                    self.entry.set_text(&pattern);
+                    self.go(Place::of(&gio::File::for_path(normal(&dir))));
+                }
+                self.pattern.replace(Some(pattern));
+                self.filter();
+                self.name_again();
+                return;
+            }
+            Typed::Path(path) => path,
+        };
+        if path.is_dir() {
+            self.go(Place::of(&gio::File::for_path(normal(&path))));
+            self.name_again();
+        } else if let Some(path) = self.found(&path) {
+            self.choose(&path);
+        } else {
+            self.not_found(&text, path.parent().is_some_and(Path::is_dir));
+        }
+    }
+
+    /// Say that there's no such file, or `there` being false, folder.
+    fn not_found(self: &Rc<Self>, text: &str, there: bool) {
+        let why = if there {
+            "File not found.\nPlease verify the correct file name was given."
+        } else {
+            "Path does not exist.\nPlease verify the correct path was given."
+        };
+        let weak = Rc::downgrade(self);
+        let text = format!("{text}\n{why}");
+        message_box::warning(self.window.upcast_ref(), self.title, &text, move || {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.name_again();
+            }
+        });
+    }
+
+    /// The file at a path, or with one of the type's extensions after it.
+    fn found(&self, path: &Path) -> Option<PathBuf> {
+        if path.exists() {
+            return Some(path.to_owned());
+        }
+        let kind = self.kinds.get(self.types.selected() as usize)?.1;
+        let Kind::Suffixes(suffixes) = kind else {
+            return None;
+        };
+        suffixes.iter().find_map(|suffix| {
+            let mut path = path.as_os_str().to_owned();
+            path.push(".");
+            path.push(suffix);
+            Some(PathBuf::from(path)).filter(|path| path.exists())
+        })
+    }
+
+    fn name_again(&self) {
+        self.entry.grab_focus();
+        self.entry.select_region(0, -1);
+    }
+
+    /// Go into a folder, or choose a file.
+    fn take(self: &Rc<Self>, i: usize) {
+        let (file, dir, own) = {
+            let listed = &self.listed.borrow()[i];
+            // My Computer and My Network Places are no folders of the disk.
+            let own = [Place::Computer, Place::Network]
+                .into_iter()
+                .find(|own| listed.file.equal(&own_item(own.clone()).file));
+            (listed.file.clone(), listed.dir.clone(), own)
+        };
+        if let Some(place) = own.or_else(|| dir.map(|dir| Place::of(&dir))) {
+            self.go(place);
+        } else if let Some(path) = file.path() {
+            self.choose(&path);
+        }
+    }
+
+    fn choose(&self, path: &Path) {
+        self.window.close();
+        (self.chosen)(path);
+    }
+
+    /// The View Menu, below its button.
+    fn show_views(self: &Rc<Self>) {
+        let views = &self.tools[3];
+        let item = |label: &str, list: bool| {
+            Entry::Item(Item {
+                bullet: list,
+                ..Item::new(label, list, || {})
+            })
+        };
+        let entries = vec![
+            item("T_humbnails", false),
+            item("Tile_s", false),
+            item("Ico_ns", false),
+            item("_List", true),
+            item("_Details", false),
+        ];
+        views.add_css_class("open");
+        // From the button's corner, beyond its padding, and as if that were the screen's: where the
+        // window is can't be known.
+        let (origin, x, y) = ((3, 3), -3.0, 19.0);
+        let keyboard = message_box::by_keyboard();
+        let menu = popup_menu::popup_at(views, origin, x, y, entries, keyboard);
+        let views = views.downgrade();
+        menu.connect_closed(move |_| {
+            if let Some(views) = views.upgrade() {
+                views.remove_css_class("open");
+            }
+        });
+    }
+
+    /// Make a folder in the one shown, after all that's in it, and have it named.
+    fn make_folder(self: &Rc<Self>) {
+        if self.editing.get().is_some() {
+            return;
+        }
+        let Some(dir) = self.here.borrow().dir() else {
+            return;
+        };
+        let file = desktop::new_file(&dir, "New Folder", "");
+        if let Err(e) = file.make_directory(gio::Cancellable::NONE) {
+            log!("cannot make {}: {e}", file.uri());
+            message_box::error(
+                Some(self.window.upcast_ref()),
+                "Unable to Create Folder",
+                "Unable to create the folder 'New Folder'\n\nAccess is denied.",
+                || {},
+            );
+            return;
+        }
+        let name = file.basename().unwrap_or_default();
+        let i = self.listed.borrow().len();
+        self.listed.borrow_mut().push(Listed {
+            name: glib::filename_display_name(name).into(),
+            icon: themed("folder"),
+            folder: true,
+            shortcut: false,
+            file: file.clone(),
+            dir: Some(file),
+        });
+        self.items.borrow_mut().push(i);
+        self.measure();
+        let item = self.items.borrow().len() - 1;
+        self.select(Some(item));
+        self.begin_edit(item);
+    }
+
+    fn begin_edit(&self, item: usize) {
+        self.editing.set(None);
+        self.refused.set(false);
+        let i = self.items.borrow()[item];
+        let name = self.listed.borrow()[i].name.clone();
+        self.name_box.set_text(&name);
+        self.editing.set(Some(item));
+        self.place_name_box();
+        self.name_box.set_visible(true);
+        self.name_box.grab_focus();
+        self.name_box.select_region(0, -1);
+        self.area.queue_draw();
+    }
+
+    /// Put the box over its label, as wide as its text needs.
+    fn place_name_box(&self) {
+        let Some(item) = self.editing.get() else {
+            return;
+        };
+        let (x, y) = self.corner(item);
+        let width = self.text_width(&self.name_box.text()) + AROUND_EDIT;
+        self.name_box.set_size_request(width, ROW);
+        self.name_box
+            .set_margin_start((x + LABEL_X - EDIT_LEFT).max(0));
+        self.name_box.set_margin_top(y.max(0));
+    }
+
+    /// Close the box, renaming the folder to what it holds if `commit`.
+    fn end_edit(self: &Rc<Self>, commit: bool) {
+        let Some(item) = self.editing.get().filter(|_| !self.refused.get()) else {
+            return;
+        };
+        self.balloon.hide();
+        let i = self.items.borrow()[item];
+        let (file, name) = {
+            let listed = &self.listed.borrow()[i];
+            (listed.file.clone(), listed.name.clone())
+        };
+        let renamed = if commit {
+            desktop::renamed(&file, &name, false, &self.name_box.text())
+        } else {
+            Ok(None)
+        };
+        match renamed {
+            Ok(renamed) => {
+                self.editing.set(None);
+                self.name_box.set_visible(false);
+                if let Some((file, name)) = renamed {
+                    let listed = &mut self.listed.borrow_mut()[i];
+                    listed.dir = Some(file.clone());
+                    listed.file = file;
+                    listed.name = name;
+                }
+                self.measure();
+            }
+            // The box stays while XP says why not, then starts again.
+            Err((title, why)) => {
+                self.refused.set(true);
+                let this = self.clone();
+                let owner = self.window.upcast_ref();
+                message_box::file_error(Some(owner), title, &why, move || this.begin_edit(item));
+            }
+        }
+    }
+
+    fn icon(&self, icon: &gio::Icon) -> Option<Pixbuf> {
+        let key = IconExt::to_string(icon).map_or_else(String::new, Into::into);
+        let mut icons = self.icons.borrow_mut();
+        icons
+            .entry(key)
+            .or_insert_with(|| {
+                let theme = gtk::IconTheme::for_display(&self.area.display());
+                desktop::pixbuf(&theme, icon, 16)
+            })
+            .clone()
+    }
+
+    fn draw(
+        &self,
+        area: &gtk::DrawingArea,
+        cr: &cairo::Context,
+        width: i32,
+    ) -> Result<(), cairo::Error> {
+        set_color(cr, WHITE);
+        cr.paint()?;
+        let active = self.window.is_active() && area.has_focus();
+        let layout = area.create_pango_layout(None);
+        let arrow = self.icon(&themed("emblem-symbolic-link"));
+        let (listed, items) = (self.listed.borrow(), self.items.borrow());
+        let first = self.across.value() as usize * self.rows();
+        for (item, &i) in items.iter().enumerate().skip(first) {
+            let (x, y) = self.corner(item);
+            if x >= width {
+                break;
+            }
+            let listed = &listed[i];
+            let selected = self.selected.get() == Some(item);
+            let look = Look {
+                tinted: selected && active,
+                ..Look::NORMAL
+            };
+            let icon = self.icon(&listed.icon);
+            let arrow = arrow.as_ref().filter(|_| listed.shortcut);
+            for icon in icon.iter().chain(arrow) {
+                cr.set_source_surface(icon_surface(icon, look)?, x.into(), y.into())?;
+                cr.paint()?;
+            }
+            if self.editing.get() == Some(item) {
+                continue;
+            }
+            layout.set_text(&listed.name);
+            let label = Rect {
+                x: x + LABEL_X,
+                y,
+                width: layout.pixel_size().0 + AROUND_TEXT,
+                height: ROW,
+            };
+            if selected {
+                set_color(cr, if active { HIGHLIGHT } else { FACE });
+                cr.rectangle(
+                    label.x.into(),
+                    label.y.into(),
+                    label.width.into(),
+                    label.height.into(),
+                );
+                cr.fill()?;
+            }
+            set_color(cr, if selected && active { WHITE } else { 0 });
+            cr.move_to((label.x + TEXT.0).into(), (y + TEXT.1).into());
+            pangocairo::functions::show_layout(cr, &layout);
+            if active && self.cues.get() && self.focused.get() == item {
+                focus_rect(cr, label)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A path without its `.` and `..`, which GIO resolves in the name alone, as XP does.
+fn normal(path: &Path) -> PathBuf {
+    gio::File::for_path(path)
+        .path()
+        .unwrap_or_else(|| path.to_owned())
+}
+
+/// One of XP's own places, as the desktop lists it.
+fn own_item(place: Place) -> Listed {
+    let file = match place {
+        Place::Computer => gio::File::for_uri("computer:///"),
+        _ => place.dir().unwrap_or_else(desktop::desktop_dir),
+    };
+    Listed {
+        name: place.name(),
+        icon: place.icon(),
+        folder: true,
+        shortcut: false,
+        dir: Some(file.clone()),
+        file,
+    }
+}
+
+/// My Recent Documents', the last opened first.
+fn recent_files() -> Vec<Listed> {
+    let listed = recent::documents().into_iter().map(|document| Listed {
+        name: document.name,
+        icon: document.icon,
+        folder: false,
+        shortcut: true,
+        file: gio::File::for_uri(&document.uri),
+        dir: None,
+    });
+    listed.collect()
+}
+
+/// For `winxp-shell --tree`: the files in `widget`, if it is the list's, as `xp.sh probe items`
+/// gives them: each its rect, or "-" out of view.
+pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
+    let Some(dialog) = OPEN.with(|open| open.borrow().upgrade()) else {
+        return Vec::new();
+    };
+    if dialog.area.upcast_ref::<gtk::Widget>() != widget {
+        return Vec::new();
+    }
+    let (listed, items) = (dialog.listed.borrow(), dialog.items.borrow());
+    items
+        .iter()
+        .enumerate()
+        .map(|(item, &i)| {
+            let (x, y) = dialog.corner(item);
+            let mut line = if (0..dialog.area.width()).contains(&x) {
+                let (x, y) = (x + origin.0 as i32, y + origin.1 as i32);
+                format!("{x},{y} {}x{ROW}", dialog.column.get())
+            } else {
+                "-".to_owned()
+            };
+            if dialog.selected.get() == Some(item) {
+                line.push_str(" selected");
+            }
+            if dialog.focused.get() == item {
+                line.push_str(" focused");
+            }
+            let _ = write!(line, " {:?}", listed[i].name);
+            line
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// XP's views 279px and 342px high, which its list's 15 and 19 rows come from.
+    #[test]
+    fn columns_are_xps() {
+        assert_eq!(rows_in(279), 15);
+        assert_eq!(rows_in(342), 19);
+        assert_eq!(rows_in(5), 1);
+    }
+
+    #[test]
+    fn patterns_fit() {
+        for (pattern, name) in [
+            ("t*", "TASKMAN"),
+            ("*.txt", "a.TXT"),
+            ("?.b", "a.b"),
+            ("*", ""),
+            ("a*b*c", "aXbXbc"),
+        ] {
+            assert!(fits(pattern, name), "{pattern} {name}");
+        }
+        for (pattern, name) in [("t*", "notepad"), ("?.b", "ab.b"), ("*.txt", "a.txt2")] {
+            assert!(!fits(pattern, name), "{pattern} {name}");
+        }
+    }
+
+    #[test]
+    fn names_are_paths() {
+        let (here, home) = (Path::new("/usr"), Path::new("/home/me"));
+        let path = |text: &str| typed(text, here, home);
+        assert_eq!(path("bin/ls"), Typed::Path("/usr/bin/ls".into()));
+        assert_eq!(path("/etc"), Typed::Path("/etc".into()));
+        assert_eq!(path("~/a"), Typed::Path("/home/me/a".into()));
+        assert_eq!(path("\"a b\""), Typed::Path("/usr/a b".into()));
+        assert_eq!(path("*.txt"), Typed::Pattern(None, "*.txt".into()));
+        assert_eq!(
+            path("~/a/b?"),
+            Typed::Pattern(Some("/home/me/a/".into()), "b?".into())
+        );
+    }
+}

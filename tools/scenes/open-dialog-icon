@@ -1,0 +1,19 @@
+# The Open dialog, from the Browse of Change Icon that Desktop Items opened. Its folder is another
+# one.
+include desktop-items
+both click 339 281
+sleep 0.3
+both click 264 371
+sleep 1
+both key alt-b
+sleep 1.5
+both move 790 30
+sleep 0.3
+diff caption 117 147 500 30
+diff edge 219 213 2 283
+diff names 221 500 342 56
+diff buttons 591 500 88 65
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5

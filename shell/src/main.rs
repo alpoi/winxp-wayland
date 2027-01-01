@@ -35,6 +35,7 @@ mod luna;
 mod mail;
 mod message_box;
 mod notifications;
+mod open_dialog;
 mod open_with;
 mod own_icons;
 mod own_names;

@@ -212,6 +212,24 @@
     <windowRule identifier="winxp-browse" skipTaskbar="yes">
       <action name="AutoPlace" policy="center" />
     </windowRule>
+    <!-- The Open dialog (shell/src/open_dialog.rs). XP puts its corner on the client area of the
+         window that opens it, and then above the taskbar: here for where each of those first opens. -->
+    <windowRule identifier="winxp-file-open-*" skipTaskbar="yes" />
+    <windowRule identifier="winxp-file-open-run">
+      <action name="MoveTo" x="6" y="147" />
+    </windowRule>
+    <windowRule identifier="winxp-file-open-with">
+      <action name="MoveTo" x="205" y="78" />
+    </windowRule>
+    <windowRule identifier="winxp-file-open-icon-from-items">
+      <action name="MoveTo" x="117" y="147" />
+    </windowRule>
+    <windowRule identifier="winxp-file-open-icon">
+      <action name="MoveTo" x="88" y="147" />
+    </windowRule>
+    <windowRule identifier="winxp-file-open-display">
+      <action name="MoveTo" x="25" y="58" />
+    </windowRule>
     <!-- What opening a type nobody knows asks (shell/src/message_box.rs), which has a taskbar button,
          and Open With (shell/src/open_with.rs), which hasn't. -->
     <windowRule identifier="winxp-confirm-unknown">

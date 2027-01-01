@@ -1,0 +1,22 @@
+# The Open dialog, from Display Properties' Browse. XP's shows thumbnails.
+both click 600 450 right
+sleep 0.8
+xp key r
+vm click 650 572
+sleep 1.5
+xp probe move '#32770' 22 29
+xp click 92 69
+sleep 1
+both key alt-b
+sleep 1.5
+both move 790 30
+sleep 0.3
+diff caption 25 58 500 30
+diff look-in 35 95 353 23
+diff edge 127 124 2 283
+diff names 129 411 342 56
+diff buttons 499 411 88 65
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.6

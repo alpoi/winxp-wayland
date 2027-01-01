@@ -26,6 +26,7 @@ use crate::browse::{COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, scrolled_to, s
 use crate::color_button::ColorButton;
 use crate::desktop::{self, file_icon, pixbuf, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
+use crate::open_dialog::{self, Kind};
 use crate::{desktop_items, dialogs, luna, message_box, notifications};
 
 /// The list's inside, beside its scroll bar.
@@ -331,27 +332,24 @@ impl Dialog {
 
     /// Have the picture chosen in a dialog, and put it in the list.
     fn browse(self: &Rc<Self>) {
-        let filters = gio::ListStore::new::<gtk::FileFilter>();
-        let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Background Files"));
-        for suffix in background::SUFFIXES {
-            filter.add_suffix(suffix);
-        }
-        filters.append(&filter);
-        let pictures = glib::user_special_dir(glib::UserDirectory::Pictures);
-        let dialog = gtk::FileDialog::builder()
-            .title("Browse")
-            .accept_label("Open")
-            .filters(&filters)
-            .build();
-        if let Some(pictures) = pictures {
-            dialog.set_initial_folder(Some(&gio::File::for_path(pictures)));
-        }
+        let purpose = open_dialog::Purpose {
+            title: "Browse",
+            kinds: &[
+                ("Background Files", Kind::Suffixes(&background::SUFFIXES)),
+                (
+                    "All Picture Files (*.bmp;*.gif;*.jpg;*.jpeg;*.dib;*.png)",
+                    Kind::Suffixes(&background::SUFFIXES),
+                ),
+            ],
+            folder: glib::user_special_dir(glib::UserDirectory::Pictures)
+                .unwrap_or_else(glib::home_dir),
+            name: String::new(),
+            from: "display",
+        };
         let weak = Rc::downgrade(self);
-        dialog.open(Some(&self.window), gio::Cancellable::NONE, move |file| {
-            let path = file.ok().and_then(|file| file.path());
-            if let (Some(path), Some(dialog)) = (path, weak.upgrade()) {
-                dialog.list.add(path);
+        open_dialog::open(self.window.upcast_ref(), purpose, move |path| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.list.add(path.to_owned());
             }
         });
     }

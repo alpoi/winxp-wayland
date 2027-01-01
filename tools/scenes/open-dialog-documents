@@ -1,0 +1,12 @@
+# In My Documents, from the places bar, with the same folders in both, whose icons are XP's own.
+include open-dialog-open
+vm run sh -c 'mkdir -p "$HOME/Documents/My Music/a" "$HOME/Documents/My Pictures/a"'
+undo vm run sh -c 'cd "$HOME/Documents" && rmdir "My Music/a" "My Music" "My Pictures/a" "My Pictures"'
+both click 60 390
+sleep 1
+both move 790 30
+sleep 0.3
+diff look-in 16 184 353 23
+diff tools 375 184 183 23
+diff places 15 212 89 339
+diff list 127 213 432 283

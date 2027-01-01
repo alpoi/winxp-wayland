@@ -1,0 +1,14 @@
+# A folder made with Create New Folder, being named.
+include open-dialog-documents
+both click 439 195
+sleep 1
+both move 790 30
+sleep 0.3
+diff list 127 213 432 283
+undo both key ret
+undo sleep 0.5
+undo xp key shift-delete
+undo sleep 1
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'rmdir "$HOME/Documents/New Folder"'

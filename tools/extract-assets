@@ -20,7 +20,8 @@
 #                            progress bars and tabs; qt/: the Qt style's bitmaps, whole; the
 #                            Turn Off dialog's; the progress dialog's, file-*; and the
 #                            Extraction Wizard's, zip-wizard-*; the Photo Printing Wizard's,
-#                            photo-*; and Run As's combo box's button, run-as-combo-*
+#                            photo-*; the Open dialog's, open-*; and Run As's combo box's
+#                            button, run-as-combo-*
 #   <dest>/themes/Luna-Blue/labwc/  Luna's window frame and caption buttons, as images labwc
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
@@ -766,6 +767,35 @@ else
   save_luna "$LUNA_DIR" "BLUE_PROGRESSTRACK_BMP=zip-wizard-track.png --cols 0:4,4:5*238,5:9 --rows 0:12,16:19"
   save_luna "$LUNA_DIR" "BLUE_PROGRESSCHUNK_BMP=zip-wizard-chunk.png --cols 0:6 --rows 0:1,2:4,5:6,7:12"
   save_luna "$LUNA_DIR" "BLUE_PROGRESSCHUNK_BMP=file-chunk.png --cols 0:6 --rows 0:1,2:3,4:5,7:9,10:12"
+  # The Open dialog's (shell/src/open_dialog.rs). Its places bar ([Placesbar::Toolbar]), which the
+  # shell tiles within SizingMargins 4, and the bar's buttons, 87x71, stretched by each pixel's
+  # centre, exact against XP; then its tool bar's buttons, 23x22 and with an arrow 30x22, and
+  # their images, from shell32's strip for Explorer.
+  save_luna "$LUNA_DIR" "BLUE_PLACEBARBACKGROUND_BMP=open-places.png"
+  frame=1
+  for state in hot pressed checked=4 checked-hot=5; do
+    if [[ "$state" == *=* ]]; then frame="${state#*=}"; fi
+    save_luna "$LUNA_DIR" "BLUE_PLACEBARBUTTONS_BMP=open-place-${state%=*}.png --transparent ff00ff --frame $frame/6 \
+--rows 0:4,4:5*4,5:6*3,6:7*4,7:8*4,8:9*4,9:10*3,10:11*4,11:12*4,12:13*3,13:14*4,14:15*4,15:16*3,16:17*4,17:18*4,18:19*4,19:20*3,20:21*4,21:25 \
+--cols 0:4,4:5*5,5:6*5,6:7*5,7:8*5,8:9*5,9:10*5,10:11*5,11:12*4,12:13*5,13:14*5,14:15*5,15:16*5,16:17*5,17:18*5,18:19*5,19:20*5,20:24"
+    frame=$((frame + 1))
+  done
+  frame=1
+  for state in hot pressed; do
+    save_luna "$LUNA_DIR" "BLUE_TOOLBARBUTTONS_BMP=open-tool-$state.png --transparent ff00ff --frame $frame/6 \
+--rows 0:11,12:23 --cols 0:6,6:7*2,7:10,10:11*2,11:14,14:15*2,15:20"
+    save_luna "$LUNA_DIR" "BLUE_TOOLBARBUTTONS_BMP=open-tool-wide-$state.png --transparent ff00ff --frame $frame/6 \
+--rows 0:11,12:23 --cols 0:4,4:5*2,5:6*2,6:7,7:8*2,8:9*2,9:10*2,10:11*2,11:12*2,12:13,13:14*2,14:15*2,15:16*2,16:20"
+    frame=$((frame + 1))
+  done
+  for piece in "back 0:16" "views 336:352" "up 448:464" "new-folder 496:512"; do
+    read -r out cols <<< "$piece"
+    if [[ -n "$shell32" ]] && python3 -I "$REPO/tools/pe-bitmap.py" save "$shell32" 2 216 "$LUNA_DIR/open-$out.png" --cols "$cols" >/dev/null 2>&1; then
+      echo "  ok      open-$out.png"
+    else
+      echo "  missing open-$out.png"
+    fi
+  done
   # The Photo Printing Wizard's pictures (shell/src/photo_wizard.rs), of whose side its pages show
   # 387 of the 628 rows, and its thumbnails of the layouts, as GTK reads GIFs itself.
   photowiz="$(find_file photowiz.dll)"

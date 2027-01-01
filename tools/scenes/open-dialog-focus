@@ -1,0 +1,9 @@
+# The focus on Look in, its list closed.
+include open-dialog-documents
+both click 360 195
+sleep 0.4
+both key esc
+sleep 0.3
+both move 790 30
+sleep 0.3
+diff look-in 109 184 240 22

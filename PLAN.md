@@ -8,7 +8,7 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [open-dialog](plan/dialogs.md#open-dialog): what the Browse... buttons open
+1. [open-dialog-views](plan/dialogs.md#open-dialog-views): Thumbnails, Tiles, Icons and Details
 2. [display-settings](plan/desktop.md#display-settings): the resolution
 3. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
 4. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
@@ -17,16 +17,17 @@ A task is about one session. The first one is next, unless the user names anothe
 7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
 8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
 9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-10. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-11. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
-12. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-13. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-14. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-15. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-16. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
-17. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
-18. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
-19. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
+10. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
+11. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+12. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+13. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+14. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+15. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+16. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+17. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+18. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+19. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+20. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 

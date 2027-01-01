@@ -1,0 +1,10 @@
+# Tab once more, to the tool bar.
+include open-dialog-documents
+both click 360 195
+sleep 0.4
+both key esc
+sleep 0.3
+both key tab
+both move 790 30
+sleep 0.3
+diff tools 375 184 183 23

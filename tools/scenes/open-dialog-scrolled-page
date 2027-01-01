@@ -1,0 +1,10 @@
+# Home, Page Down and Right.
+include open-dialog-many
+both click 320 400
+both key home
+both key pgdn
+both key right
+sleep 0.3
+both move 790 30
+sleep 0.3
+diff list 109 213 450 283

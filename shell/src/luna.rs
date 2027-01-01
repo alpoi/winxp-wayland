@@ -83,6 +83,16 @@ pub fn tree_button() -> Option<Pixbuf> {
     Pixbuf::from_file(dir()?.join("qt/tree-button.png")).ok()
 }
 
+/// The Open dialog's places bar ([Placesbar::Toolbar]): open_dialog.rs.
+pub fn open_places() -> Option<gdk::Texture> {
+    gdk::Texture::from_filename(dir()?.join("open-places.png")).ok()
+}
+
+/// One of its tool bar's images, from shell32.dll.
+pub fn open_tool(name: &str) -> Option<Pixbuf> {
+    Pixbuf::from_file(dir()?.join(format!("open-{name}.png"))).ok()
+}
+
 /// The group box's bitmap ([Button.GroupBox]), its magenta transparent: group_box.rs.
 pub fn group_box() -> Option<gdk::Texture> {
     gdk::Texture::from_filename(dir()?.join("group-box.png")).ok()
@@ -189,6 +199,7 @@ fn css(dir: &Path) -> String {
         ("progress dialog", file_progress_css(dir)),
         ("Run As", run_as_css(dir)),
         ("Photo Printing Wizard", photo_wizard_css(dir)),
+        ("Open dialog", open_dialog_css(dir)),
     ] {
         match styles {
             Some(styles) => css.push_str(&styles),
@@ -417,6 +428,44 @@ fn turn_off_css(dir: &Path) -> Option<String> {
 }
 
 /// The button of Run As's combo box, a row taller than the GTK theme's.
+fn open_dialog_css(dir: &Path) -> Option<String> {
+    let combo = |state: &str| url(dir, &format!("run-as-combo-{state}.png"));
+    let url = |name: &str| url(dir, &format!("open-{name}.png"));
+    Some(format!(
+        "
+.open-dialog combobox button.combo,
+.open-dialog dropdown.look-in > button > box > arrow {{ background-image: {}; }}
+.open-dialog combobox button.combo:hover,
+.open-dialog dropdown.look-in > button:hover > box > arrow {{ background-image: {}; }}
+.open-dialog combobox button.combo:active,
+.open-dialog dropdown.look-in > button:active > box > arrow {{ background-image: {}; }}
+.open-dialog button.place:hover, .open-dialog button.place:focus-visible {{ background-image: {}; }}
+.open-dialog button.place:active {{ background-image: {}; }}
+.open-dialog button.place.here {{ background-image: {}; }}
+.open-dialog button.place.here:hover, .open-dialog button.place.here:focus-visible {{ background-image: {}; }}
+.open-dialog button.tool:hover, .open-dialog button.tool:focus-visible {{ background-image: {}; }}
+.open-dialog button.tool:active {{ background-image: {}; }}
+.open-dialog button.tool.wide:hover, .open-dialog button.tool.wide:focus-visible {{
+  background-image: {};
+}}
+.open-dialog button.tool.wide:active, .open-dialog button.tool.wide.open {{
+  background-image: {};
+}}
+",
+        combo("normal")?,
+        combo("hot")?,
+        combo("pressed")?,
+        url("place-hot")?,
+        url("place-pressed")?,
+        url("place-checked")?,
+        url("place-checked-hot")?,
+        url("tool-hot")?,
+        url("tool-pressed")?,
+        url("tool-wide-hot")?,
+        url("tool-wide-pressed")?,
+    ))
+}
+
 fn run_as_css(dir: &Path) -> Option<String> {
     let url = |state: &str| url(dir, &format!("run-as-combo-{state}.png"));
     Some(format!(

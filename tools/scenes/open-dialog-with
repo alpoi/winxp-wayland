@@ -1,0 +1,20 @@
+# The Open dialog, from Open With's Browse. Its folder is another one.
+include open-with-files
+both click 40 260 right
+sleep 1
+both move 80 322
+sleep 1
+both click 200 369
+sleep 1.2
+both key alt-b
+sleep 1.5
+both move 790 30
+sleep 0.3
+diff caption 205 78 500 30
+diff edge 307 144 2 283
+diff names 309 431 342 56
+diff buttons 679 431 88 65
+undo both key esc
+undo sleep 0.5
+undo both key esc
+undo sleep 0.5

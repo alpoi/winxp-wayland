@@ -1100,14 +1100,14 @@ static void cmd_items(int argc, WCHAR **argv) {
         menu_items(w);
         return;
     }
-    if (!lstrcmpW(cls, L"ListBox")) {
+    if (!lstrcmpW(cls, L"ListBox") || !lstrcmpW(cls, L"ComboLBox")) {
         listbox_items(w);
         return;
     }
     if (lstrcmpW(cls, L"ToolbarWindow32") && lstrcmpW(cls, L"SysListView32") &&
         lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"SysTreeView32")) {
         say(L"error: items reads ToolbarWindow32, SysListView32, SysTabControl32, SysTreeView32, "
-            L"ListBox and menus (#32768), not %s\n",
+            L"ListBox, ComboLBox and menus (#32768), not %s\n",
             cls);
         return;
     }

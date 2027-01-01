@@ -1,0 +1,9 @@
+# The Open dialog as Run's Browse opens it, in each user's own folder, whose files differ.
+include open-dialog-open
+diff caption 6 147 500 30
+diff look-in 16 184 353 23
+diff tools 375 184 183 23
+diff places 15 212 89 339
+diff edge 108 213 2 283
+diff names 110 500 342 56
+diff buttons 480 500 88 65
