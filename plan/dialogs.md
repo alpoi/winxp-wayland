@@ -1,8 +1,8 @@
 # Run, the Open dialog, Turn Off and message boxes
 
-Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `file_view.rs`, `thumbnails.rs`, `details.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
+Code: `shell/src/dialogs.rs`, `open_dialog.rs`, `file_view.rs`, `thumbnails.rs`, `details.rs`, `drives.rs`, `message_box.rs`. Scenes: `run*`, `open-dialog*`, `turn-off*`, `message-box*`, and the desktop's `replace-*`, `move-read-only`, `paste-in-place` and `delete-for-good*`. `xp.sh probe message` opens any message box in XP.
 
-Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its Thumbnails, Tiles, Icons, List and Details views, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
+Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; XP's Open dialog, with its Thumbnails, Tiles, Icons, List and Details views, and My Computer's drives and folders in groups, for the Browse... of Run, Open With, Change Icon and Display Properties; msgina's Turn Off dialog, with its buttons' focus, hover and Tab order; message boxes, laid out and placed by user32's rules, for Run's errors, names an icon can't have, and shell32's questions and errors while files are moved, copied and deleted.
 
 ## Tasks
 
@@ -12,17 +12,14 @@ Works: Run, from Win+R or the Start menu, with XP's history, Browse and errors; 
 - **check** Access keys stay underlined once Alt is pressed, as in XP's Create Shortcut wizard (ours: until it's let go; `dialogs::keep_access_keys` does it).
 - **check** What runs a URL or a document (`xdg-open`), and what XP says of a document no program opens (ours only logs it).
 
-### open-dialog-groups
-
-- **build** My Computer's items in groups (Files Stored on This Computer, Hard Disk Drives, Devices with Removable Storage) in every view but List. In Details a click on a column's title groups by it (Name: by the first letter); ours does nothing there.
-- **fix** In Details, the Type of a drive that isn't a fixed disk (CD Drive, 3½-Inch Floppy Disk): ours says Local Disk of all.
-
 ### open-dialog-menus
 
 - **build** Right-clicking in the Open dialog's list, on a file and beside, and dragging from and to it.
 - **build** The names File name suggests as one is typed, and those in its list.
 - **build** Renaming in the list (F2, or clicking the selected name again) and Delete. Ours names only a new folder.
 - **build** In Details, dragging a column's title to move it, and right-clicking the titles for the menu of columns.
+- **build** My Computer's empty drives (a CD drive without a disc, a floppy drive), which XP lists, without sizes: ours lists only what's mounted, in Look in and Browse For Folder too.
+- **fix** In My Computer, a DVD drive is a CD Drive in ours: XP names it by what it writes (DVD Drive, DVD-RAM Drive, DVD/CD-RW Drive). Cameras and phones are among ours with removable storage: XP has Scanners and Cameras for them.
 - **check** The pointer on the edge of a column closed to nothing (comctl32's cursor 107?). Ours: as on any edge.
 - **fix** In Icons and Thumbnails, the box to name a folder in wraps a name wider than 71px, as the desktop's; ours stays on one line.
 - **fix** In Tiles, a picture that can't be read has only its type under its name; ours has its size too (scene `open-dialog-tiles-shortcut`).
@@ -57,6 +54,8 @@ Needs: `balloon-tips`
   - XP keeps thumbnails in Thumbs.db as JPEGs, and shows those from a picture's second visit on, by up to 24 levels off: ours always shows pictures as at first. Folders' have the JPEG's traces in both.
   - **Thumbnails, by rounding:** 1 level, 2 at most, in pictures with a palette; up to 9 on a folder with a `folder.jpg`; 1 in the large arrow of a shortcut, in Tiles too. The scroll bar's thumb is up to a pixel off, in Icons two.
   - XP shows the caret after the selected text in File name and a new folder's, GTK none.
+  - **My Computer's groups:** where a view begins when it's picked from Tiles, Icons or Thumbnails, and not List or Details, XP keeping some of the last one's scrolling: up to 35px. Tiles picked from List too, by 32px, if the focused one is far down. Grouping by another column leaves XP's Details 20px lower at times.
+  - In Icons' groups, XP's Page Up from an item with none above it in its column goes to the last group's first at times; ours stays.
   - Its scroll bar, by up to 5 levels, as the GTK theme's, whose arrows do nothing.
 - **Rounding, by 1 level:** the translucent edges of Run's icon and buttons and Turn Off's Cancel.
 - Run's combo box's glyph, by up to 3 levels on 7 pixels (the GTK theme's).

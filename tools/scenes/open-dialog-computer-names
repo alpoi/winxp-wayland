@@ -1,0 +1,19 @@
+# In Details, grouped by name: the first group; ours has its user's name's elsewhere.
+include open-dialog-computer
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both click 160 225
+sleep 0.5
+both move 790 30
+sleep 0.3
+diff header 109 213 431 22
+diff other 109 235 431 31
+diff bar 540 213 19 283
+undo both click 300 225
+undo sleep 0.4
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

@@ -1,0 +1,9 @@
+# Not a scene of its own: My Computer, from the places bar, in List. Ours gets discs named as XP's
+# drives, all from XP's own; its floppy is a disc too. Scenes put the grouping back after them.
+vm run sh /mnt/winxp/dev/vm/drives-test.sh
+undo vm run sh /mnt/winxp/dev/vm/drives-test.sh undo
+include open-dialog-open
+both click 60 461
+sleep 1.2
+both move 790 30
+sleep 0.3

@@ -1,0 +1,17 @@
+# In Thumbnails, scrolled as Icons are.
+include open-dialog-computer
+both click 150 274
+sleep 0.3
+both click 474 195
+sleep 0.7
+both key h
+sleep 1
+both move 790 30
+sleep 0.3
+diff folders 109 213 139 130
+diff disks 109 351 431 40
+diff bar 540 213 19 283
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

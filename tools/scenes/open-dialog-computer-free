@@ -1,0 +1,18 @@
+# In Details, grouped by free space, of which discs have none and folders can't say.
+include open-dialog-computer
+both click 474 195
+sleep 0.7
+both key d
+sleep 0.7
+both click 520 225
+sleep 0.5
+both move 790 30
+sleep 0.3
+diff header 109 213 449 22
+diff none 109 235 449 31
+undo both click 300 225
+undo sleep 0.4
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

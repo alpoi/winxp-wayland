@@ -21,6 +21,7 @@ mod desktop_items;
 mod details;
 mod dialogs;
 mod display_properties;
+mod drives;
 mod extraction_wizard;
 mod file_clipboard;
 mod file_ops;

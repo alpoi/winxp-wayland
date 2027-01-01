@@ -1,0 +1,17 @@
+# My Computer's groups in Tiles. The user's name and the floppy's icon are each system's own.
+include open-dialog-computer
+both click 474 195
+sleep 0.7
+both key s
+sleep 1
+both move 790 30
+sleep 0.3
+diff folders 109 213 431 85
+diff user 109 298 70 50
+diff disks 109 348 431 50
+diff devices 109 461 431 34
+diff bar 540 213 19 283
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

@@ -747,10 +747,84 @@ static int header_items(HWND w, struct remote *r) {
     return n;
 }
 
+#ifndef LVM_GETGROUPINFO
+#define LVM_GETGROUPINFO (LVM_FIRST + 149)
+#define LVM_GETGROUPMETRICS (LVM_FIRST + 156)
+#define LVM_ISGROUPVIEWENABLED (LVM_FIRST + 175)
+#endif
+
+/* comctl32 6.0's own, whatever size the headers' have. */
+struct group {
+    UINT size, mask;
+    WCHAR *header;
+    int header_max;
+    WCHAR *footer;
+    int footer_max, id;
+    UINT state_mask, state, align;
+};
+struct group_metrics {
+    UINT size, mask, left, top, right, bottom;
+    COLORREF colors[6];
+};
+
+/* The group of an item, or -1. */
+static int item_group(HWND w, struct remote *r, int i) {
+    LVITEMW it;
+    memset(&it, 0, sizeof it);
+    it.mask = LVIF_GROUPID;
+    it.iItem = i;
+    remote_put(r, 0, &it, sizeof it);
+    if (!send(w, LVM_GETITEMW, 0, (LPARAM)r->mem)) return -1;
+    remote_get(r, 0, &it, sizeof it);
+    return it.iGroupId;
+}
+
+/* The metrics of a list view in groups, and each group that an item is in. */
+static void listview_groups(HWND w, struct remote *r, int n) {
+    struct group_metrics m;
+    struct group g;
+    int i, j, id;
+    memset(&m, 0, sizeof m);
+    m.size = sizeof m;
+    m.mask = 7; /* LVGMF_BORDERSIZE | LVGMF_BORDERCOLOR | LVGMF_TEXTCOLOR */
+    remote_put(r, 0, &m, sizeof m);
+    send(w, LVM_GETGROUPMETRICS, 0, (LPARAM)r->mem);
+    remote_get(r, 0, &m, sizeof m);
+    say(L"groups border %d,%d %d,%d", m.left, m.top, m.right, m.bottom);
+    say_named_color(L"top", m.colors[1]);
+    say_named_color(L"header", m.colors[4]);
+    say(L"\n");
+    for (i = 0; i < n; i++) {
+        id = item_group(w, r, i);
+        for (j = 0; j < i && item_group(w, r, j) != id; j++) {}
+        if (id == -1 || j < i) continue;
+        memset(&g, 0, sizeof g);
+        g.size = sizeof g;
+        g.mask = 0x1d; /* LVGF_HEADER | LVGF_STATE | LVGF_ALIGN | LVGF_GROUPID */
+        g.header = (WCHAR *)(r->mem + REMOTE_TEXT);
+        g.header_max = 1024;
+        remote_put(r, 0, &g, sizeof g);
+        memset(text, 0, sizeof text);
+        remote_put(r, REMOTE_TEXT, text, sizeof text);
+        if ((int)send(w, LVM_GETGROUPINFO, id, (LPARAM)r->mem) < 0) continue;
+        remote_get(r, 0, &g, sizeof g);
+        /* It may give its own pointer rather than fill the buffer. */
+        if (g.header && g.header != (WCHAR *)(r->mem + REMOTE_TEXT)) {
+            SIZE_T done;
+            memset(text, 0, sizeof text);
+            ReadProcessMemory(r->proc, g.header, text, 256, &done);
+        } else {
+            remote_get(r, REMOTE_TEXT, text, sizeof text);
+        }
+        text[1023] = 0;
+        say(L"group %d state %x align %x \"%s\"\n", id, g.state, g.align, text);
+    }
+}
+
 static void listview_items(HWND w, struct remote *r) {
     static const int parts[] = {LVIR_BOUNDS, LVIR_ICON, LVIR_LABEL};
     static const WCHAR *names[] = {L"", L" icon ", L" label "};
-    int i, j, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0), columns = 1;
+    int i, j, n = (int)send(w, LVM_GETITEMCOUNT, 0, 0), columns = 1, grouped;
     DWORD sp = (DWORD)send(w, LVM_GETITEMSPACING, FALSE, 0);
     LVITEMW it;
     RECT rc;
@@ -770,6 +844,8 @@ static void listview_items(HWND w, struct remote *r) {
     /* In details, its columns, and below each item's text in them. */
     if (send(w, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS)
         columns = header_items((HWND)send(w, LVM_GETHEADER, 0, 0), r);
+    grouped = send(w, LVM_ISGROUPVIEWENABLED, 0, 0) > 0;
+    if (grouped) listview_groups(w, r, n);
     for (i = 0; i < n; i++) {
         say(L"%d ", i);
         for (j = 0; j < 3; j++) {
@@ -787,6 +863,7 @@ static void listview_items(HWND w, struct remote *r) {
         if (st & LVIS_SELECTED) say(L" selected");
         if (st & LVIS_FOCUSED) say(L" focused");
         if (st & LVIS_CUT) say(L" cut");
+        if (grouped) say(L" group %d", item_group(w, r, i));
         for (j = 0; j < columns; j++) {
             memset(&it, 0, sizeof it);
             it.iSubItem = j;

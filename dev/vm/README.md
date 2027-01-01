@@ -52,6 +52,7 @@ These run in the session, with `ctl run NAME ...`, to set up what is compared; e
 | `sh /mnt/winxp/dev/vm/types-test.sh` | files of three types on the desktop, and programs that open them named as XP's, which log what they're given |
 | `sh /mnt/winxp/dev/vm/photos-test.sh` | two pictures on the desktop, and a printer that prints to nowhere, with XP's paper and margins |
 | `sh /mnt/winxp/dev/vm/pictures-test.sh` | a folder of pictures in My Documents, for the Open dialog's Thumbnails |
+| `sh /mnt/winxp/dev/vm/drives-test.sh` | discs named as the XP VM's drives, for My Computer in the Open dialog |
 | `sh /mnt/winxp/dev/vm/mail-test.sh` | a mail program that logs what it's given, as `xp.sh probe mail`, and targets in Send To's folder |
 | `sh /mnt/winxp/dev/vm/programs-test.sh` | six programs used as XP's most used, for the Start menu, or more pinned than fit |
 | `sh /mnt/winxp/dev/vm/own-icons.sh` | My Documents and My Computer on the desktop, which only shows the Recycle Bin by default |
@@ -110,7 +111,7 @@ recent clear 'C:\rd'      # empty My Recent Documents and delete the folder
 mail on | log | off       # a mail program that logs what Send To hands it (xpmail.dll, mail.c); what it logged; undo
 ```
 
-- `items` also gives a list view's icon and label rects, spacing and colours, in Details its columns (with their format: 0x400 sorted up, 0x200 down) and each item's text in them, and a tab control's display area. Popup menus are windows of class `#32768`.
+- `items` also gives a list view's icon and label rects, spacing and colours, in Details its columns (with their format: 0x400 sorted up, 0x200 down) and each item's text in them, its groups, and a tab control's display area. Popup menus are windows of class `#32768`.
 - `text` gives positions relative to where DrawText starts the text.
 - `theme`'s part and state numbers are those of `vssym32.h` (`WP_CAPTION` is 1, `CS_ACTIVE` 1). Margins print as left, right, top, bottom, as in luna.msstyles.
 - `controls`' SET is none for scroll bars and progress bars, or `combo`, `tabs`, `tabs-side`, `spin`, `sliders`, `list`, `tree` or `toolbar`; `qt-test controls SET` lays out the same, `gtk-test controls` the first. It prints the window's tree, after what `windows` can't see: trackbars' thumbs and channels (a vertical one's channel with its axes swapped), and lists', trees' and tool bars' rects.

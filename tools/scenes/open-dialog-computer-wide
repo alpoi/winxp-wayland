@@ -1,0 +1,21 @@
+# In Tiles, in a dialog just wide enough for a second column, scrolled to the focused disc.
+include open-dialog-computer
+both click 150 274
+sleep 0.3
+both click 474 195
+sleep 0.6
+both key s
+sleep 0.7
+both drag 563 560 599 560
+sleep 0.6
+both move 790 30
+sleep 0.3
+diff folders 109 213 282 35
+diff disks 109 250 467 33
+diff devices 109 345 467 32
+undo both drag 599 560 563 560
+undo sleep 0.6
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

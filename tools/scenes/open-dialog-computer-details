@@ -1,0 +1,19 @@
+# In Details.
+include open-dialog-computer
+both click 474 195
+sleep 0.7
+both key d
+sleep 1
+both move 790 30
+sleep 0.3
+diff header 109 213 449 22
+diff folders 109 235 449 49
+diff user 109 284 22 18
+diff disks 109 302 449 43
+diff devices 109 363 449 43
+diff discs 131 424 246 35
+diff bar 109 476 449 19
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

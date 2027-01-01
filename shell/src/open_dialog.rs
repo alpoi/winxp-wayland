@@ -15,6 +15,7 @@
 //! - Going elsewhere keeps the name, except that a folder's path typed there is selected.
 //! - It opens in List, and keeps the view picked as it goes from folder to folder. But My Recent
 //!   Documents opens in Details each time, and another view picked there is for that visit.
+//! - My Computer's drives and folders are in groups, but in List (drives.rs).
 //! - Look in lists the desktop's places and My Computer's, and the folders down to the one shown.
 
 use std::cell::{Cell, RefCell};
@@ -34,6 +35,7 @@ use crate::browse::{self, COMMAND, FACE, HIGHLIGHT, SEARCH_TIME, WHITE, set_colo
 use crate::desktop::{self, Listed, themed};
 use crate::desktop_icon::{Look, Rect, focus_rect, icon_surface};
 use crate::details::{self, About, Columns, Part, Rank, Touch};
+use crate::drives::{self, Drive, Group, Layout};
 use crate::file_view::{self, Grid, ICONS, Labelled, State, Step, View};
 use crate::own_names::{self, MY_COMPUTER, MY_DOCUMENTS, MY_NETWORK_PLACES};
 use crate::popup_menu::{self, Entry, Item};
@@ -342,7 +344,7 @@ struct Dialog {
     area: gtk::DrawingArea,
     /// List's, in columns, and Details', in pixels.
     across: gtk::Adjustment,
-    /// Details', in rows, and the other views', in pixels.
+    /// Details', in rows, and the other views' and groups', in pixels.
     down: gtk::Adjustment,
     /// What's around the list, whose size its scroll bars don't change.
     list: gtk::Box,
@@ -372,6 +374,11 @@ struct Dialog {
     /// All that's in it, and those that show, by their place there.
     listed: RefCell<Vec<Listed>>,
     items: RefCell<Vec<usize>>,
+    /// My Computer's groups, with how many of `items` each has, and what they're by.
+    groups: RefCell<Vec<(Group, usize)>>,
+    group_by: Cell<details::Column>,
+    /// How many items across they have.
+    group_columns: Cell<usize>,
     pattern: RefCell<Option<String>>,
     column: Cell<i32>,
     selected: Cell<Option<usize>>,
@@ -652,6 +659,9 @@ pub fn open(owner: &gtk::Window, purpose: Purpose, chosen: impl Fn(&Path) + 'sta
         going: Cell::new(0),
         listed: RefCell::default(),
         items: RefCell::default(),
+        groups: RefCell::default(),
+        group_by: Cell::new(details::Column::Type),
+        group_columns: Cell::new(0),
         pattern: RefCell::default(),
         column: Cell::new(1),
         selected: Cell::new(None),
@@ -946,7 +956,11 @@ impl Dialog {
         let weak = Rc::downgrade(self);
         self.area.connect_resize(move |_, _, _| {
             if let Some(dialog) = weak.upgrade() {
+                let columns = dialog.group_columns.get();
                 dialog.fit();
+                if dialog.group_columns.get() != columns && dialog.grouped().is_some() {
+                    dialog.bring_in(dialog.focused.get());
+                }
             }
         });
         let weak = Rc::downgrade(self);
@@ -1012,7 +1026,7 @@ impl Dialog {
             if let Some(dialog) = weak.upgrade() {
                 let by = match dialog.grid() {
                     Some(grid) => (&dialog.down, f64::from(grid.line)),
-                    None if dialog.in_details() => (&dialog.down, 1.0),
+                    None if dialog.in_details() => (&dialog.down, dialog.down.step_increment()),
                     None => (&dialog.across, 1.0),
                 };
                 (by.0).set_value(by.0.value() + (notches * 3.0 * by.1).round());
@@ -1160,12 +1174,22 @@ impl Dialog {
         self.set_column(column, width);
     }
 
-    /// Sort by a column, or the other way. My Computer's are for grouping by.
+    /// Sort by a column, or the other way; or group My Computer's by it.
     fn sort_by(&self, column: usize) {
-        if matches!(*self.here.borrow(), Place::Computer) || self.editing.get().is_some() {
+        if self.editing.get().is_some() {
             return;
         }
-        self.columns.borrow_mut().sort_by(column);
+        if matches!(*self.here.borrow(), Place::Computer) {
+            let by = self.columns.borrow().kinds().nth(column);
+            self.group_by.set(by.unwrap_or(details::Column::Type));
+        } else {
+            self.columns.borrow_mut().sort_by(column);
+        }
+        self.sort_again();
+    }
+
+    /// Sort or group the items again, the same ones staying selected and focused.
+    fn sort_again(&self) {
         let items = self.items.borrow().clone();
         let of = |item: Option<usize>| item.and_then(|item| items.get(item).copied());
         let (selected, focused) = (of(self.selected.get()), of(Some(self.focused.get())));
@@ -1174,6 +1198,8 @@ impl Dialog {
         let to = |i: Option<usize>| i.and_then(|i| items.iter().position(|&at| at == i));
         self.selected.set(to(selected));
         self.focused.set(to(focused).unwrap_or(0));
+        drop(items);
+        self.fit();
         self.header.queue_draw();
         self.area.queue_draw();
     }
@@ -1181,6 +1207,11 @@ impl Dialog {
     /// Put the items that show in the order of the column they're sorted by. They start as in
     /// `listed`, by name.
     fn sort_items(&self) {
+        self.groups.take();
+        if matches!(*self.here.borrow(), Place::Computer) {
+            self.group_items();
+            return;
+        }
         let sort = self.columns.borrow().sort;
         let column = sort.and_then(|sort| self.columns.borrow().kinds().nth(sort.column));
         let (Some(sort), Some(column)) = (sort, column) else {
@@ -1206,6 +1237,30 @@ impl Dialog {
             .collect();
     }
 
+    /// Put My Computer's in groups, but in List.
+    fn group_items(&self) {
+        let (listed, mut items) = (self.listed.borrow(), self.items.borrow_mut());
+        items.sort_unstable();
+        if self.view.get() == View::List {
+            return;
+        }
+        let by = self.group_by.get();
+        let mut grouped: Vec<(Group, usize)> = items
+            .iter()
+            .map(|&i| (Group::of(by, &listed[i]), i))
+            .collect();
+        grouped.sort();
+        *items = grouped.iter().map(|item| item.1).collect();
+        let runs = grouped.chunk_by(|a, b| a.0 == b.0);
+        (self.groups).replace(runs.map(|run| (run[0].0, run.len())).collect());
+    }
+
+    /// Where My Computer's groups are, if it's in groups.
+    fn grouped(&self) -> Option<Layout> {
+        let groups = self.groups.borrow();
+        (!groups.is_empty()).then(|| Layout::new(&groups, self.grid(), self.list.width()))
+    }
+
     fn rank(&self, i: usize, listed: &Listed) -> Rank {
         match *self.here.borrow() {
             Place::Desktop if i < OWN.len() => Rank::Own,
@@ -1228,7 +1283,7 @@ impl Dialog {
         let listed = &self.listed.borrow()[i];
         let columns = self.columns.borrow();
         let cells: Vec<String> = if matches!(*self.here.borrow(), Place::Computer) {
-            let drive = !browse::is_plain_folder(&listed.icon);
+            let drive = Drive::of(listed);
             (columns.kinds())
                 .map(|column| details::computer_text(column, listed, drive))
                 .collect()
@@ -1416,6 +1471,7 @@ impl Dialog {
             Place::Network => Columns::of_network(),
             _ => Columns::of_folder(),
         });
+        self.group_by.set(details::Column::Type);
         self.fill_look_in(&place, &drives);
         let [back, up, make, _] = &self.tools;
         back.set_sensitive(!self.back.borrow().is_empty());
@@ -1534,7 +1590,15 @@ impl Dialog {
         self.show_view(view);
         self.across.set_value(0.0);
         self.down.set_value(0.0);
+        if matches!(*self.here.borrow(), Place::Computer) {
+            self.sort_again();
+        }
         self.fit();
+        if self.grouped().is_some() && matches!(view, View::Thumbnails | View::Tiles) {
+            self.scroll_groups(view);
+            self.area.queue_draw();
+            return;
+        }
         // XP puts thumbnails where the icons would be: a little further down when those needn't
         // scroll.
         let icons = self
@@ -1553,6 +1617,22 @@ impl Dialog {
         }
         self.place_name_box();
         self.area.queue_draw();
+    }
+
+    /// Scroll groups to where XP does in a new view: thumbnails to where icons would have the
+    /// focused one in view, and tiles nowhere.
+    fn scroll_groups(&self, view: View) {
+        let item = self.focused.get();
+        let (width, page) = (self.list.width(), self.list.height());
+        let top = if view == View::Thumbnails && item < self.items.borrow().len() {
+            let name = self.listed.borrow()[self.items.borrow()[item]].name.clone();
+            let layout = self.area.create_pango_layout(None);
+            let height = Labelled::new(&layout, View::Icons, &name, &[], false).height();
+            Layout::new(&self.groups.borrow(), Some(&ICONS), width).bring_in(item, height, 0, page)
+        } else {
+            0
+        };
+        self.fit_grid(top.into());
     }
 
     /// Make the columns as wide as the widest name.
@@ -1585,6 +1665,8 @@ impl Dialog {
         if width == 0 {
             return;
         }
+        let columns = self.grouped().map_or(0, |groups| groups.columns());
+        self.group_columns.set(columns);
         if self.grid().is_some() {
             self.across.configure(0.0, 0.0, 1.0, 1.0, 1.0, 1.0);
             self.fit_grid(self.down.value());
@@ -1612,13 +1694,15 @@ impl Dialog {
     /// Fit Details' scroll bars, each of which takes room the other may need.
     fn fit_details(&self) {
         let (width, height) = (self.list.width(), self.list.height());
-        let (rows, total) = (
-            self.items.borrow().len() as i32,
-            self.columns.borrow().width(),
-        );
+        let total = self.columns.borrow().width();
+        // In rows, or groups in pixels.
+        let (rows, row, line) = match self.grouped() {
+            Some(groups) => (groups.height(), 1, details::ROW),
+            None => (self.items.borrow().len() as i32, details::ROW, 1),
+        };
         let page_of = |wide: bool| {
             let bar = if wide { BAR } else { 0 };
-            ((height - details::HEADER - bar) / details::ROW).max(1)
+            ((height - details::HEADER - bar) / row).max(1)
         };
         let mut wide = total > width;
         let tall = rows > page_of(wide);
@@ -1630,7 +1714,7 @@ impl Dialog {
             let value = adjustment.value().clamp(0.0, upper - page);
             adjustment.configure(value, 0.0, upper, line.into(), page, page);
         };
-        fit(&self.down, rows, page, 1);
+        fit(&self.down, rows, page, line);
         fit(&self.across, total, shown.max(1), SIDEWAYS);
         self.place_name_box();
     }
@@ -1643,6 +1727,9 @@ impl Dialog {
         };
         let items = self.items.borrow().len();
         let extent = |width: i32| {
+            if let Some(groups) = self.grouped() {
+                return (0, groups.height());
+            }
             let columns = grid.columns(width);
             let last_row = items.saturating_sub(1) / columns * columns;
             let tallest = (last_row..items)
@@ -1668,8 +1755,12 @@ impl Dialog {
 
     /// How many items a row has, but in List.
     fn columns(&self, grid: &Grid) -> usize {
-        let bar = self.down.upper() - self.down.lower() > self.down.page_size();
-        grid.columns(self.list.width() - if bar { BAR } else { 0 })
+        grid.columns(self.list.width() - if self.has_bar() { BAR } else { 0 })
+    }
+
+    /// Whether there's a scroll bar beside the files.
+    fn has_bar(&self) -> bool {
+        self.down.upper() - self.down.lower() > self.down.page_size()
     }
 
     /// An item's label in Tiles or Icons, `full` for the focused one's.
@@ -1700,6 +1791,15 @@ impl Dialog {
 
     /// Where an item is in the view.
     fn corner(&self, item: usize) -> (i32, i32) {
+        if let Some(groups) = self.grouped() {
+            let (x, y) = groups.corner(item);
+            let left = if self.in_details() {
+                self.across.value() as i32
+            } else {
+                0
+            };
+            return (x - left, y - self.down.value() as i32);
+        }
         if let Some(grid) = self.grid() {
             let (x, y) = grid.corner(item, self.columns(grid));
             return (x, y - self.down.value() as i32);
@@ -1716,13 +1816,21 @@ impl Dialog {
     /// The item whose icon or label is at a point.
     fn at(&self, x: i32, y: i32) -> Option<usize> {
         if let Some(grid) = self.grid() {
-            let item = grid.cell(x, y + self.down.value() as i32, self.columns(grid));
+            let y = y + self.down.value() as i32;
+            let item = match self.grouped() {
+                Some(groups) => groups.cell(x, y),
+                None => grid.cell(x, y, self.columns(grid)),
+            };
+            let y = y - self.down.value() as i32;
             let item = item.filter(|&item| item < self.items.borrow().len())?;
             let corner = self.corner(item);
             return (self.shown(item).hit(x - corner.0, y - corner.1)).then_some(item);
         }
         if self.in_details() {
-            let item = (y / details::ROW + self.down.value() as i32) as usize;
+            let item = match self.grouped() {
+                Some(groups) => groups.cell(x, y + self.down.value() as i32)?,
+                None => (y / details::ROW + self.down.value() as i32) as usize,
+            };
             let i = *self.items.borrow().get(item)?;
             let layout = self.area.create_pango_layout(None);
             let name = &self.listed.borrow()[i].name;
@@ -1760,6 +1868,19 @@ impl Dialog {
     }
 
     fn bring_in(&self, item: usize) {
+        if let Some(groups) = self.grouped() {
+            let height = if self.in_details() {
+                ROW
+            } else {
+                self.shown(item).height()
+            };
+            let (top, page) = (self.down.value() as i32, self.down.page_size() as i32);
+            if self.has_bar() {
+                let top = groups.bring_in(item, height, top, page);
+                self.down.set_value(top.into());
+            }
+            return;
+        }
         if self.grid().is_some() {
             let top = self.corner(item).1 + self.down.value() as i32;
             let bottom = top + self.shown(item).height();
@@ -1809,7 +1930,11 @@ impl Dialog {
             if let Some(step) = step {
                 if last >= 0 {
                     let (columns, height) = (self.columns(grid), self.list.height());
-                    to(grid.moved(step, at as usize, last as usize, columns, height) as i32);
+                    let (at, last) = (at as usize, last as usize);
+                    to(match self.grouped() {
+                        Some(groups) => groups.moved(step, at, height),
+                        None => grid.moved(step, at, last, columns, height),
+                    } as i32);
                 }
                 return glib::Propagation::Stop;
             }
@@ -1817,12 +1942,19 @@ impl Dialog {
         if self.in_details() {
             // A view's worth of rows but one; sideways it only scrolls.
             let page = (self.down.page_size() as i32 - 1).max(1);
+            let paged = |step: Step, rows: i32| match self.grouped() {
+                Some(groups) if last >= 0 => {
+                    let page = Layout::details_page(self.area.height());
+                    groups.moved(step, at as usize, page) as i32
+                }
+                _ => at + rows,
+            };
             let scroll = |by: i32| (self.across).set_value(self.across.value() + f64::from(by));
             match key {
                 Key::Left | Key::KP_Left => scroll(-SIDEWAYS),
                 Key::Right | Key::KP_Right => scroll(SIDEWAYS),
-                Key::Page_Up | Key::KP_Page_Up => to(at - page),
-                Key::Page_Down | Key::KP_Page_Down => to(at + page),
+                Key::Page_Up | Key::KP_Page_Up => to(paged(Step::PageUp, -page)),
+                Key::Page_Down | Key::KP_Page_Down => to(paged(Step::PageDown, page)),
                 _ => return self.key_anywhere(key, at, last),
             }
             return glib::Propagation::Stop;
@@ -2229,8 +2361,14 @@ impl Dialog {
         let active = self.active();
         let layout = self.area.create_pango_layout(None);
         let arrow = self.icon(&themed("emblem-symbolic-link"), 16);
+        self.draw_groups(cr)?;
         let items = self.items.borrow().clone();
-        for (item, &i) in items.iter().enumerate().skip(self.down.value() as usize) {
+        let first = if self.grouped().is_some() {
+            0
+        } else {
+            self.down.value() as usize
+        };
+        for (item, &i) in items.iter().enumerate().skip(first) {
             let y = self.corner(item).1;
             if y >= height {
                 break;
@@ -2303,18 +2441,46 @@ impl Dialog {
         Ok(())
     }
 
+    /// Draw the groups' titles.
+    fn draw_groups(&self, cr: &cairo::Context) -> Result<(), cairo::Error> {
+        let Some(groups) = self.grouped() else {
+            return Ok(());
+        };
+        let layout = self.area.create_pango_layout(None);
+        let left = if self.in_details() {
+            self.across.value() as i32
+        } else {
+            0
+        };
+        for (&(group, _), top) in self.groups.borrow().iter().zip(groups.tops()) {
+            let corner = (-left, top - self.down.value() as i32);
+            drives::draw_title(cr, &layout, group, corner)?;
+        }
+        Ok(())
+    }
+
+    /// The items of a grid that are in view, or nearly.
+    fn in_view(&self, grid: &Grid) -> std::ops::Range<usize> {
+        let items = self.items.borrow().len();
+        if self.grouped().is_some() {
+            return 0..items;
+        }
+        let (top, height) = (self.down.value() as i32, self.list.height());
+        let columns = self.columns(grid);
+        // A full label can reach into the row below.
+        let first = (top / grid.pitch.1 - 1).max(0) as usize * columns;
+        let end = ((top + height) / grid.pitch.1 + 1) as usize * columns;
+        first..end.min(items)
+    }
+
     /// The first file in view whose thumbnail hasn't been read.
     fn unread(&self) -> Option<(usize, PathBuf)> {
         let grid = self
             .grid()
             .filter(|_| self.view.get() == View::Thumbnails)?;
-        let columns = self.columns(grid);
-        let (top, height) = (self.down.value() as i32, self.list.height());
-        let first = (top / grid.pitch.1).max(0) as usize * columns;
-        let end = ((top + height) / grid.pitch.1 + 1) as usize * columns;
         let (listed, items) = (self.listed.borrow(), self.items.borrow());
         let read = self.thumbnails.borrow();
-        let mut shown = items.iter().take(end).skip(first);
+        let mut shown = items[self.in_view(grid)].iter();
         shown.find_map(|&i| {
             let listed = &listed[i];
             // My Pictures and the like only ever show their own icon.
@@ -2354,9 +2520,8 @@ impl Dialog {
     }
 
     fn draw_grid(&self, cr: &cairo::Context, grid: &Grid) -> Result<(), cairo::Error> {
-        let (top, height) = (self.down.value() as i32, self.list.height());
-        let columns = self.columns(grid);
         let active = self.active();
+        self.draw_groups(cr)?;
         let layout = self.area.create_pango_layout(None);
         let arrow = self.icon(&themed("emblem-symbolic-link"), 32);
         let arrow = if grid.icon == 32 {
@@ -2366,13 +2531,10 @@ impl Dialog {
                 thumbnails::large_arrow(&arrow, self.view.get() == View::Thumbnails)
             })
         };
-        // A full label can reach into the row below.
-        let first = (top / grid.pitch.1 - 1).max(0) as usize * columns;
         let items = self.items.borrow().len();
-        let end = ((top + height) / grid.pitch.1 + 1) as usize * columns;
         let focused = self.focused.get();
         // The focused one last, over what its label reaches.
-        let others = (first..items.min(end)).filter(|&item| item != focused);
+        let others = self.in_view(grid).filter(|&item| item != focused);
         for item in others.chain((focused < items).then_some(focused)) {
             let corner = self.corner(item);
             let (image, shortcut) = {
@@ -2482,10 +2644,15 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
         return Vec::new();
     }
     let (listed, items) = (dialog.listed.borrow(), dialog.items.borrow());
-    items
-        .iter()
-        .enumerate()
-        .map(|(item, &i)| {
+    let tops = dialog.grouped().map(|groups| groups.tops().collect());
+    let tops: Vec<i32> = tops.unwrap_or_default();
+    let groups = dialog.groups.borrow();
+    let titles = groups.iter().zip(tops).map(|((group, count), top)| {
+        let y = top - dialog.down.value() as i32 + origin.1 as i32;
+        format!("group at {y} of {count} {:?}", group.title())
+    });
+    titles
+        .chain(items.iter().enumerate().map(|(item, &i)| {
             let (x, y) = dialog.corner(item);
             let (width, height) = match dialog.grid() {
                 Some(grid) => (grid.width(), dialog.shown(item).height()),
@@ -2514,7 +2681,7 @@ pub fn tree_items(widget: &gtk::Widget, origin: (f64, f64)) -> Vec<String> {
                 let _ = write!(line, " {:?}", listed[i].name);
             }
             line
-        })
+        }))
         .collect()
 }
 

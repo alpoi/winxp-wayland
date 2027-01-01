@@ -1,0 +1,18 @@
+# Keys in Icons' groups: from the last device up, past the disks, to the second folder.
+include open-dialog-computer
+both click 150 274
+sleep 0.3
+both click 474 195
+sleep 0.7
+both key n
+sleep 0.7
+both key end up
+sleep 0.3
+both move 790 30
+sleep 0.3
+diff folders 109 213 89 80
+diff disks 109 348 431 34
+undo both click 474 195
+undo sleep 0.6
+undo both key l
+undo sleep 0.5

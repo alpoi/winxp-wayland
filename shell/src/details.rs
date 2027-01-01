@@ -20,6 +20,7 @@ use gtk::{cairo, gio, glib, pango};
 use crate::browse::{FACE, set_color};
 use crate::desktop::Listed;
 use crate::desktop_icon::Rect;
+use crate::drives::Drive;
 use crate::truncated::with_dots;
 use crate::{clock, file_ops, file_types, file_view, luna};
 
@@ -150,7 +151,7 @@ impl Columns {
         }
     }
 
-    /// My Computer's, which XP sorts by grouping.
+    /// My Computer's, which XP groups by (drives.rs) rather than sort.
     pub fn of_computer() -> Columns {
         Columns {
             columns: vec![
@@ -330,8 +331,8 @@ pub fn text(column: Column, listed: &Listed, rank: Rank, about: About) -> String
     }
 }
 
-/// The same of what My Computer has: its drives, and its folders, which `drive` isn't.
-pub fn computer_text(column: Column, listed: &Listed, drive: bool) -> String {
+/// The same of what My Computer has: its drives, and its folders, which are no `drive`.
+pub fn computer_text(column: Column, listed: &Listed, drive: Option<Drive>) -> String {
     let space = |attribute: &str| {
         let info = (listed.file).query_filesystem_info(attribute, gio::Cancellable::NONE);
         info.map_or_else(
@@ -341,10 +342,9 @@ pub fn computer_text(column: Column, listed: &Listed, drive: bool) -> String {
     };
     match column {
         Column::Name => listed.name.clone(),
-        Column::Type if drive => "Local Disk".into(),
-        Column::Type => "File Folder".into(),
-        Column::TotalSize if drive => space("filesystem::size"),
-        Column::FreeSpace if drive => space("filesystem::free"),
+        Column::Type => drive.map_or("File Folder", Drive::type_name).into(),
+        Column::TotalSize if drive.is_some() => space("filesystem::size"),
+        Column::FreeSpace if drive.is_some() => space("filesystem::free"),
         _ => String::new(),
     }
 }

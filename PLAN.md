@@ -8,79 +8,78 @@ A task is about one session. The first one is next, unless the user names anothe
 
 ### 1. The desktop does what XP's does
 
-1. [open-dialog-groups](plan/dialogs.md#open-dialog-groups): My Computer's drives and folders in groups
-2. [display-settings](plan/desktop.md#display-settings): the resolution
-3. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
-4. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
-5. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
-6. [display-themes](plan/desktop.md#display-themes): the whole look at once
-7. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
-8. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
-9. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
-10. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
-11. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
-12. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
-13. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
-14. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
-15. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
-16. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
-17. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
-18. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
-19. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
-20. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
+1. [display-settings](plan/desktop.md#display-settings): the resolution
+2. [display-screen-saver](plan/desktop.md#display-screen-saver): the screen savers
+3. [color-dialog](plan/desktop.md#color-dialog): Other..., for the desktop's colour
+4. [display-appearance](plan/desktop.md#display-appearance): schemes, font sizes and Effects
+5. [display-themes](plan/desktop.md#display-themes): the whole look at once
+6. [own-properties](plan/desktop.md#own-properties): My Computer's, My Documents', the Recycle Bin's
+7. [desktop-right-drag](plan/desktop.md#desktop-right-drag): dragging with the right button, dropping text
+8. [infotips](plan/desktop.md#infotips): on the desktop and in My Recent Documents
+9. [open-dialog-menus](plan/dialogs.md#open-dialog-menus): right-clicking in it, and the names it suggests
+10. [browse-item-menu](plan/desktop.md#browse-item-menu): right-clicking in Browse For Folder's tree
+11. [search](plan/desktop.md#search): the menus' Search, as XP's Search Results
+12. [desktop-file-types](plan/desktop.md#desktop-file-types): extensions, type names and icons by XP's rules
+13. [desktop-cleanup](plan/desktop.md#desktop-cleanup): the Desktop Cleanup Wizard
+14. [desktop-paste-rare](plan/desktop.md#desktop-paste-rare): pasting's and deleting's rare cases
+15. [desktop-keys](plan/desktop.md#desktop-keys): the keyboard and the focused icon
+16. [desktop-arrange](plan/desktop.md#desktop-arrange): Auto Arrange's and placement's rare cases
+17. [file-properties-tabs](plan/desktop.md#file-properties-tabs): Summary and Customize, and the attributes' progress
+18. [folder-sharing](plan/desktop.md#folder-sharing): Sharing and Security, through Samba
+19. [network-drives](plan/desktop.md#network-drives): Map and Disconnect Network Drive
 
 ### 2. The taskbar and windows are complete
 
-21. [dialog-frames](plan/windows.md#dialog-frames): Help and Close alone on dialogs
-22. [window-commands](plan/windows.md#window-commands): Move, Size, Cascade and Tile
-23. [caption-buttons](plan/windows.md#caption-buttons): pressed and hovered
-24. [quick-launch](plan/taskbar.md#quick-launch): Quick Launch, Toolbars, Show the Desktop
-25. [taskbar-options](plan/taskbar.md#taskbar-options): auto-hide, lock, group and clock settings, and the menus' tools
-26. [balloon-tips](plan/taskbar.md#balloon-tips): notifications as XP's balloons
-27. [tray-system-icons](plan/taskbar.md#tray-system-icons): Volume, network, Safely Remove Hardware
-28. [start-recent](plan/start-menu.md#start-recent): My Recent Documents' menus and rare cases
-29. [run-dialog](plan/dialogs.md#run-dialog): its list, Browse, and what opens a URL
-30. [task-groups](plan/taskbar.md#task-groups): flashing in the group menu, which group splits
-31. [switcher](plan/windows.md#switcher): Alt+Tab's rare cases
-32. [tray-behaviour](plan/taskbar.md#tray-behaviour): the tray's rare cases
-33. [customize-notifications](plan/taskbar.md#customize-notifications): the dialog's rare cases
-34. [tray-x11](plan/taskbar.md#tray-x11): X11 icons without alpha, and Wine's
-35. [start-classic](plan/start-menu.md#start-classic): the classic Start menu and the Customize dialogs
+20. [dialog-frames](plan/windows.md#dialog-frames): Help and Close alone on dialogs
+21. [window-commands](plan/windows.md#window-commands): Move, Size, Cascade and Tile
+22. [caption-buttons](plan/windows.md#caption-buttons): pressed and hovered
+23. [quick-launch](plan/taskbar.md#quick-launch): Quick Launch, Toolbars, Show the Desktop
+24. [taskbar-options](plan/taskbar.md#taskbar-options): auto-hide, lock, group and clock settings, and the menus' tools
+25. [balloon-tips](plan/taskbar.md#balloon-tips): notifications as XP's balloons
+26. [tray-system-icons](plan/taskbar.md#tray-system-icons): Volume, network, Safely Remove Hardware
+27. [start-recent](plan/start-menu.md#start-recent): My Recent Documents' menus and rare cases
+28. [run-dialog](plan/dialogs.md#run-dialog): its list, Browse, and what opens a URL
+29. [task-groups](plan/taskbar.md#task-groups): flashing in the group menu, which group splits
+30. [switcher](plan/windows.md#switcher): Alt+Tab's rare cases
+31. [tray-behaviour](plan/taskbar.md#tray-behaviour): the tray's rare cases
+32. [customize-notifications](plan/taskbar.md#customize-notifications): the dialog's rare cases
+33. [tray-x11](plan/taskbar.md#tray-x11): X11 icons without alpha, and Wine's
+34. [start-classic](plan/start-menu.md#start-classic): the classic Start menu and the Customize dialogs
 
 ### 3. It sounds like XP
 
-36. [sounds](plan/session.md#sounds): the shell plays every event's sound
+35. [sounds](plan/session.md#sounds): the shell plays every event's sound
 
 ### 4. Boot and login
 
-37. [turn-off-fade](plan/dialogs.md#turn-off-fade): the screen fades to grey
-38. [turn-off](plan/dialogs.md#turn-off): Hibernate, balloon tips, keys and pressed buttons
-39. [greeter](plan/session.md#greeter): the Welcome screen, through greetd
-40. [lock-screen](plan/session.md#lock-screen)
-41. [boot-screen](plan/session.md#boot-screen): Plymouth
+36. [turn-off-fade](plan/dialogs.md#turn-off-fade): the screen fades to grey
+37. [turn-off](plan/dialogs.md#turn-off): Hibernate, balloon tips, keys and pressed buttons
+38. [greeter](plan/session.md#greeter): the Welcome screen, through greetd
+39. [lock-screen](plan/session.md#lock-screen)
+40. [boot-screen](plan/session.md#boot-screen): Plymouth
 
 ### 5. Programs look like XP's
 
-42. [text-smoothing](plan/session.md#text-smoothing): dark text as light as GDI's
-43. [gtk-states](plan/gtk.md#gtk-states): pressed, hot and focused
-44. [gtk-widgets](plan/gtk.md#gtk-widgets): lists, GTK 3's combo boxes and notebooks, the rest
-45. [qt-focus-cues](plan/qt.md#qt-focus-cues): access keys and focus hidden until the keyboard is used
-46. [qt-fixes](plan/qt.md#qt-fixes): the differences the style can reach
-47. [qt-inputs](plan/qt.md#qt-inputs): buttons, edits, spin boxes, sliders, combo boxes, bars
-48. [qt-menus-toolbars](plan/qt.md#qt-menus-toolbars): menus, tool bars, tooltips
-49. [qt-views](plan/qt.md#qt-views): lists, trees, tables, headers
-50. [qt-tabs](plan/qt.md#qt-tabs): the rest of their states
-51. [qt-mirrored](plan/qt.md#qt-mirrored): right-to-left
+41. [text-smoothing](plan/session.md#text-smoothing): dark text as light as GDI's
+42. [gtk-states](plan/gtk.md#gtk-states): pressed, hot and focused
+43. [gtk-widgets](plan/gtk.md#gtk-widgets): lists, GTK 3's combo boxes and notebooks, the rest
+44. [qt-focus-cues](plan/qt.md#qt-focus-cues): access keys and focus hidden until the keyboard is used
+45. [qt-fixes](plan/qt.md#qt-fixes): the differences the style can reach
+46. [qt-inputs](plan/qt.md#qt-inputs): buttons, edits, spin boxes, sliders, combo boxes, bars
+47. [qt-menus-toolbars](plan/qt.md#qt-menus-toolbars): menus, tool bars, tooltips
+48. [qt-views](plan/qt.md#qt-views): lists, trees, tables, headers
+49. [qt-tabs](plan/qt.md#qt-tabs): the rest of their states
+50. [qt-mirrored](plan/qt.md#qt-mirrored): right-to-left
 
 ### 6. Polish
 
-52. [look-alikes](plan/session.md#look-alikes): the session without Microsoft's assets
-53. [animations](plan/session.md#animations): menus fade in
-54. [clock-locales](plan/taskbar.md#clock-locales): the long date in every language
-55. [cursors](plan/session.md#cursors): the cross, and hardware cursors
-56. [colour-schemes](plan/session.md#colour-schemes): Olive, Silver, Classic
-57. [screensavers](plan/session.md#screensavers)
-58. [tour](plan/session.md#tour): the first-run tour
+51. [look-alikes](plan/session.md#look-alikes): the session without Microsoft's assets
+52. [animations](plan/session.md#animations): menus fade in
+53. [clock-locales](plan/taskbar.md#clock-locales): the long date in every language
+54. [cursors](plan/session.md#cursors): the cross, and hardware cursors
+55. [colour-schemes](plan/session.md#colour-schemes): Olive, Silver, Classic
+56. [screensavers](plan/session.md#screensavers)
+57. [tour](plan/session.md#tour): the first-run tour
 
 ## How `plan/` is written
 
