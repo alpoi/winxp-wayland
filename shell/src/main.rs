@@ -69,6 +69,7 @@ mod undo;
 mod unzip;
 mod usage;
 mod user_box;
+mod web_document;
 mod wizard;
 mod zip_folder;
 

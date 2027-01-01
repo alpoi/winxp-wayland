@@ -42,9 +42,13 @@ pub struct Shown {
     pub target: String,
     /// Whether it leads to one of XP's own places, whose target can't be changed.
     pub fixed: bool,
+    /// Whether it leads to one of them at all, My Documents too, which XP has on its desktop.
+    pub own: bool,
+    /// Whether it's an Internet shortcut.
+    pub web: bool,
     pub program: bool,
-    /// What General calls what it leads to.
-    pub description: String,
+    /// What General calls what it leads to, or none for the shortcut's own name.
+    pub description: Option<String>,
     pub start_in: String,
     pub comment: String,
     pub start: Start,
@@ -174,15 +178,37 @@ fn location_of(path: &Path) -> String {
 
 pub fn read(file: &gio::File) -> Option<Shown> {
     let (lead, entry) = lead(file)?;
-    let said = |key| (entry.as_ref()).map_or_else(String::new, |entry| string(entry, key));
-    let picked = entry.as_ref().and_then(picked);
-    let start = entry.as_ref().map(Start::of_entry).unwrap_or_default();
+    Some(shown(file, lead, entry.as_ref()))
+}
+
+/// Where a shortcut's icon would be from if it led to the target typed, there or not.
+pub fn icon_led_to(file: &gio::File, target: &str) -> Option<Picked> {
+    let (was, old) = lead(file)?;
+    Some(match shortcut::locate(target) {
+        Ok((source, _)) => {
+            let (lead, entry) = led_to(source, &was, old);
+            shown(file, lead, Some(&entry)).icon
+        }
+        // shell32's first, an unknown file's.
+        Err(_) => old
+            .as_ref()
+            .and_then(picked)
+            .or_else(|| own_icons::program("shell32.dll").map(|path| Picked { path, index: 0 }))?,
+    })
+}
+
+fn shown(file: &gio::File, lead: Lead, entry: Option<&glib::KeyFile>) -> Shown {
+    let said = |key| entry.map_or_else(String::new, |entry| string(entry, key));
+    let picked = entry.and_then(picked);
+    let start = entry.map(Start::of_entry).unwrap_or_default();
     let own = |kind: String, icon: &str| Shown {
         target: kind.clone(),
-        description: kind.clone(),
+        description: None,
         kind,
         location: "Desktop".to_owned(),
         fixed: true,
+        own: true,
+        web: false,
         program: false,
         start_in: String::new(),
         comment: said("Comment"),
@@ -190,11 +216,11 @@ pub fn read(file: &gio::File) -> Option<Shown> {
         icon: picked.clone().unwrap_or_else(|| own_icons::source(icon)),
         found: None,
     };
-    Some(match lead {
+    match lead {
         Lead::Program(exec) => {
             let (command, _) = without_codes(&exec);
             let found = program(&command).and_then(glib::find_program_in_path);
-            let app = gio_unix::DesktopAppInfo::from_filename(file.path()?);
+            let app = (file.path()).and_then(gio_unix::DesktopAppInfo::from_filename);
             let installed = app.and_then(|app| usage::installed(&app));
             let icon = match said("Icon") {
                 icon if icon.is_empty() => "application-x-executable".to_owned(),
@@ -205,8 +231,10 @@ pub fn read(file: &gio::File) -> Option<Shown> {
                 location: found.as_deref().map(location_of).unwrap_or_default(),
                 target: command,
                 fixed: false,
+                own: false,
+                web: false,
                 program: true,
-                description: installed.map_or_else(|| said("Name"), |app| app.name().into()),
+                description: Some(installed.map_or_else(|| said("Name"), |app| app.name().into())),
                 start_in: said("Path"),
                 comment: said("Comment"),
                 start,
@@ -216,20 +244,17 @@ pub fn read(file: &gio::File) -> Option<Shown> {
         }
         Lead::Path(path) => {
             let to = gio::File::for_path(&path);
-            if let Some(place) = shortcut::place(&to) {
-                let icon = match place {
-                    MY_COMPUTER => "computer",
-                    _ => "folder-documents",
-                };
-                return Some(Shown {
-                    found: Some(path),
-                    ..own(own_names::name(place), icon)
-                });
+            let place = shortcut::place(&to);
+            if place == Some(MY_COMPUTER) {
+                return own(own_names::name(MY_COMPUTER), "computer");
             }
+            // My Documents' is a folder's, but for its name and icon.
+            let documents = place.is_some();
             let folder = path.is_dir();
             // XP's folders have shell32's icon.
             let shell = (own_icons::program("shell32.dll")).filter(|_| folder);
             let icon = picked.unwrap_or_else(|| match shell {
+                _ if documents => own_icons::source("folder-documents"),
                 Some(path) => Picked { path, index: 3 },
                 None => theme_icon(Some(shortcut::icon_of(&path))),
             });
@@ -242,8 +267,13 @@ pub fn read(file: &gio::File) -> Option<Shown> {
                 location: location_of(&path),
                 target: shortcut::quoted(&path),
                 fixed: false,
+                own: documents,
+                web: false,
                 program: false,
-                description: name_of(&path),
+                description: Some(match place {
+                    Some(place) => own_names::name(place),
+                    None => name_of(&path),
+                }),
                 start_in: String::new(),
                 comment: said("Comment"),
                 start,
@@ -260,17 +290,22 @@ pub fn read(file: &gio::File) -> Option<Shown> {
         Lead::Uri(uri) => Shown {
             kind: "Internet Shortcut".to_owned(),
             location: String::new(),
-            description: uri.clone(),
+            description: None,
             target: uri,
             fixed: false,
+            own: false,
+            web: true,
             program: false,
             start_in: String::new(),
             comment: said("Comment"),
             start,
-            icon: picked.unwrap_or_else(|| theme_icon(gio::Icon::for_string("text-html").ok())),
+            icon: picked.unwrap_or_else(|| match own_icons::program("url.dll") {
+                Some(path) => Picked { path, index: 0 },
+                None => theme_icon(gio::Icon::for_string("text-html").ok()),
+            }),
             found: None,
         },
-    })
+    }
 }
 
 /// The icon picked for an entry, if one was.
@@ -534,7 +569,10 @@ mod tests {
         let link = gio::File::for_path(dir.join("link"));
         let shown = read(&link).unwrap();
         assert_eq!(shown.location, name_of(&dir));
-        assert_eq!((shown.description.as_str(), shown.fixed), ("a.txt", false));
+        assert_eq!(
+            (shown.description.as_deref(), shown.own),
+            (Some("a.txt"), false)
+        );
 
         let entry = save(&link, &comment("Hello")).unwrap();
         assert_eq!(entry.basename().unwrap(), Path::new("link.desktop"));

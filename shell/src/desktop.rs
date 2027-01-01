@@ -57,6 +57,7 @@ use crate::shortcut::{self, Entry as DesktopEntry, Naming, Source};
 use crate::shortcut_start::Start;
 use crate::shortcut_wizard;
 use crate::undo;
+use crate::usage;
 use crate::zip_folder;
 
 /// What our own drags carry, so the desktop takes only those.
@@ -2127,13 +2128,7 @@ fn reload(area: &gtk::DrawingArea, state: &mut State) {
     let selected: Vec<String> = state.selected.iter().map(|&i| key(i)).collect();
     let (focused, anchor) = (state.focused.map(key), state.anchor.map(key));
     state.items = items();
-    hot_key::bind(
-        &state
-            .items
-            .iter()
-            .filter_map(hot_key_of)
-            .collect::<Vec<_>>(),
-    );
+    bind_hot_keys(&state.items);
     let index = |k: &String| state.items.iter().position(|i| &i.key == k);
     state.selected = selected.iter().filter_map(index).collect();
     state.focused = focused.as_ref().and_then(index);
@@ -3798,17 +3793,76 @@ fn run_job(area: &gtk::DrawingArea, files: Vec<gio::File>, job: Job) {
     });
 }
 
-/// Open the shortcut with this hot key, the first if several have it.
+/// The Start menu's programs with hot keys, by name, read again when what's installed changes.
+struct ProgramKeys {
+    _monitor: gio::AppInfoMonitor,
+    keys: Vec<(String, gio::AppInfo)>,
+}
+
+thread_local!(static PROGRAM_KEYS: RefCell<Option<ProgramKeys>> = const { RefCell::new(None) });
+
+fn program_keys() -> Vec<(String, gio::AppInfo)> {
+    let mut keys: Vec<_> = (gio::AppInfo::all().into_iter())
+        .filter(gio::AppInfo::should_show)
+        .filter_map(|app| Some((Start::of_program(&app).hot_key?.code()?, app)))
+        .collect();
+    keys.sort_by_cached_key(|(_, app)| app.name().to_lowercase());
+    keys
+}
+
+/// Have labwc bind the hot keys of the Start menu's programs and of the desktop's shortcuts.
+fn bind_hot_keys(items: &[Item]) {
+    let codes = PROGRAM_KEYS.with_borrow_mut(|programs| {
+        let programs = programs.get_or_insert_with(|| {
+            let monitor = gio::AppInfoMonitor::get();
+            monitor.connect_changed(|_| {
+                let keys = program_keys();
+                PROGRAM_KEYS.with_borrow_mut(|programs| {
+                    if let Some(programs) = programs {
+                        programs.keys = keys;
+                    }
+                });
+                DESKTOP.with(|d| {
+                    if let Some((_, state)) = d.borrow().as_ref() {
+                        bind_hot_keys(&state.borrow().items);
+                    }
+                });
+            });
+            ProgramKeys {
+                _monitor: monitor,
+                keys: program_keys(),
+            }
+        });
+        let codes = programs.keys.iter().map(|(code, _)| code.clone());
+        let mut codes: Vec<String> = codes.chain(items.iter().filter_map(hot_key_of)).collect();
+        codes.sort();
+        codes.dedup();
+        codes
+    });
+    hot_key::bind(&codes);
+}
+
+/// Open the shortcut with this hot key: if several have it, the one XP gives it to at logon, the
+/// first by name in the Start menu, or else on the desktop.
 pub fn open_hot_key(code: &str) {
+    let program = PROGRAM_KEYS.with_borrow(|programs| {
+        let (_, app) = (programs.as_ref()?.keys.iter()).find(|(key, _)| key == code)?;
+        Some(app.clone())
+    });
     let found = DESKTOP.with(|d| {
         let d = d.borrow();
         let (area, state) = d.as_ref()?;
         let state = state.borrow();
-        let item = (state.items.iter()).find(|item| hot_key_of(item).as_deref() == Some(code))?;
-        Some((area.upgrade()?, item.opening()))
+        let item = (state.items.iter()).find(|item| hot_key_of(item).as_deref() == Some(code));
+        Some((area.upgrade()?, item.map(Item::opening)))
     });
-    if let Some((area, opening)) = found {
-        open(&area, vec![opening]);
+    match (program, found) {
+        (Some(app), found) => {
+            let window = found.and_then(|(area, _)| area.root().and_downcast::<gtk::Window>());
+            usage::launch(window.as_ref(), &app);
+        }
+        (None, Some((area, Some(opening)))) => open(&area, vec![opening]),
+        _ => {}
     }
 }
 

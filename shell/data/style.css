@@ -729,8 +729,23 @@ popover.group-menu > contents {
 .file-properties entry {
   padding: 2px 5px 6px;
 }
-.file-properties.folder entry {
+.file-properties.folder entry, .file-properties .hot-key {
   padding: 2px 2px 6px;
+}
+/* On a tab's page, Luna leaves a disabled edit the page's ground. */
+.file-properties entry:disabled {
+  background: none;
+}
+.file-properties entry:disabled > text {
+  color: #ACA899;
+}
+/* Web Document (web_document.rs) has Tahoma for its labels and its address. */
+.file-properties.folder .web-document > label, .file-properties.folder .web-document viewport label,
+.file-properties.folder .web-document > entry:not(.hot-key) text {
+  font-family: Tahoma;
+}
+.file-properties.folder .web-document > entry:not(.hot-key) {
+  padding: 2px 5px 6px;
 }
 /* Change Icon's list box (change_icon.rs). */
 .icon-list {

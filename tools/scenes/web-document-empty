@@ -1,0 +1,15 @@
+# No address.
+include shortcut-properties-places
+both click 40 340
+both key alt-ret
+sleep 1.3
+xp probe move '#32770' 22 29
+both move 700 530
+both key delete
+both key alt-a
+sleep 0.8
+diff box 158 279 489 94
+undo both key ret
+undo sleep 0.4
+undo both key esc
+undo sleep 0.5

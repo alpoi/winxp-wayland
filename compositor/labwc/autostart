@@ -5,9 +5,16 @@
 # the last session was killed, its shutdown script never ran, and services bound to it would
 # still be talking to a dead compositor. Stop graphical-session.target itself: stopping only our
 # target and starting it straight away leaves the old graphical session (and portals) running.
-# Pass on the session's settings (winxp-session's DCONF_PROFILE) first, for the settings portal.
+# Pass on the session's environment (winxp-session) first, for the settings portal and for programs
+# D-Bus starts, such as a file manager, and keep the login's for shutdown to give back. If the last
+# session was killed, what's kept is still the login's.
 {
-    dbus-update-activation-environment --systemd DCONF_PROFILE
+    login="$XDG_RUNTIME_DIR/winxp-login-environment"
+    if [ ! -e "$login" ]; then
+        systemctl --user show-environment |
+            grep -E "^($(echo $WINXP_ENVIRONMENT | tr ' ' '|'))=" > "$login"
+    fi
+    dbus-update-activation-environment --systemd $WINXP_ENVIRONMENT
     systemctl --user stop graphical-session.target
     systemctl --user start winxp-session.target
 } &

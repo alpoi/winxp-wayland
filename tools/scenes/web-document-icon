@@ -1,0 +1,16 @@
+# An Internet shortcut's Change Icon. Not compared: its file's folder.
+include shortcut-properties-places
+both click 40 340
+both key alt-ret
+sleep 1.3
+xp probe move '#32770' 22 29
+both move 700 530
+both key alt-c
+sleep 1
+diff look 88 207 290 22
+diff list 98 227 270 201
+diff buttons 205 438 173 39
+undo both key esc
+undo sleep 0.4
+undo both key esc
+undo sleep 0.5

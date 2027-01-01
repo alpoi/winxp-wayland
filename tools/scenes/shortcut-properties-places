@@ -1,0 +1,55 @@
+# Not a scene of its own: the desktop's own icons, shortcuts to each, and an Internet shortcut,
+# Example, for the scenes that open their Properties. Arranged by name: Example, then those to
+# My Computer and My Documents below the Recycle Bin, and to My Network Places and the Recycle Bin
+# at the top of the second column.
+include desktop-own
+both click 600 300
+sleep 1
+vm click 600 300 right
+sleep 0.6
+vm click 650 311
+sleep 0.6
+vm click 500 311
+sleep 0.6
+both click 700 300
+sleep 1
+both click 40 20 right
+sleep 1
+both click 80 117
+sleep 1.5
+both click 40 100 right
+sleep 1
+both click 80 231
+sleep 1.5
+both click 40 181 right
+sleep 1
+both click 80 294
+sleep 1.5
+both click 40 262 right
+sleep 1
+both click 80 333
+sleep 1.5
+xp key meta_l-r
+sleep 0.8
+xp type 'cmd /c cd /d %USERPROFILE%\Desktop & (echo [InternetShortcut]&echo URL=http://example.com/)>Example.url'
+xp key ret
+vm run sh -c 'printf "[Desktop Entry]\nType=Link\nName=Example\nURL=http://example.com/\nIcon=text-html\n" > ~/Desktop/Example.desktop'
+sleep 1
+both click 700 300
+both key f5
+sleep 0.8
+both click 600 300 right
+sleep 0.6
+both click 650 311
+sleep 0.6
+both click 500 311
+sleep 0.6
+undo xp key meta_l-r
+undo sleep 0.8
+undo xp type 'cmd /c cd /d %USERPROFILE%\Desktop & del Example.url "Shortcut to My *.lnk" "Shortcut to Recycle Bin.lnk"'
+undo xp key ret
+undo sleep 1
+undo vm run sh -c 'cd ~/Desktop; rm -f Example.desktop "Shortcut to My Computer"* "Shortcut to My Documents"* "Shortcut to My Network Places"* "Shortcut to Recycle Bin"*'
+undo sleep 0.5
+undo both click 700 300
+undo sleep 0.3

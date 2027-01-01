@@ -2,5 +2,11 @@
 
 # Stop graphical-session.target, and with it the services bound to this session.
 systemctl --user stop winxp-session.target
-# And leave other sessions their own settings.
-systemctl --user unset-environment DCONF_PROFILE
+# And leave other sessions the login's environment, as autostart kept it: in systemd's quoting,
+# the shell's.
+systemctl --user unset-environment $WINXP_ENVIRONMENT
+login="$XDG_RUNTIME_DIR/winxp-login-environment"
+if [ -s "$login" ]; then
+    eval "systemctl --user set-environment $(tr '\n' ' ' < "$login")"
+fi
+rm -f "$login"

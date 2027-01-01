@@ -7,6 +7,7 @@
 //! - F keys and the number pad's are taken with any modifiers or none;
 //! - others need two modifiers, or else get Ctrl+Alt;
 //! - with Alt alone, the key is an access key too: Alt+F is taken, and presses Find Target;
+//! - Caps Lock, Num Lock and Pause are taken as any other, Pause without a name;
 //! - Space, Backspace and Delete clear it, as does a modifier alone once it's let go.
 
 use std::cell::RefCell;
@@ -67,6 +68,9 @@ fn name(key: gdk::Key) -> Option<(String, bool)> {
         K::Right => ("Right", false),
         K::Down => ("Down", false),
         K::Scroll_Lock => ("Scroll Lock", false),
+        K::Caps_Lock => ("Caps Lock", false),
+        K::Num_Lock => ("Num Lock", false),
+        K::Pause => ("", false),
         _ => {
             let c = key
                 .to_unicode()
@@ -385,6 +389,8 @@ mod tests {
         assert_eq!(text(gdk::Key::comma, none), "Ctrl + Alt + ,");
         assert_eq!(text(gdk::Key::KP_Begin, none), "Ctrl + Alt + Num 5");
         assert_eq!(text(gdk::Key::KP_Add, none), "Num +");
+        assert_eq!(text(gdk::Key::Pause, none), "Ctrl + Alt + ");
+        assert_eq!(text(gdk::Key::Caps_Lock, none), "Ctrl + Alt + Caps Lock");
         assert_eq!(HotKey::held(c).ruled().text(), "Ctrl + Alt + ");
         assert_eq!(HotKey::default().text(), "None");
         assert!(HotKey::pressed(gdk::Key::Print, none).is_none());

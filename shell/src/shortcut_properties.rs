@@ -11,7 +11,7 @@
 //! - Compatibility is as XP shows it for its own programs, which can't have any.
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -24,22 +24,29 @@ use crate::hot_key::HotKeyBox;
 use crate::own_icons::{self, Picked};
 use crate::shortcut_fields::{self, Change, Refused, Shown};
 use crate::shortcut_start::{Run, Start};
-use crate::{change_icon, message_box, notifications};
+use crate::{change_icon, desktop, message_box, notifications};
+
+pub const PROBLEM: &str = "Problem with Shortcut";
 
 /// An edit, and the text last applied.
-struct Field {
-    entry: gtk::Entry,
+pub struct Field {
+    pub entry: gtk::Entry,
     applied: RefCell<String>,
 }
 
 impl Field {
-    fn new(on: &gtk::Fixed, text: &str, y: i32, caption: &gtk::Label) -> Field {
+    pub fn new(
+        on: &gtk::Fixed,
+        text: &str,
+        (x, y, width): (i32, i32, i32),
+        caption: &gtk::Label,
+    ) -> Field {
         let entry = gtk::Entry::builder()
             .text(text)
             .activates_default(true)
             .build();
-        entry.set_size_request(240, 23);
-        put(on, &entry, 90, y);
+        entry.set_size_request(width, 23);
+        put(on, &entry, x, y);
         caption.set_mnemonic_widget(Some(&entry));
         Field {
             applied: RefCell::new(text.to_owned()),
@@ -47,16 +54,105 @@ impl Field {
         }
     }
 
-    fn change(&self) -> Option<String> {
+    /// Gray it, but not its caption's access key, whose line GTK hides with a grayed widget's.
+    fn disable(&self) {
+        self.entry.set_sensitive(false);
+        for caption in self.entry.list_mnemonic_labels() {
+            if let Some(caption) = caption.downcast_ref::<gtk::Label>() {
+                caption.set_mnemonic_widget(gtk::Widget::NONE);
+            }
+        }
+    }
+
+    pub fn change(&self) -> Option<String> {
         let text = self.entry.text();
         (*self.applied.borrow() != text).then(|| text.into())
     }
 
-    fn show(&self, text: &str) {
+    pub fn show(&self, text: &str) {
         self.applied.replace(text.to_owned());
         if self.entry.text() != text {
             self.entry.set_text(text);
         }
+    }
+}
+
+/// A shortcut's icon on its page, and what Change Icon picks for it.
+pub struct IconChoice {
+    pub frame: gtk::Box,
+    stretched: bool,
+    /// Where the icon is from, and the one picked since.
+    from: RefCell<Picked>,
+    picked: RefCell<Option<Picked>>,
+}
+
+impl IconChoice {
+    /// `stretched` has it a pixel taller, as most of XP's pages do.
+    pub fn new(icon: &gio::Icon, from: &Picked, stretched: bool) -> Rc<IconChoice> {
+        let frame = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        if stretched {
+            frame.append(&dialogs::static_gicon(icon, true, true));
+        } else {
+            frame.append(&dialogs::with_arrow(&dialogs::static_gicon(
+                icon, false, false,
+            )));
+        }
+        Rc::new(IconChoice {
+            frame,
+            stretched,
+            from: RefCell::new(from.clone()),
+            picked: RefCell::default(),
+        })
+    }
+
+    /// Have `button` open Change Icon, at the icon picked, or else at the one `instead` gives, or
+    /// else at the shortcut's.
+    pub fn connect(
+        self: &Rc<Self>,
+        button: &gtk::Button,
+        window: &gtk::ApplicationWindow,
+        instead: impl Fn() -> Option<Picked> + 'static,
+        changed: impl Fn() + Clone + 'static,
+    ) {
+        let (weak, window) = (Rc::downgrade(self), window.downgrade());
+        button.connect_clicked(move |_| {
+            let Some((this, window)) = weak.upgrade().zip(window.upgrade()) else {
+                return;
+            };
+            let first =
+                (this.picked().or_else(&instead)).unwrap_or_else(|| this.from.borrow().clone());
+            let (weak, changed) = (weak.clone(), changed.clone());
+            change_icon::open(window.upcast_ref(), first, move |picked| {
+                let Some(this) = weak.upgrade() else {
+                    return;
+                };
+                if let Some(look) = own_icons::look(&picked, 32) {
+                    while let Some(child) = this.frame.first_child() {
+                        this.frame.remove(&child);
+                    }
+                    let look = gdk::Texture::for_pixbuf(&look);
+                    this.frame.append(&if this.stretched {
+                        dialogs::static_texture(&look, true)
+                    } else {
+                        let picture = gtk::Picture::for_paintable(&look);
+                        picture.set_can_shrink(false);
+                        dialogs::with_arrow(&picture)
+                    });
+                }
+                this.picked.replace(Some(picked));
+                changed();
+            });
+        });
+    }
+
+    pub fn picked(&self) -> Option<Picked> {
+        self.picked.borrow().clone()
+    }
+
+    /// What was picked is the shortcut's now, whose icon is `from` there.
+    pub fn applied(&self, from: Picked) {
+        self.picked.replace(None);
+        self.from.replace(from);
     }
 }
 
@@ -73,15 +169,15 @@ pub struct ShortcutPage {
     run_as: Cell<bool>,
     /// How it starts, as last applied.
     start: Cell<Start>,
-    /// Where the icon is from, and the one picked since.
-    icon: RefCell<Picked>,
-    picked: RefCell<Option<Picked>>,
+    icon: Rc<IconChoice>,
     found: RefCell<Option<PathBuf>>,
+    /// Whether it leads to one of XP's own places.
+    own: Cell<bool>,
     /// Whether the text is being set here.
     setting: Cell<bool>,
 }
 
-fn caption(on: &gtk::Fixed, text: &str, x: i32, y: i32) -> gtk::Label {
+pub fn caption(on: &gtk::Fixed, text: &str, x: i32, y: i32) -> gtk::Label {
     let caption = label(on, text, x, y);
     caption.set_use_underline(true);
     caption
@@ -100,9 +196,8 @@ impl ShortcutPage {
         page.set_size_request(341, 408);
         // The older dialogs' font leaves nothing before an edit's text (file_properties.rs).
         let margin = if shown.program { 0 } else { 3 };
-        let frame = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        frame.append(&dialogs::static_gicon(icon, true, true));
-        put(&page, &frame, 11, 11);
+        let icon = IconChoice::new(icon, &shown.icon, true);
+        put(&page, &icon.frame, 11, 11);
         value_in(&page, name, (74, 20, 258), margin);
         line(&page, 50);
         label(&page, "Target type:", 11, 63);
@@ -110,12 +205,17 @@ impl ShortcutPage {
         label(&page, "Target location:", 11, 89);
         value_in(&page, &shown.location, (90, 89, 240), margin);
         let caption = |text: &str, x, y| caption(&page, text, x, y);
-        let target = Field::new(&page, &shown.target, 112, &caption("_Target:", 11, 115));
-        target.entry.set_sensitive(!shown.fixed);
+        let field = |text: &str, y, caption| Field::new(&page, text, (90, y, 240), &caption);
+        let target = field(&shown.target, 112, caption("_Target:", 11, 115));
+        if shown.fixed {
+            target.disable();
+        }
         line_of(&page, 143, 319);
-        let start_in = Field::new(&page, &shown.start_in, 156, &caption("_Start in:", 11, 159));
+        let start_in = field(&shown.start_in, 156, caption("_Start in:", 11, 159));
         // Only a program has a folder it starts in.
-        start_in.entry.set_sensitive(shown.program);
+        if !shown.program {
+            start_in.disable();
+        }
         let hot_key = HotKeyBox::new(window, shown.start.hot_key, changed.clone());
         hot_key.entry.set_size_request(240, 23);
         put(&page, &hot_key.entry, 90, 187);
@@ -128,9 +228,9 @@ impl ShortcutPage {
         run.set_selected(at.and_then(|at| at.try_into().ok()).unwrap_or(0));
         caption("_Run:", 11, 221).set_mnemonic_widget(Some(&run));
         put(&page, &run, 90, 218);
-        let comment = Field::new(&page, &shown.comment, 247, &caption("C_omment:", 11, 250));
+        let comment = field(&shown.comment, 247, caption("C_omment:", 11, 250));
         let find = button(&page, "_Find Target...", 48, 276, 90);
-        find.set_sensitive(shown.found.is_some());
+        find.set_sensitive(shown.own || shown.found.is_some());
         let change = button(&page, "_Change Icon...", 144, 276, 90);
         let advanced = button(&page, "A_dvanced...", 240, 276, 90);
         let program = shown.program;
@@ -146,9 +246,9 @@ impl ShortcutPage {
             run,
             run_as: Cell::new(shown.start.run_as),
             start: Cell::new(shown.start),
-            icon: RefCell::new(shown.icon.clone()),
-            picked: RefCell::default(),
+            icon,
             found: RefCell::new(shown.found.clone()),
+            own: Cell::new(shown.own),
             setting: Cell::new(false),
         });
         for field in [&this.target, &this.start_in, &this.comment] {
@@ -186,46 +286,33 @@ impl ShortcutPage {
         });
         let weak = Rc::downgrade(&this);
         find.connect_clicked(move |_| {
-            if let Some(found) = weak.upgrade().and_then(|this| this.found.borrow().clone()) {
-                show_in_folder(&found);
-            }
-        });
-        let weak = Rc::downgrade(&this);
-        change.connect_clicked(move |_| {
-            let Some((this, window)) = weak
-                .upgrade()
-                .and_then(|t| Some((t.window.upgrade()?, t)))
-                .map(|(window, this)| (this, window))
-            else {
+            let Some(this) = weak.upgrade() else {
                 return;
             };
-            let first = this.picked.borrow().clone();
-            let first = first.unwrap_or_else(|| this.icon.borrow().clone());
-            let (weak, frame, changed) = (weak.clone(), frame.clone(), changed.clone());
-            change_icon::open(window.upcast_ref(), first, move |picked| {
-                let Some(this) = weak.upgrade() else {
-                    return;
-                };
-                if let Some(look) = own_icons::look(&picked, 32) {
-                    while let Some(child) = frame.first_child() {
-                        frame.remove(&child);
-                    }
-                    let look = gdk::Texture::for_pixbuf(&look);
-                    frame.append(&dialogs::static_texture(&look, true));
-                }
-                this.picked.replace(Some(picked));
-                changed();
-            });
+            if this.own.get() {
+                // XP's Desktop folder shows its own places too, this one selected.
+                ask_manager("ShowFolders", &desktop::desktop_dir());
+            } else if let Some(found) = this.found() {
+                ask_manager("ShowItems", &found);
+            }
         });
+        // XP begins at the target in the box, applied or not.
+        let weak = Rc::downgrade(&this);
+        let typed = move || {
+            let this = weak.upgrade()?;
+            let text = this.target.change()?;
+            shortcut_fields::icon_led_to(&this.file.borrow(), &text)
+        };
+        this.icon.connect(&change, window, typed, changed);
         this
     }
 
     /// Give it the keyboard, as XP does when the page shows.
     pub fn focus(&self) {
-        let fields = [&self.target, &self.comment];
-        let first = fields.iter().find(|field| field.entry.is_sensitive());
-        if let Some(field) = first {
-            field.entry.grab_focus();
+        if self.target.entry.is_sensitive() {
+            self.target.entry.grab_focus();
+        } else {
+            self.hot_key.entry.grab_focus();
         }
     }
 
@@ -249,7 +336,7 @@ impl ShortcutPage {
             target: self.target.change(),
             start_in: self.start_in.change(),
             comment: self.comment.change(),
-            icon: self.picked.borrow().clone(),
+            icon: self.icon.picked(),
         };
         let file = self.file.borrow().clone();
         if change.is_empty() {
@@ -257,7 +344,6 @@ impl ShortcutPage {
         }
         match shortcut_fields::save(&file, &change) {
             Ok(now) => {
-                self.picked.replace(None);
                 self.file.replace(now.clone());
                 if let Some(shown) = shortcut_fields::read(&now) {
                     self.setting.set(true);
@@ -266,8 +352,9 @@ impl ShortcutPage {
                     self.comment.show(&shown.comment);
                     self.setting.set(false);
                     self.start.set(shown.start);
-                    self.icon.replace(shown.icon);
+                    self.icon.applied(shown.icon);
                     self.found.replace(shown.found);
+                    self.own.set(shown.own);
                 }
                 Some(now)
             }
@@ -282,45 +369,45 @@ impl ShortcutPage {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        const TITLE: &str = "Problem with Shortcut";
-        let (title, why, field) = match refused {
+        let (why, field) = match refused {
             Refused::Target(name) => (
-                TITLE,
                 format!(
                     "The name '{name}' specified in the Target box is not valid. Make sure the \
                      path and file name are correct."
                 ),
-                Some(&self.target),
+                &self.target,
             ),
             Refused::StartIn(name) => (
-                TITLE,
                 format!(
                     "The folder '{name}' specified in the Start In box is not valid. Make sure \
                      that the folder exists and that the path is correct."
                 ),
-                Some(&self.start_in),
+                &self.start_in,
             ),
-            Refused::File(e) => {
-                log!("cannot change {}: {e}", file.uri());
-                let why = match e.kind::<gio::IOErrorEnum>() {
-                    Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
-                        "Access is denied."
-                    }
-                    _ => e.message(),
-                };
-                let name = file.basename().unwrap_or_default();
-                let name = name.to_string_lossy();
-                let why = format!("Unable to save changes to '{name}'.\n\n{why}");
-                ("Shortcut", why, None)
-            }
+            Refused::File(e) => return cannot_save(window.upcast_ref(), file, &e),
         };
-        let entry = field.map(|field| field.entry.downgrade());
-        message_box::warning(window.upcast_ref(), title, &why, move || {
-            if let Some(entry) = entry.and_then(|entry| entry.upgrade()) {
+        let entry = field.entry.downgrade();
+        message_box::warning(window.upcast_ref(), PROBLEM, &why, move || {
+            if let Some(entry) = entry.upgrade() {
                 entry.grab_focus();
             }
         });
     }
+}
+
+/// Say why a shortcut's file can't be changed.
+pub fn cannot_save(window: &gtk::Window, file: &gio::File, e: &glib::Error) {
+    log!("cannot change {}: {e}", file.uri());
+    let why = match e.kind::<gio::IOErrorEnum>() {
+        Some(gio::IOErrorEnum::PermissionDenied | gio::IOErrorEnum::ReadOnly) => {
+            "Access is denied."
+        }
+        _ => e.message(),
+    };
+    let name = file.basename().unwrap_or_default();
+    let name = name.to_string_lossy();
+    let why = format!("Unable to save changes to '{name}'.\n\n{why}");
+    message_box::warning(window, "Shortcut", &why, || {});
 }
 
 /// Advanced Properties, laid out as XP's (`xp.sh probe windows`, scene
@@ -416,10 +503,11 @@ fn open_advanced(owner: &gtk::Window, run_as: Option<bool>, chosen: impl Fn(bool
     }
 }
 
-/// Have the file manager open a file's folder, the file selected.
-fn show_in_folder(path: &Path) {
+/// Have the file manager open a folder (ShowFolders), or a file's with the file selected
+/// (ShowItems).
+fn ask_manager(method: &'static str, file: &gio::File) {
     const MANAGER: &str = "org.freedesktop.FileManager1";
-    let uri = gio::File::for_path(path).uri().to_string();
+    let uri = file.uri().to_string();
     gio::bus_get(gio::BusType::Session, gio::Cancellable::NONE, move |bus| {
         let bus = match bus {
             Ok(bus) => bus,
@@ -429,7 +517,7 @@ fn show_in_folder(path: &Path) {
             Some(MANAGER),
             "/org/freedesktop/FileManager1",
             MANAGER,
-            "ShowItems",
+            method,
             Some(&(vec![uri], "").to_variant()),
             None,
             gio::DBusCallFlags::NONE,

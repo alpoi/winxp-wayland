@@ -25,7 +25,7 @@
 #                            draws (patched: see compositor/labwc/patches/)
 #   <dest>/winxp/user-pictures/  the pictures XP gives new accounts
 #   <dest>/winxp/icons/      the programs whose icons Change Icon offers, whole: shell32.dll,
-#                            explorer.exe and mydocs.dll
+#                            explorer.exe, mydocs.dll and url.dll
 #   <dest>/icons/winxp/      an icon theme of XP's shell icons, and XP's pointers as cursors
 set -euo pipefail
 
@@ -790,7 +790,7 @@ else
 fi
 
 echo "Programs with icons -> $PROGRAM_DIR"
-for file in shell32.dll explorer.exe mydocs.dll; do copy_one "$file" "$PROGRAM_DIR/$file"; done
+for file in shell32.dll explorer.exe mydocs.dll url.dll; do copy_one "$file" "$PROGRAM_DIR/$file"; done
 
 echo "Icons -> $ICON_DIR"
 if ! command -v python3 >/dev/null; then

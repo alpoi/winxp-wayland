@@ -221,6 +221,15 @@ pub fn static_gicon(icon: &gio::Icon, shortcut: bool, stretched: bool) -> gtk::W
     }
 }
 
+/// An icon as it is, not stretched, with a shortcut's arrow over it.
+pub fn with_arrow(icon: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    let arrow = gtk::Image::from_icon_name("emblem-symbolic-link");
+    arrow.set_pixel_size(32);
+    let overlay = gtk::Overlay::builder().child(icon).build();
+    overlay.add_overlay(&arrow);
+    overlay.upcast()
+}
+
 /// `static_icon`, stretched, for a picture of its size, a `shortcut`'s with the arrow over it.
 pub fn static_texture(texture: &gdk::Texture, shortcut: bool) -> gtk::Widget {
     let arrow = shortcut

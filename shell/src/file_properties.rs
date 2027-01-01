@@ -36,6 +36,7 @@ use gtk::{gdk, gio, glib, pango};
 use crate::dialogs::{self, check_box, close_on_escape, keep_access_keys, keep_focus};
 use crate::message_box::{self, AttributeAnswer};
 use crate::shortcut_properties::{self, ShortcutPage};
+use crate::web_document::WebPage;
 use crate::{clock, desktop, file_ops, file_types, open_with, shortcut_fields};
 
 /// How wide the values are.
@@ -180,12 +181,35 @@ fn common<T: PartialEq>(mut values: impl Iterator<Item = T>) -> Option<T> {
     values.all(|value| value == first).then_some(first)
 }
 
+/// A shortcut's other page.
+enum LinkPage {
+    Shortcut(Rc<ShortcutPage>),
+    Web(Rc<WebPage>),
+}
+
+impl LinkPage {
+    fn focus(&self) {
+        match self {
+            LinkPage::Shortcut(page) => page.focus(),
+            LinkPage::Web(page) => page.focus(),
+        }
+    }
+
+    /// Make the changes, and give the shortcut's file, which may be another; or say why not.
+    async fn apply(&self) -> Option<gio::File> {
+        match self {
+            LinkPage::Shortcut(page) => page.apply(),
+            LinkPage::Web(page) => page.apply().await,
+        }
+    }
+}
+
 struct Dialog {
     window: gtk::ApplicationWindow,
     files: RefCell<Vec<gio::File>>,
     folder: bool,
     /// A shortcut's other page, and the pages.
-    shortcut: Option<Rc<ShortcutPage>>,
+    shortcut: Option<LinkPage>,
     notebook: gtk::Notebook,
     /// The name's box, and the name it has. Several files have none.
     name: Option<(gtk::Entry, String)>,
@@ -338,8 +362,9 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<b
     } else {
         None
     };
-    // XP's templates for one folder, and for a program's shortcut, have the older dialogs' font.
-    let older = shown.as_ref().is_some_and(|s| s.program) || folder && !several;
+    // XP's templates for one folder, and for a program's or an Internet shortcut, have the older
+    // dialogs' font.
+    let older = shown.as_ref().is_some_and(|s| s.program || s.web) || folder && !several;
     if older {
         window.add_css_class("folder");
     }
@@ -367,9 +392,14 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<b
     };
     let shortcut = shown.as_ref().map(|shown| {
         let looks = (first.name.as_str(), &first.icon);
+        if shown.web {
+            let web = WebPage::new(window, &first.file, shown, looks, changed.clone());
+            add_page(&notebook, &web.page, "Web Document", 68);
+            return LinkPage::Web(web);
+        }
         let shortcut = ShortcutPage::new(window, &first.file, shown, looks, changed.clone());
         add_page(&notebook, &shortcut.page, "Shortcut", 33);
-        shortcut
+        LinkPage::Shortcut(shortcut)
     });
     let compatibility = (shown.as_ref().filter(|shown| shown.program)).map(|_| {
         let (page, link) = shortcut_properties::compatibility();
@@ -454,7 +484,9 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<b
         } else {
             // A program's or a folder's shortcut opens with nothing.
             let opened = match (&shortcut, &shown) {
-                (Some(page), Some(shown)) if !shown.program && !shown.fixed => page.found(),
+                (Some(LinkPage::Shortcut(page)), Some(shown)) if !shown.program && !shown.fixed => {
+                    page.found()
+                }
                 (Some(_), _) => None,
                 (None, _) => Some(first.file.clone()),
             };
@@ -489,7 +521,13 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<b
             ] {
                 label(&page, text, 11, y);
             }
-            value(&first.kind, 65);
+            value(
+                match &shown {
+                    Some(shown) if shown.web => &shown.kind,
+                    _ => &first.kind,
+                },
+                65,
+            );
             if let Some(file) = opened {
                 let program = gtk::Fixed::new();
                 put(&page, &program, 84, 91);
@@ -497,7 +535,7 @@ fn build(window: &gtk::ApplicationWindow, subjects: &[Subject], cues: [Rc<Cell<b
                 let button = button(&page, "_Change...", 224, 88, 105);
                 change = Some((button, program, file));
             } else if let Some(shown) = &shown {
-                value(&shown.description, 91);
+                value(shown.description.as_ref().unwrap_or(&first.name), 91);
             }
             for y in [117, 208, 299] {
                 line(&page, y);
@@ -789,7 +827,7 @@ impl Dialog {
     /// Make the changes but the name's. False if the user cancels, or they can't be made.
     async fn apply(&self) -> bool {
         if let Some(shortcut) = &self.shortcut {
-            let Some(now) = shortcut.apply() else {
+            let Some(now) = shortcut.apply().await else {
                 self.notebook.set_current_page(Some(1));
                 return false;
             };
